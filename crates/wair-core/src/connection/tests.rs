@@ -36,6 +36,8 @@ struct World {
     disconnect_drops_link: bool,
     disconnects: Vec<u64>,
     hands_free: Vec<(u64, bool)>,
+    /// Pairs whose Hands-Free is on in Windows.
+    hands_free_on: HashSet<u64>,
     install_dates: HashMap<u64, u64>,
     old_entries: HashSet<(u64, u64)>,
 }
@@ -109,9 +111,17 @@ impl Platform for FakeWindows {
 
     fn set_hands_free(&self, a: u64, enabled: bool, changing: &mut dyn FnMut()) -> io::Result<()> {
         changing();
-        self.w().hands_free.push((a, enabled));
+        let mut w = self.w();
+        w.hands_free.push((a, enabled));
+        if enabled {
+            w.hands_free_on.insert(a);
+        } else {
+            w.hands_free_on.remove(&a);
+        }
         Ok(())
     }
+
+    fn hands_free_enabled(&self, a: u64) -> bool { self.w().hands_free_on.contains(&a) }
 
     fn install_date(&self, a: u64) -> Option<u64> { self.w().install_dates.get(&a).copied() }
     fn has_entry_dated(&self, a: u64, date: u64) -> bool { self.w().old_entries.contains(&(a, date)) }
@@ -393,6 +403,51 @@ fn a_new_pairing_clears_remembered_capabilities() {
         rig.profile.lock().settings.pairing_dates.get(&PRO).map(String::as_str),
         Some(crate::settings::pairing_date_text(2000).as_str())
     );
+}
+
+/// The settle time at `FAST`.
+const SETTLE: Duration = Duration::from_millis(100);
+
+#[test]
+fn hands_free_that_is_on_goes_off_once_the_audio_is_set_up() {
+    let rig = Rig::start(|w, _| {
+        w.add(PRO, true, PRO_PID);
+        w.w().hands_free_on.insert(PRO);
+    });
+    rig.wait_attached(PRO);
+    thread::sleep(SETTLE / 2);
+    assert!(rig.windows.w().hands_free.is_empty(), "not while Windows sets up the audio");
+    eventually("hands-free off", || rig.windows.w().hands_free == [(PRO, false)]);
+}
+
+#[test]
+fn hands_free_waits_for_a_call_to_end() {
+    let rig = Rig::start(|w, _| {
+        w.add(PRO, true, PRO_PID);
+        w.w().hands_free_on.insert(PRO);
+    });
+    rig.wait_attached(PRO);
+    let pair = lock(&rig.windows.pairs).last().unwrap().clone();
+    pair.send(wair_ipc::aap::FromService::CallAudio(true).encode());
+    eventually("call audio", || rig.manager.session().is_some_and(|s| s.call_audio()));
+    thread::sleep(SETTLE * 3);
+    assert!(rig.windows.w().hands_free.is_empty(), "not during a call");
+    pair.send(wair_ipc::aap::FromService::CallAudio(false).encode());
+    eventually("hands-free off", || rig.windows.w().hands_free == [(PRO, false)]);
+}
+
+#[test]
+fn hands_free_is_left_alone_when_the_setting_changes_meanwhile() {
+    let rig = Rig::start(|w, _| {
+        w.add(OTHER, true, PRO_PID);
+        w.w().hands_free_on.insert(OTHER);
+    });
+    rig.wait_attached(OTHER);
+    let settings = HostSettings { disable_hands_free: false, ..rig.profile.host_settings(OTHER) };
+    rig.manager.set_host_settings(OTHER, settings).unwrap();
+    thread::sleep(SETTLE * 2);
+    assert!(!rig.windows.w().hands_free.contains(&(OTHER, false)), "{:?}", rig.windows.w().hands_free);
+    assert!(rig.windows.w().hands_free_on.contains(&OTHER));
 }
 
 #[test]

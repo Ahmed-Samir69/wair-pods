@@ -46,6 +46,8 @@ impl Platform for WinPlatform {
         bluetooth::set_hands_free(address, enabled, changing)
     }
 
+    fn hands_free_enabled(&self, address: u64) -> bool { bluetooth::hands_free_on(address) }
+
     fn install_date(&self, address: u64) -> Option<u64> { bluetooth::install_date(address) }
     fn has_entry_dated(&self, address: u64, date: u64) -> bool { bluetooth::has_entry_dated(address, date) }
 }

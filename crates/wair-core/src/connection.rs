@@ -51,6 +51,8 @@ pub trait Platform: Send + Sync + 'static {
     /// Turns Windows' Hands-Free service for the pair on or off; `changing` runs just before a real
     /// change. Errors carry the Win32 code.
     fn set_hands_free(&self, address: u64, enabled: bool, changing: &mut dyn FnMut()) -> io::Result<()>;
+    /// Whether Windows' Hands-Free service is on for the pair; false when it is not paired.
+    fn hands_free_enabled(&self, address: u64) -> bool;
     /// Install date (FILETIME) of the pair's present Windows device entry.
     fn install_date(&self, address: u64) -> Option<u64>;
     /// Whether any of the pair's entries, present or not, has install date `date`.
@@ -944,14 +946,39 @@ impl Worker {
     }
 }
 
+/// From the attach until Windows' Hands-Free is turned off for a pair that still has it on.
+const HANDS_FREE_SETTLE_MS: u64 = 10_000;
+
 fn hands_free_on_attach(shared: &Shared, a: u64) {
-    let settings = shared.profile.host_settings(a);
+    let attached_id = || lock(&shared.current).session.as_ref().map(|s| (s.id, s.session.clone()));
+    let Some((id, session)) = attached_id() else { return };
+    let mut settings = shared.profile.host_settings(a);
     let hd_voice = shared.hd_voice_on(a, &settings);
     shared.emit(ManagerEvent::HdVoiceChanged(a, hd_voice));
+    let disable = settings.disable_hands_free || hd_voice;
+    // Windows sets up the pair's audio endpoints right after the link comes up; turning Hands-Free
+    // off during that leaves the stereo output without sound until Hands-Free connects again.
+    if disable && shared.platform.hands_free_enabled(a) {
+        log::info!("hands-free {}: on in Windows, turned off once its audio is set up", mac(a));
+        let same = || attached_id().is_some_and(|(now, _)| now == id);
+        // Also not during a call: that would leave the stereo output paused for good.
+        loop {
+            thread::sleep(shared.timings.ms(HANDS_FREE_SETTLE_MS));
+            if !(same() && session.call_audio()) {
+                break;
+            }
+        }
+        // Detached meanwhile: the next attach applies it. A settings change meanwhile applied its own.
+        settings = shared.profile.host_settings(a);
+        if !same() || !(settings.disable_hands_free || shared.hd_voice_on(a, &settings)) {
+            log::info!("hands-free {}: left as it is (detached or no longer wanted off)", mac(a));
+            return;
+        }
+    }
     let mut changing = false;
     let result = shared.apply_hands_free(
         a,
-        settings.disable_hands_free || hd_voice,
+        disable,
         &mut || {
             if !changing {
                 changing = true;

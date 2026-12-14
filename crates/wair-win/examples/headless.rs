@@ -56,6 +56,7 @@ impl Platform for Guarded {
         log::info!("hands-free {}: would {} (pass --apply-hands-free)", wair_core::mac::format(a), if enabled { "enable" } else { "disable" });
         Ok(())
     }
+    fn hands_free_enabled(&self, a: u64) -> bool { self.windows.hands_free_enabled(a) }
     fn install_date(&self, a: u64) -> Option<u64> { self.windows.install_date(a) }
     fn has_entry_dated(&self, a: u64, date: u64) -> bool { self.windows.has_entry_dated(a, date) }
 }

@@ -140,6 +140,10 @@ pub fn set_hands_free(address: u64, enabled: bool, changing: &mut dyn FnMut()) -
     Err(io::Error::from_raw_os_error(result as i32))
 }
 
+/// Whether Windows' Hands-Free service is on for the paired device; false when it is not paired
+/// or the query fails.
+pub fn hands_free_on(address: u64) -> bool { find_paired(address).is_some_and(|d| hands_free_enabled(&d) == Ok(true)) }
+
 /// Whether Hands-Free is among the device's enabled services; the error is the Win32 code.
 fn hands_free_enabled(device: &PairedDevice) -> Result<bool, u32> {
     let mut count = 0u32;
