@@ -24,6 +24,9 @@ const CARD_W: f32 = 352.0;
 const SHOWN_FOR: Duration = Duration::from_secs(12);
 const CONNECT_TAKES: Duration = Duration::from_millis(2200);
 const BATTERY_TICK: Duration = Duration::from_millis(2500);
+/// How long a live offer shows as the case card first: Windows took 1.2 to 2.2 s to reconnect the
+/// pair it last had in the live tests.
+const REVEAL_AFTER: Duration = Duration::from_secs(3);
 
 /// The overlay's handle, so the popup can hide itself and the tray can drive it.
 pub static HANDLE: OnceLock<OverlayHandle<PopupState>> = OnceLock::new();
@@ -107,6 +110,12 @@ pub struct PopupState {
     connect_at: Option<Instant>,
     close_at: Option<Instant>,
     tick_at: Option<Instant>,
+    /// The pairs on offer and when they first were: Windows reconnects the pair it last had on its
+    /// own a second or two after the lid opens, so the Connect buttons wait [`REVEAL_AFTER`].
+    offer_since: Option<(Vec<u64>, Instant)>,
+    /// The offer view shown once `reveal_at` comes, the case card until then.
+    held: Option<View>,
+    reveal_at: Option<Instant>,
     _cache: Option<ImageCache>,
     animations: Vec<(&'static str, Image)>,
 }
@@ -126,6 +135,9 @@ impl Default for PopupState {
             connect_at: None,
             close_at: None,
             tick_at: None,
+            offer_since: None,
+            held: None,
+            reveal_at: None,
             _cache: None,
             animations: Vec::new(),
         };
@@ -163,6 +175,7 @@ fn apply(s: &mut PopupState, demo: Demo) {
     s.connect_at = None;
     s.close_at = None;
     s.tick_at = None;
+    unhold(s);
     (s.devices, s.view) = match demo {
         Demo::CaseOpen => (vec![pro3_in_case()], View::CaseOpen),
         Demo::Nearby => (vec![pro3()], View::Offer),
@@ -188,7 +201,7 @@ pub fn start(s: &mut PopupState, demo: Demo, tx: &mut Tx) {
 // ---- actions ----------------------------------------------------------------------------------
 
 fn schedule(s: &PopupState, tx: &mut Tx) {
-    if let Some(next) = [s.connect_at, s.close_at, s.tick_at].into_iter().flatten().min() {
+    if let Some(next) = [s.connect_at, s.close_at, s.tick_at, s.reveal_at].into_iter().flatten().min() {
         tx.wake_after(next.saturating_duration_since(Instant::now()));
     }
 }
@@ -219,6 +232,8 @@ fn dismiss(s: &mut PopupState) {
     s.connect_at = None;
     s.close_at = None;
     s.tick_at = None;
+    s.held = None;
+    s.reveal_at = None;
     if s.live {
         // Hidden until the next lid opening; an empty snapshot follows.
         let shown: Vec<u64> = s.devices.iter().map(|d| d.address).collect();
@@ -245,7 +260,7 @@ pub fn live(snap: &Snapshot) {
         if !s.live && s.close_at.or(s.connect_at).is_some() {
             return;
         }
-        let (devices, view, presentation): (Vec<Device>, View, u64) = if !offers.is_empty() {
+        let (devices, mut view, presentation): (Vec<Device>, View, u64) = if !offers.is_empty() {
             let devices = offers
                 .iter()
                 .map(|o| Device {
@@ -291,6 +306,7 @@ pub fn live(snap: &Snapshot) {
             };
             (vec![d], View::CaseOpen, *presentation)
         } else {
+            unhold(s);
             if s.live && !s.shown.is_empty() {
                 s.shown.clear();
                 s.close_at = None;
@@ -299,6 +315,32 @@ pub fn live(snap: &Snapshot) {
             return;
         };
         let addresses: Vec<u64> = devices.iter().map(|d| d.address).collect();
+        let now = Instant::now();
+        if matches!(view, View::Offer | View::Several) {
+            // The case card until the buttons are due; a link that comes up first turns the offer
+            // Connected, and the buttons never show.
+            let since = match &s.offer_since {
+                Some((a, at)) if *a == addresses => *at,
+                _ => {
+                    s.offer_since = Some((addresses.clone(), now));
+                    now
+                }
+            };
+            if now < since + REVEAL_AFTER {
+                s.held = Some(view);
+                s.reveal_at = Some(since + REVEAL_AFTER);
+                view = View::CaseOpen;
+            } else {
+                s.held = None;
+                s.reveal_at = None;
+            }
+        } else {
+            s.held = None;
+            s.reveal_at = None;
+            if offers.is_empty() {
+                s.offer_since = None;
+            }
+        }
         let fresh = !s.live || s.shown.is_empty() || addresses != s.shown || presentation != s.case_presentation;
         if !matches!(view, View::Connecting | View::Connected | View::Failed) && offers.len() < 2 {
             s.active = 0;
@@ -312,9 +354,10 @@ pub fn live(snap: &Snapshot) {
         s.case_presentation = presentation;
         s.connect_at = None;
         s.tick_at = None;
-        let now = Instant::now();
         // A finished connection and a case card close on their own; a Connected offer is then dismissed.
-        if (view == View::Connected && was != View::Connected) || (view == View::CaseOpen && fresh) {
+        if s.held.is_some() {
+            s.close_at = None;
+        } else if (view == View::Connected && was != View::Connected) || (view == View::CaseOpen && fresh) {
             s.close_at = Some(now + SHOWN_FOR);
         } else if !matches!(view, View::Connected | View::CaseOpen) {
             s.close_at = None;
@@ -328,6 +371,13 @@ pub fn live(snap: &Snapshot) {
         tx.animated();
         schedule(s, tx);
     });
+}
+
+/// Forgets an offer waiting for its buttons.
+fn unhold(s: &mut PopupState) {
+    s.offer_since = None;
+    s.held = None;
+    s.reveal_at = None;
 }
 
 fn h_fade_out() {
@@ -370,6 +420,16 @@ pub fn poll(s: &mut PopupState, _: f64, tx: &mut Tx) -> bool {
         }
         s.tick_at = Some(now + BATTERY_TICK);
         changed = true;
+    }
+    if s.reveal_at.is_some_and(|t| now >= t) {
+        // Nothing connected the pair in time: the offer's buttons show.
+        s.reveal_at = None;
+        if let Some(view) = s.held.take() {
+            s.view = view;
+            s.close_at = None;
+            tx.animated();
+            changed = true;
+        }
     }
     if s.close_at.is_some_and(|t| now >= t) {
         dismiss(s);
