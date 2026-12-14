@@ -1,221 +1,30 @@
-/* WPods app icon generator, trimmed verbatim from the design bundle (components/bundle.js).
-   Assigns window.WPods.appIcon(size): exact SVG for each rendition (16, 20, 24, 32 hinted; 40, 48, 64, 96, 256 from the master). */
+/* wair-pods app icon generator.
+   Assigns window.WPods.appIcon(size): the SVG for each rendition. The symbol (one smooth W whose inner strokes are
+   two earbuds) comes from docs/brand/wair-pods-symbol.svg; renditions of 24 px and below drop the sheen and use a
+   deeper gradient, so the mark keeps its contrast on light taskbars. */
 (function () {
   'use strict';
 
-  /* Shared bud silhouette (head + inner stem), used by the app icon. */
-  function f(x) {
-    return Math.round(x * 1000) / 1000;
-  }
-  function budPath(b, bottom) {
-    var rs = b.sw / 2;
-    if (b.side === 'L') {
-      var xi = b.sx,
-        yi = b.cy + Math.sqrt(b.r * b.r - (xi - b.cx) * (xi - b.cx));
-      return (
-        'M' +
-        f(xi) +
-        ' ' +
-        f(yi) +
-        'A' +
-        b.r +
-        ' ' +
-        b.r +
-        ' 0 1 1 ' +
-        f(b.cx + b.r) +
-        ' ' +
-        b.cy +
-        'V' +
-        f(bottom - rs) +
-        'A' +
-        rs +
-        ' ' +
-        rs +
-        ' 0 0 1 ' +
-        f(xi) +
-        ' ' +
-        f(bottom - rs) +
-        'Z'
-      );
-    }
-    var xr = b.sx + b.sw,
-      yr = b.cy + Math.sqrt(b.r * b.r - (xr - b.cx) * (xr - b.cx));
-    return (
-      'M' +
-      f(xr) +
-      ' ' +
-      f(yr) +
-      'A' +
-      b.r +
-      ' ' +
-      b.r +
-      ' 0 1 0 ' +
-      f(b.cx - b.r) +
-      ' ' +
-      b.cy +
-      'V' +
-      f(bottom - rs) +
-      'A' +
-      rs +
-      ' ' +
-      rs +
-      ' 0 0 0 ' +
-      f(xr) +
-      ' ' +
-      f(bottom - rs) +
-      'Z'
-    );
-  }
+  var MARK =
+    'M220.17 38.52C213.72 38.47 207.74 42.45 205.28 48.42C203.16 53.57 202.16 59.42 200.72 64.80C197.53 76.72 194.33 88.65 191.14 100.57C189.59 106.33 188.34 112.31 186.07 117.84C185.41 119.43 184.15 122.94 181.92 122.73C178.53 122.40 176.36 110.43 176.12 107.57C175.00 94.31 185.76 80.86 171.63 66.79C162.58 57.79 147.73 57.15 137.95 65.35C134.81 67.98 129.65 77.17 127.75 76.88C125.70 76.57 122.14 69.52 120.51 67.71C115.31 61.98 107.56 58.94 99.85 59.60C87.50 60.67 77.59 71.03 77.04 83.41C76.73 90.55 79.50 97.14 79.92 104.17C80.20 109.03 78.97 114.31 77.21 118.83C76.66 120.26 75.59 123.09 73.57 122.71C71.73 122.35 70.73 119.72 70.09 118.22C68.00 113.33 66.86 108.02 65.49 102.90C62.21 90.66 58.93 78.41 55.64 66.17C54.10 60.40 52.78 52.12 50.05 46.98C45.98 39.34 36.21 36.33 28.54 40.34C17.40 46.18 19.80 56.02 22.42 65.80C23.63 70.31 24.83 74.82 26.04 79.33C34.42 110.59 42.79 141.85 51.17 173.10C52.46 177.93 53.85 182.75 54.90 187.64C55.94 192.49 56.32 197.63 58.04 202.31C58.95 204.81 60.45 207.09 62.41 208.91C71.96 217.82 87.91 212.64 90.64 199.95C91.87 194.20 90.23 181.35 90.66 173.99C91.43 160.70 94.69 147.58 97.22 134.54C98.29 128.98 99.31 117.64 102.50 113.31C105.92 108.69 112.41 107.86 116.87 104.56C120.96 101.53 126.32 92.25 127.82 92.09C129.44 91.92 130.51 94.00 131.22 95.12C133.58 98.88 135.91 102.30 139.60 104.90C143.89 107.92 149.87 108.76 153.25 112.99C156.68 117.28 157.79 129.42 158.90 135.11C161.36 147.83 164.52 160.62 165.32 173.58C165.79 181.37 164.39 191.66 164.99 197.57C166.26 209.96 179.89 217.72 190.89 210.97C199.02 205.98 199.24 196.44 201.01 188.04C202.05 183.15 203.43 178.33 204.72 173.50C213.96 139.02 223.20 104.54 232.44 70.06C235.02 60.43 239.54 49.96 230.28 42.23C227.46 39.88 223.85 38.55 220.17 38.52Z';
 
-  /* App icon */
-  var APP_SMALL = {
-    16: {
-      rx: 3.5,
-      buds: [
-        { cx: 4.5, cy: 6, r: 2.5, sx: 5, sw: 2, side: 'L' },
-        { cx: 11.5, cy: 6, r: 2.5, sx: 9, sw: 2, side: 'R' },
-      ],
-      bottom: 13,
-    },
-    20: {
-      rx: 4.5,
-      buds: [
-        { cx: 6, cy: 7.5, r: 3, sx: 7, sw: 2, side: 'L' },
-        { cx: 14, cy: 7.5, r: 3, sx: 11, sw: 2, side: 'R' },
-      ],
-      bottom: 16,
-    },
-    24: {
-      rx: 5.5,
-      buds: [
-        { cx: 7, cy: 9, r: 4, sx: 8, sw: 3, side: 'L' },
-        { cx: 17, cy: 9, r: 4, sx: 13, sw: 3, side: 'R' },
-      ],
-      bottom: 20,
-    },
-    32: {
-      rx: 7,
-      buds: [
-        { cx: 10, cy: 12, r: 5, sx: 11, sw: 4, side: 'L' },
-        { cx: 22, cy: 12, r: 5, sx: 17, sw: 4, side: 'R' },
-      ],
-      bottom: 26,
-    },
-  };
-  var APP = {
-    top: '#5aaeff',
-    bottom: '#0b5cd5',
-    bud: '#ffffff',
-    budShade: '#dde4ee',
-    tip: '#c3cede',
-    vent: '#1b3a66',
-    wave: '#ffffff',
-    shadow: '#00265e',
-  };
   function appIcon(size) {
-    var id = 'a' + size;
-    if (APP_SMALL[size]) {
-      var s = APP_SMALL[size],
-        buds = '';
-      s.buds.forEach(function (b) {
-        buds +=
-          '<path d="' + budPath(b, s.bottom) + '" fill="' + APP.bud + '"/>';
-      });
-      return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-        size +
-        '" height="' +
-        size +
-        '" viewBox="0 0 ' +
-        size +
-        ' ' +
-        size +
-        '">' +
-        '<defs><linearGradient id="' +
-        id +
-        'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' +
-        APP.top +
-        '"/><stop offset="1" stop-color="' +
-        APP.bottom +
-        '"/></linearGradient></defs>' +
-        '<rect width="' +
-        size +
-        '" height="' +
-        size +
-        '" rx="' +
-        s.rx +
-        '" fill="url(#' +
-        id +
-        'g)"/>' +
-        buds +
-        '</svg>'
-      );
-    }
-    var detail = size >= 40,
-      waves = size >= 64;
-    function bud(mirrorIt) {
-      var g =
-        '<path d="' +
-        budPath({ cx: 94, cy: 104, r: 30, sx: 108, sw: 16, side: 'L' }, 196) +
-        '" fill="url(#' +
-        id +
-        'b)"/>';
-      if (detail)
-        g =
-          '<ellipse cx="66" cy="98" rx="12" ry="16" fill="' +
-          APP.tip +
-          '"/>' +
-          g +
-          '<rect x="96" y="83" width="16" height="4.5" rx="2.25" fill="' +
-          APP.vent +
-          '" opacity="0.75"/>' +
-          '<rect x="108" y="180" width="16" height="16" rx="8" fill="' +
-          APP.budShade +
-          '"/>';
-      return mirrorIt
-        ? '<g transform="translate(256 0) scale(-1 1)">' + g + '</g>'
-        : g;
-    }
+    var id = 'w' + size,
+      small = size <= 24;
+    var top = small ? '#2F9BFF' : '#5BD0FF',
+      mid = small ? '#1677F0' : '#1E88FF',
+      end = '#0A57E0';
     return (
-      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-      size +
-      '" height="' +
-      size +
-      '" viewBox="0 0 256 256">' +
-      '<defs><linearGradient id="' +
-      id +
-      'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' +
-      APP.top +
-      '"/><stop offset="1" stop-color="' +
-      APP.bottom +
-      '"/></linearGradient>' +
-      '<linearGradient id="' +
-      id +
-      'b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' +
-      APP.bud +
-      '"/><stop offset="1" stop-color="' +
-      APP.budShade +
-      '"/></linearGradient>' +
-      '<filter id="' +
-      id +
-      's" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="' +
-      APP.shadow +
-      '" flood-opacity="0.35"/></filter></defs>' +
-      '<rect x="16" y="16" width="224" height="224" rx="52" fill="url(#' +
-      id +
-      'g)"/>' +
-      '<rect x="17" y="17" width="222" height="222" rx="51" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>' +
-      (waves
-        ? '<path d="M101.5 61.5a52 52 0 0 1 53 0M90 44a72 72 0 0 1 76 0" fill="none" stroke="' +
-          APP.wave +
-          '" stroke-opacity="0.6" stroke-width="7" stroke-linecap="round"/>'
-        : '') +
-      '<g filter="url(#' +
-      id +
-      's)">' +
-      bud(false) +
-      bud(true) +
-      '</g></svg>'
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 256 256">' +
+      '<defs><linearGradient id="' + id + 'g" x1="40" y1="40" x2="216" y2="216" gradientUnits="userSpaceOnUse">' +
+      '<stop offset="0" stop-color="' + top + '"/><stop offset="0.5" stop-color="' + mid + '"/>' +
+      '<stop offset="1" stop-color="' + end + '"/></linearGradient>' +
+      '<radialGradient id="' + id + 's" cx="128" cy="70" r="120" gradientUnits="userSpaceOnUse">' +
+      '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>' +
+      '</radialGradient></defs>' +
+      '<path d="' + MARK + '" fill="url(#' + id + 'g)"/>' +
+      (small ? '' : '<path d="' + MARK + '" fill="url(#' + id + 's)"/>') +
+      '</svg>'
     );
   }
 
