@@ -1,0 +1,110 @@
+# Rewriting wair-pods in Rust with Rune
+
+Status: planning, branch `feat/rune-rewrite`. Rune pinned at `anomalyco/rune` `dev` rev `d17de1e` (2026-12-14).
+
+## Goal
+
+Replace the whole app with Rust: the C# tray app (`src/WPods`, about 20.5k lines), the C# service
+(`src/WPods.Service`, about 10k lines), the C++ helper DLL (`native/`, about 3.2k lines) and the
+TypeScript/WebView2 interface (`ui/`, about 10k lines). The interface is rebuilt with
+[Rune](https://github.com/anomalyco/rune), with liquid glass (Rune's `rune-light` glass and backdrop blur)
+in place of the web UI. liquidGL is not used: it only works in web pages.
+
+What stays the same for users: features, the settings file, the pipe protocol between app and service
+until both sides are Rust, the installer (Inno Setup), the AppId, and the `WPods` internal identifiers,
+so an update replaces an installed WPods/wair-pods in place.
+
+## What Rune gives us, and what it doesn't
+
+| Need | Rune |
+| --- | --- |
+| Tray icon and menu | `App::tray`, `Tx::popup_menu` |
+| Nearby popup and OSD (topmost, no focus steal) | `App::overlay` (`WS_EX_NOACTIVATE` tool windows) |
+| Global hotkeys | `App::shortcuts` (check it covers user-recorded chords; else keep `RegisterHotKey`) |
+| Single instance, launch at login | `App::single_instance`, `rune::login_item` |
+| Mica/Acrylic, blur, glass | `El::system_material`, `El::backdrop_blur`, `rune-light` `Glass` |
+| Headless tests and PNG snapshots | built in (`--snap`, `--tree`, `--script`, `Runtime` in `cargo test`) |
+| **Video playback on Windows** | **none** (rune-media plays video on macOS, Linux and Android only) |
+
+The 3D device animations therefore become frame sequences (already rendered from Blender) played
+through `Pixels`, or are drawn live from the glTF models on the GPU. Phase 0 decides which.
+
+Rune is pre-release: pin a rev, expect API changes on bumps, and it takes no pull requests (issues only).
+
+## Architecture
+
+One Cargo workspace at the repository root:
+
+| Crate | Replaces | Contents |
+| --- | --- | --- |
+| `crates/wair-ipc` | `Protocol.cs` (both sides), `Pipes.cs`, `ServicePipes.cs` | Pipe names and byte-exact message codecs, shared by app and service |
+| `crates/wair-win` | P/Invoke in `Native.cs`, `NativeUi.cs`, `wpods_native.cpp` | Thin safe wrappers over the `windows` crate: SetupAPI/CM, Bluetooth APIs, DPAPI, WinRT BLE watcher, GSMTC, IKsControl BtAudio, MMCSS, EcoQoS |
+| `crates/wair-core` | `src/WPods/Core`, `Nearby` | AAP codec and session, device state, models, connection manager, settings (same `settings.json`), localization (same `locales/*.json`), proximity decryption |
+| `crates/wair-audio` | `src/WPods/Audio`, `native/mixer.cpp`, `lc3.cpp` | WASAPI mixer and loopback, mic pipeline, DSP, enhancement, codecs, noise-suppression models |
+| `crates/wair-app` | `src/WPods/Ui`, `ui/` | The Rune app: tray, main window, popup, OSD, all pages; builds `WPods.exe` |
+| `crates/wair-service` | `src/WPods.Service`, `native/jitter.cpp` | Windows service: radio takeover, WinUSB, USB/IP server, HCI proxy, RFCOMM/HFP AG, virtual mic, updater; builds `WPods.Service.exe` |
+
+Library choices (to confirm per phase): `windows` for Win32/COM/WinRT; `windows-service` for the
+service; `ort` for ONNX Runtime 1.31; DeepFilterNet's own Rust crate (libDF); `nnnoiseless` or FFI for
+RNNoise; FFI for FFmpeg (AAC-ELD, mSBC, SBC), liblc3 and webrtc-audio-processing; `aes` for proximity
+crypto; `serde_json` for settings and locales; `ureq` or `reqwest` plus `sha2` for the updater.
+
+## Phases
+
+Each phase ends with something that runs, so the rewrite can stop or pause at any phase boundary.
+The pipe protocol stays byte-compatible, so a Rust app can run against the C# service until phase 5.
+
+0. **Spike (go/no-go).** A Rune app in the workspace with: a glass main window, a tray icon, the nearby
+   popup as an overlay playing one 3D animation, and headless snapshots. Measure startup time, memory,
+   GPU use while idle, and the animation's frame cost. Decide frames versus live 3D.
+1. **Foundations.** `wair-ipc` with round-trip tests against captures from the C# app; `wair-win`;
+   settings and locales loading the existing files unchanged.
+2. **App core.** AAP codec and session (with golden tests from captured AAP traffic), Bluetooth link
+   and connection manager, nearby BLE and proximity decryption. Runs headless against the C# service.
+3. **Interface.** Every screen in Rune, with liquid glass: home, controls, noise control, hearing,
+   mic modes, enhancement, mixer, hotkeys, Windows settings, language, first run, legal, popup, OSD,
+   tray glyph. At the end of this phase the Rust `WPods.exe` replaces the C# one and talks to the C#
+   service: first usable release candidate.
+4. **Audio.** Mic pipeline, models, enhancement, mixer, sounds, ducking, ear pause, low-latency
+   keep-alive, HD voice codecs. Compare output against the C# pipeline on recorded input.
+5. **Service.** The highest-risk part: radio takeover, WinUSB (including isochronous SCO), USB/IP
+   server, HCI proxy, RFCOMM/HFP AG, virtual mic, session launcher, updater. Before porting, record
+   HCI/USB-IP traces from the C# service on real hardware and turn them into replay tests, since that
+   code has no tests today.
+6. **Installer and cleanup.** Inno Setup no longer installs .NET or WebView2; `build.ps1` builds with
+   Cargo; remove the C#, C++ helper and TypeScript code; new screenshots and README.
+
+## Phase 0 results (2026-12-14)
+
+The spike is `crates/wair-app` (mock data, no Bluetooth). It has a main window with glass cards over a
+colour field, a segmented noise-control pill and switches on springs, the nearby popup as an overlay,
+and the tray icon with a menu.
+
+| Check | Result |
+| --- | --- |
+| Build | Rune and its vendored forks build on Windows with stable Rust; release build about 4.5 min cold, exe 44 MB |
+| Glass | `backdrop_blur` + translucent fill + hairline rim renders well inside a window |
+| Glass over the desktop (popup) | Needs `windows-system-material` (Acrylic). **That feature does not compile at the pinned rev** (`Self` used in a nested `static`, `system_material/windows.rs:223` and `:253`). Report it upstream; until then the popup is a translucent white card |
+| 3D animation | Animated WebP (converted from the WebM, 448×224, 180 frames, 1.2 MB) plays with alpha. Eager decode holds 90 MB; with `ImageLimits::with_stream_animations_over` it holds 1.6 MB. **Decision: frames (animated WebP), not live 3D** |
+| Startup | Window up in under 0.5 s (release) |
+| Idle | 0% CPU when nothing animates (Rune draws nothing at rest); about 9% of one core while the animation plays |
+| Memory | 157 MB working set / 176 MB private with the window open, no animation (mostly the DX12 driver); about 30 MB more with the animation. The C# app with WebView2 uses about 199 MB private |
+| Headless snapshots | `--snap`, `--window "wair-pods popup"`, `--at`; animations need `--realtime` to advance |
+
+The popup has every view of the current app with simulated data (case open, nearby offer,
+connecting, connected, failed, several nearby, AirPods Max), light and dark themes, and the timed
+flows; the tray's "Popup demo" items start them. Still missing there: Esc and Ctrl+O (the popup never
+takes focus), translations, and Acrylic behind the card.
+
+Go: continue with phase 1.
+
+## Risks
+
+- **Service rewrite (phase 5):** timing-sensitive Bluetooth and USB code with no tests. Mitigation:
+  trace-based replay tests first; keep the C# service shippable until the Rust one matches it.
+- **Rune churn:** pre-release API. Mitigation: pin one rev per phase; bump between phases only.
+- **Video:** no Windows player in Rune (see above).
+- **Native audio libraries:** FFmpeg, liblc3, webrtc-apm and ONNX Runtime stay native DLLs behind FFI;
+  they keep their licences (FFmpeg LGPL) and SHA-256 pins in `native/PROVENANCE.txt`.
+- **Hardware:** most of phases 2, 4 and 5 can only be verified with real AirPods and a supported USB
+  Bluetooth adapter.

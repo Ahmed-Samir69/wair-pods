@@ -1,0 +1,13 @@
+[package]
+name = "wair-app"
+description = "wair-pods tray app and interface (Rune)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wair-pods"
+path = "src/main.rs"
+
+[dependencies]
+rune = { workspace = true }

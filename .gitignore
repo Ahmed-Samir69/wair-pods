@@ -15,3 +15,5 @@ FUND.md
 actions-runner
 CLAUDE.md
 .prettierrc
+# Rust
+/target/

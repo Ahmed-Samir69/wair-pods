@@ -1,0 +1,158 @@
+//! The shared look: palette, glass surfaces, icons, battery rings and buttons.
+
+use std::f32::consts::{PI, TAU};
+
+use rune::{Color, El, Icon, LineCap, LoopSpec, Shape, TextStyle, col, el, icon, oklch, row, text};
+
+pub const INK: Color = Color { r: 0.07, g: 0.08, b: 0.1, a: 1.0 };
+
+pub fn blue() -> Color { oklch(0.62, 0.19, 255.0) }
+pub fn sky() -> Color { oklch(0.82, 0.12, 225.0) }
+pub fn green() -> Color { oklch(0.7, 0.17, 150.0) }
+pub fn amber() -> Color { oklch(0.78, 0.16, 75.0) }
+pub fn red() -> Color { oklch(0.63, 0.2, 25.0) }
+
+/// Colours that change between the light and dark theme.
+#[derive(Clone, Copy)]
+pub struct Pal {
+    pub ink: Color,
+    /// Translucent card surface.
+    pub card: Color,
+    /// The card colour without transparency, for rims around badges.
+    pub card_solid: Color,
+    pub rim: Color,
+    /// Quiet fill for secondary buttons and list rows.
+    pub subtle: Color,
+    pub track: Color,
+    pub shadow: Color,
+}
+
+pub fn pal(dark: bool) -> Pal {
+    if dark {
+        let card = oklch(0.25, 0.012, 260.0);
+        Pal {
+            ink: Color::WHITE,
+            card: card.alpha(0.88),
+            card_solid: card,
+            rim: Color::WHITE.alpha(0.14),
+            subtle: Color::WHITE.alpha(0.09),
+            track: Color::WHITE.alpha(0.14),
+            shadow: Color::BLACK.alpha(0.45),
+        }
+    } else {
+        Pal {
+            ink: INK,
+            card: Color::WHITE.alpha(0.86),
+            card_solid: Color::WHITE,
+            rim: Color::WHITE.alpha(0.9),
+            subtle: INK.alpha(0.06),
+            track: INK.alpha(0.09),
+            shadow: oklch(0.35, 0.1, 255.0).alpha(0.2),
+        }
+    }
+}
+
+pub fn label(s: &str, size: f32, weight: f32, c: Color) -> El {
+    text(s).font(TextStyle::new(size, weight)).color(c)
+}
+
+// ---- icons (24-unit SVG bodies, drawn in the element's colour) ---------------------------------
+
+macro_rules! icon_svg {
+    ($name:ident, $body:expr) => {
+        pub static $name: Icon = Icon { name: stringify!($name), view: 24.0, body: $body };
+    };
+}
+
+icon_svg!(CLOSE, r#"<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
+icon_svg!(CHEVRON, r#"<path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon_svg!(BOLT, r#"<path d="M13.5 2L5 13.5h6L10 22l9-12h-6z" fill="currentColor"/>"#);
+icon_svg!(WARNING, r#"<path d="M12 3.8l9 15.7H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.8v4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.25" fill="currentColor"/>"#);
+icon_svg!(BUD_LEFT, r#"<circle cx="9.5" cy="7.5" r="5" fill="currentColor"/><rect x="10.6" y="8.5" width="3.8" height="13" rx="1.9" fill="currentColor"/>"#);
+icon_svg!(BUD_RIGHT, r#"<circle cx="14.5" cy="7.5" r="5" fill="currentColor"/><rect x="9.6" y="8.5" width="3.8" height="13" rx="1.9" fill="currentColor"/>"#);
+icon_svg!(CASE, r#"<rect x="3" y="5" width="18" height="15" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.6 10.5h16.8" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="15" r="1.1" fill="currentColor"/>"#);
+icon_svg!(HEADPHONES, r#"<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2.5" y="13" width="5.2" height="8" rx="2.2" fill="currentColor"/><rect x="16.3" y="13" width="5.2" height="8" rx="2.2" fill="currentColor"/>"#);
+icon_svg!(PAIR, r#"<circle cx="7" cy="7" r="4" fill="currentColor"/><rect x="8" y="8" width="3" height="12" rx="1.5" fill="currentColor"/><circle cx="17" cy="7" r="4" fill="currentColor"/><rect x="13" y="8" width="3" height="12" rx="1.5" fill="currentColor"/>"#);
+
+// ---- glass ------------------------------------------------------------------------------------
+
+/// The liquid-glass surface: a blur of what lies behind, a pale tint, a bright hairline rim and a
+/// soft two-layer shadow.
+pub fn glass(e: El, radius: f32, p: &Pal) -> El {
+    e.radius(radius).continuous_corners()
+        .backdrop_blur(22.0)
+        .fill(p.card.alpha(p.card.a * 0.55))
+        .border(1.0, p.rim)
+        .box_shadow(rune::Shadow::core_animation(0.0, 1.0, 2.0, INK.alpha(0.08)))
+        .box_shadow(rune::Shadow::core_animation(0.0, 12.0, 32.0, p.shadow))
+}
+
+// ---- battery ring -----------------------------------------------------------------------------
+
+fn arc(c: f32, r: f32, from: f32, to: f32) -> Vec<[f32; 2]> {
+    let n = ((to - from).abs() / TAU * 96.0).ceil().max(2.0) as usize;
+    (0..=n).map(|i| {
+        let a = from + (to - from) * i as f32 / n as f32;
+        [c + r * a.cos(), c + r * a.sin()]
+    }).collect()
+}
+
+pub fn level_color(pct: u8, charging: bool) -> Color {
+    if charging || pct >= 30 { green() } else if pct >= 10 { amber() } else { red() }
+}
+
+/// One battery: a ring filled to the level around the part's glyph, a bolt badge while charging,
+/// the percentage and the part's name.
+pub fn battery(name: &str, pct: u8, charging: bool, glyph: &'static Icon, p: &Pal) -> El {
+    const S: f32 = 52.0;
+    const W: f32 = 4.0;
+    let (c, r) = (S / 2.0, (S - W) / 2.0);
+    let mut ring = Shape::new().stroke_with(arc(c, r, 0.0, TAU), true, W, LineCap::Round, p.track);
+    if pct > 0 {
+        let end = -PI / 2.0 + TAU * f32::from(pct.min(100)) / 100.0;
+        ring = ring.stroke(arc(c, r, -PI / 2.0, end), W, level_color(pct, charging));
+    }
+    let mut dial = el().size(S, S).shape(ring).center().child(icon(glyph, 22.0).color(p.ink.alpha(0.82)));
+    if charging {
+        dial = dial.child(el().absolute(S - 17.0, S - 17.0).size(19.0, 19.0).radius(9.5).center()
+            .fill(green()).border(2.0, p.card_solid)
+            .child(icon(&BOLT, 11.0).color(Color::WHITE)));
+    }
+    col().key(format!("battery-{name}")).gap(6.0).items_center()
+        .role("img").label(format!("{name} {pct}%{}", if charging { ", charging" } else { "" }))
+        .child(dial)
+        .child(label(&format!("{pct}%"), 14.0, 640.0, p.ink.alpha(0.9)))
+        .child(label(name, 11.5, 520.0, p.ink.alpha(0.55)))
+}
+
+// ---- buttons ----------------------------------------------------------------------------------
+
+/// A small spinning arc for busy buttons.
+pub fn spinner(c: Color) -> El {
+    el().size(16.0, 16.0)
+        .shape(Shape::new().stroke(arc(8.0, 6.5, 0.0, PI * 1.45), 2.2, c))
+        .looping(LoopSpec::rotation(0.9))
+}
+
+pub fn primary(key: &str, title: &str, busy: bool) -> El {
+    let mut b = row().key(key).w_full().h(44.0).radius(22.0).continuous_corners().center().gap(8.0)
+        .fill(blue()).role("button").label(title);
+    if busy {
+        b = b.fill(blue().alpha(0.75)).disabled(true).child(spinner(Color::WHITE));
+    } else {
+        b = b.hover_brightness(1.08);
+    }
+    b.child(label(title, 15.0, 640.0, Color::WHITE))
+}
+
+pub fn subtle(key: &str, title: &str, p: &Pal) -> El {
+    row().key(key).w_full().h(40.0).radius(20.0).continuous_corners().center()
+        .fill(p.subtle).hover(p.ink.alpha(0.05)).role("button").label(title)
+        .child(label(title, 14.0, 600.0, p.ink.alpha(0.82)))
+}
+
+pub fn icon_button(key: &str, glyph: &'static Icon, a11y: &str, p: &Pal) -> El {
+    el().key(key).size(28.0, 28.0).radius(14.0).center()
+        .fill(p.subtle).hover(p.ink.alpha(0.06)).role("button").label(a11y)
+        .child(icon(glyph, 14.0).color(p.ink.alpha(0.6)))
+}
