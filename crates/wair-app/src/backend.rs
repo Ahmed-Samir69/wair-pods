@@ -43,6 +43,21 @@ pub struct Pair {
     pub name: String,
     pub model: &'static AirPodsModel,
     pub conn: Conn,
+    /// Windows' Hands-Free is turned off for the pair (`HostSettings.disable_hands_free`).
+    pub hands_free_off: bool,
+    /// The pair can send its microphone in stereo, so it has one with Hands-Free off.
+    pub stereo_mic: bool,
+}
+
+/// The app's own settings.
+#[derive(Clone, Debug, Default)]
+pub struct Prefs {
+    /// The case card for a pair connected here.
+    pub case_popup: bool,
+    /// "system" or a locale code.
+    pub language: String,
+    /// "Start with Windows".
+    pub startup: bool,
 }
 
 /// The attached pair's state.
@@ -83,6 +98,7 @@ pub struct Snapshot {
     pub offers: Vec<NearbyOffer>,
     /// The case popup: the pair's last advert and the presentation number.
     pub case: Option<(CaseAdvertisement, u64)>,
+    pub prefs: Prefs,
 }
 
 impl Snapshot {
@@ -108,6 +124,7 @@ struct Dirty {
 }
 
 pub struct Core {
+    profile: Arc<Profile>,
     runtime: Mutex<Option<Arc<Runtime>>>,
     dirty: Mutex<Dirty>,
     wake: Condvar,
@@ -153,6 +170,7 @@ pub fn start() -> io::Result<String> {
     let profile = Arc::new(Profile::new(store, |b| wair_win::dpapi::protect(b).ok()));
 
     let core = Arc::new(Core {
+        profile: profile.clone(),
         runtime: Mutex::new(None),
         dirty: Mutex::default(),
         wake: Condvar::new(),
@@ -186,7 +204,7 @@ impl Core {
         }
     }
 
-    fn mark(&self) {
+    pub fn mark(&self) {
         lock(&self.dirty).dirty = true;
         self.wake.notify_all();
     }
@@ -281,7 +299,9 @@ impl Core {
                     Conn::NotConnected
                 };
                 let model = d.model_number.as_deref().and_then(models::from_model_number).unwrap_or(&models::UNKNOWN);
-                Pair { address: d.address, name: d.name, model, conn }
+                let hands_free_off = self.profile.host_settings(d.address).disable_hands_free;
+                let stereo_mic = models::has_stereo_mic(d.model_number.as_deref());
+                Pair { address: d.address, name: d.name, model, conn, hands_free_off, stereo_mic }
             })
             .collect();
         let live = session.map(|s| {
@@ -311,6 +331,12 @@ impl Core {
             }
         });
 
+        let prefs = {
+            let store = self.profile.lock();
+            let ui = &store.settings.ui;
+            Prefs { case_popup: ui.show_case_popup != Some(false), language: ui.language.clone(), startup: wair_win::startup::is_enabled() }
+        };
+
         let mut case = lock(&self.case);
         let (popup, last) = &mut *case;
         if popup.expire(Instant::now()) {
@@ -318,12 +344,12 @@ impl Core {
         }
         // Only for a pair connected here: the others get the nearby offer instead.
         let case = match (popup.address, last.as_ref()) {
-            (Some(a), Some(adv)) if adv.address == a && pairs.iter().any(|p| p.address == a && p.conn == Conn::Connected) => {
+            (Some(a), Some(adv)) if prefs.case_popup && adv.address == a && pairs.iter().any(|p| p.address == a && p.conn == Conn::Connected) => {
                 Some((adv.clone(), popup.presentation))
             }
             _ => None,
         };
-        Snapshot { pairs, attached, live, offers, case }
+        Snapshot { pairs, attached, live, offers, case, prefs }
     }
 
     fn runtime(&self) -> Option<Arc<Runtime>> { lock(&self.runtime).clone() }
@@ -399,6 +425,52 @@ impl Core {
             }
             core.mark();
         });
+    }
+
+    /// Turns Windows' Hands-Free off or on for a pair; applies at once while it is attached. Blocks
+    /// on its own thread.
+    pub fn set_hands_free_off(self: &Arc<Self>, address: u64, off: bool) {
+        self.spawn("hands-free", move |core, rt| {
+            let mut settings = core.profile.host_settings(address);
+            settings.disable_hands_free = off;
+            if let Err(e) = rt.manager.set_host_settings(address, settings) {
+                log::warn!("hands-free {off}: {e}");
+                core.toast(Toast::NoResponse, address);
+            }
+            core.mark();
+        });
+    }
+
+    /// Saves one of the app's settings in settings.json.
+    fn save_ui(&self, what: &str, f: impl FnOnce(&mut wair_core::settings::UiPrefs) -> bool) {
+        if let Err(e) = self.profile.update(|store| f(&mut store.settings.ui)) {
+            log::warn!("{what} not saved: {e}");
+        }
+        self.mark();
+    }
+
+    pub fn set_case_popup(&self, on: bool) {
+        self.save_ui("case popup", |ui| {
+            let changed = ui.show_case_popup != Some(on);
+            ui.show_case_popup = Some(on);
+            changed
+        });
+    }
+
+    /// "system" or a locale code.
+    pub fn set_language(&self, code: &str) {
+        self.save_ui("language", |ui| {
+            let changed = ui.language != code;
+            ui.language = code.to_string();
+            changed
+        });
+    }
+
+    pub fn set_startup(&self, on: bool) {
+        if let Err(e) = wair_win::startup::set_enabled(on) {
+            log::warn!("startup {on}: {e}");
+        }
+        self.mark();
     }
 
     pub fn stop(&self) {

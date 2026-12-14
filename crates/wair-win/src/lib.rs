@@ -29,6 +29,7 @@ pub mod link;
 pub mod pipe;
 pub mod platform;
 pub mod runtime;
+pub mod startup;
 
 /// A wide, NUL-terminated copy of `s`.
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() }

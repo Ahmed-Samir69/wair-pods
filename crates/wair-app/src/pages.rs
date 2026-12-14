@@ -7,8 +7,8 @@
 use rune::tok::motion;
 use rune::{Align, Color, El, Shadow, TextStyle, col, el, icon, row, text};
 
-use crate::backend::Live;
-use crate::i18n::{t, tf};
+use crate::backend::{Live, Pair, Prefs};
+use crate::i18n::{self, t, tf};
 use crate::ui::{self, INK, Pal, blue, glass, label};
 use crate::{Page, State, command, switch};
 use wair_core::session::Session;
@@ -192,18 +192,21 @@ pub fn features(live: &Live, max: bool, p: &Pal) -> Option<El> {
     group("features", Some("features.title"), rows, p)
 }
 
-/// Links to the pages below home.
-pub fn more(live: &Live, p: &Pal) -> Option<El> {
-    let controls = [Capabilities::LISTENING_MODE, Capabilities::PRESS_SPEED, Capabilities::HOLD_DURATION, Capabilities::TONE_VOLUME]
-        .iter()
-        .any(|&c| live.caps.has(c));
+/// Links to the pages below home; Controls and Hearing need the pair attached.
+pub fn more(live: Option<&Live>, p: &Pal) -> Option<El> {
     let mut rows = Vec::new();
-    if controls {
-        rows.push(nav_row("more-controls", &t("controls.title"), Some(&t("home.controlsDesc")), Page::Controls));
+    if let Some(live) = live {
+        let controls = [Capabilities::LISTENING_MODE, Capabilities::PRESS_SPEED, Capabilities::HOLD_DURATION, Capabilities::TONE_VOLUME]
+            .iter()
+            .any(|&c| live.caps.has(c));
+        if controls {
+            rows.push(nav_row("more-controls", &t("controls.title"), Some(&t("home.controlsDesc")), Page::Controls));
+        }
+        if live.caps.has(Capabilities::HEARING_AID) || live.caps.has(Capabilities::MEDIA_ASSIST) {
+            rows.push(nav_row("more-hearing", &t("hearing.title"), Some(&t(hearing_summary(live))), Page::Hearing));
+        }
     }
-    if live.caps.has(Capabilities::HEARING_AID) || live.caps.has(Capabilities::MEDIA_ASSIST) {
-        rows.push(nav_row("more-hearing", &t("hearing.title"), Some(&t(hearing_summary(live))), Page::Hearing));
-    }
+    rows.push(nav_row("more-windows", &t("windows.title"), Some(&t("home.windowsDesc")), Page::Windows));
     group("more", Some("home.more"), rows, p)
 }
 
@@ -412,4 +415,89 @@ fn tone(s: &mut State, delta: i16) {
     }
     edit(s, |l| l.tone_volume = Some(next));
     write("tone volume", move |session| session.set_tone_volume(next).unwrap_or(false));
+}
+
+// ---- Windows settings -------------------------------------------------------------------------
+
+/// The pair's Hands-Free setting, and the app's own: start with Windows, the case card, language.
+/// The audio settings (mic modes, mixer, HD voice, latency) and hotkeys come with phase 4.
+pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
+    let mut out = Vec::new();
+    if let Some(d) = pair {
+        let address = d.address;
+        let off = d.hands_free_off;
+        let desc = t(if d.stereo_mic { "windows.handsFreeDesc" } else { "windows.handsFreeNoStereoMic" });
+        let row = switch_row("hands-free", &t("windows.handsFree"), Some(&desc), off, move |s| {
+            if let Some(pair) = s.snap.pairs.iter_mut().find(|p| p.address == address) {
+                pair.hands_free_off = !off;
+            }
+            command(move |c| c.set_hands_free_off(address, !off));
+        });
+        out.extend(group("pair-settings", None, vec![row], p).map(|g| {
+            col().key("pair-group").w_full().gap(8.0).child(label(&d.name, 13.0, 600.0, INK.alpha(0.6)).px(6.0)).child(g)
+        }));
+    }
+
+    let startup = prefs.startup;
+    let case_popup = prefs.case_popup;
+    let language = i18n::languages()
+        .into_iter()
+        .find(|l| l.code == prefs.language)
+        .map_or_else(|| t("lang.sameAsWindows"), |l| l.name);
+    let rows = vec![
+        switch_row("startup", &t("windows.startup"), Some(&t("windows.startupDesc")), startup, move |s| {
+            s.snap.prefs.startup = !startup;
+            command(move |c| c.set_startup(!startup));
+            crate::refresh_tray();
+        }),
+        switch_row("case-popup", &t("windows.casePopup"), Some(&t("windows.casePopupDesc")), case_popup, move |s| {
+            s.snap.prefs.case_popup = !case_popup;
+            command(move |c| c.set_case_popup(!case_popup));
+        }),
+        nav_row("to-language", &t("lang.title"), Some(&language), Page::Language),
+    ];
+    out.extend(group("app-settings", Some("app.name"), rows, p));
+    out
+}
+
+// ---- language ---------------------------------------------------------------------------------
+
+/// A row with a check mark on the picked one.
+fn pick_row(key: &str, title: &str, desc: Option<&str>, on: bool, press: impl Fn(&mut State) + 'static) -> El {
+    row().key(key.to_string()).w_full().min_h(48.0).px(16.0).py(8.0).gap(12.0).center_y()
+        .hover_fill(INK.alpha(0.04)).role("radio").label(title).checked(on)
+        .on_press(press)
+        .child(texts(title, desc))
+        .children(on.then(|| icon(&ui::CHECK, 18.0).color(blue())))
+}
+
+fn pick_language(s: &mut State, code: &str) {
+    s.snap.prefs.language = code.to_string();
+    i18n::set(code);
+    let code = code.to_string();
+    command(move |c| c.set_language(&code));
+    crate::refresh_tray();
+}
+
+/// "Same as Windows", then every language by its own name.
+pub fn language(prefs: &Prefs, p: &Pal) -> Vec<El> {
+    let system = prefs.language == "system" || prefs.language.is_empty();
+    let same = pick_row("lang-system", &t("lang.sameAsWindows"), None, system, |s| pick_language(s, "system"));
+    let all = i18n::languages()
+        .into_iter()
+        .map(|l| {
+            let on = !system && l.code.eq_ignore_ascii_case(&prefs.language);
+            let code = l.code.clone();
+            let desc = (l.english != l.name).then_some(l.english.as_str());
+            pick_row(&format!("lang-{}", l.code), &l.name, desc, on, move |s| pick_language(s, &code))
+        })
+        .collect();
+    [
+        group("lang-same", None, vec![same], p),
+        group("lang-all", Some("lang.all"), all, p),
+        Some(text(t("lang.foot")).key("lang-foot").font(TextStyle::new(12.0, 500.0)).color(INK.alpha(0.55)).wrap().px(6.0)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }

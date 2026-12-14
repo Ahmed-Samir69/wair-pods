@@ -60,6 +60,8 @@ enum Page {
     Home,
     Controls,
     Hearing,
+    Windows,
+    Language,
 }
 
 impl Page {
@@ -68,8 +70,21 @@ impl Page {
             Page::Home => None,
             Page::Controls => Some("controls.title"),
             Page::Hearing => Some("hearing.title"),
+            Page::Windows => Some("windows.title"),
+            Page::Language => Some("lang.title"),
         }
     }
+
+    /// Where back goes.
+    fn parent(self) -> Page {
+        match self {
+            Page::Language => Page::Windows,
+            _ => Page::Home,
+        }
+    }
+
+    /// Shows the attached pair's live settings, so it needs them.
+    fn needs_live(self) -> bool { matches!(self, Page::Controls | Page::Hearing) }
 }
 
 struct State {
@@ -145,7 +160,7 @@ fn header(trailing: f32, page: Page) -> El {
         Some(title) => bar.pl(8.0)
             .child(row().key("back").size(36.0, 36.0).center().radius(18.0).hover_fill(INK.alpha(0.06))
                 .role("button").label(t("common.back"))
-                .on_press(|s: &mut State| s.page = Page::Home)
+                .on_press(move |s: &mut State| s.page = page.parent())
                 .child(icon(&ui::BACK, 20.0).color(INK.alpha(0.75))))
             .child(label(&t(title), 15.0, 620.0, INK.alpha(0.85))),
     }
@@ -281,45 +296,22 @@ fn toast_bar(s: &State) -> Option<El> {
         .child(text(words).font(TextStyle::new(13.0, 560.0)).color(Color::WHITE).wrap().w(330.0)))
 }
 
-/// Buttons that start each popup flow, the same as the tray's "Popup demo" items.
-fn popup_previews(p: &ui::Pal) -> El {
-    let chip = |(id, _, demo): &(&'static str, &'static str, Demo)| {
-        let demo = *demo;
-        let name = match demo {
-            Demo::CaseOpen => "Case opened",
-            Demo::Nearby => "Nearby",
-            Demo::NearbyMax => "AirPods Max",
-            Demo::Several => "Several nearby",
-            Demo::Fails => "Connection fails",
-        };
-        row().key(*id).h(34.0).px(14.0).center().radius(17.0).continuous_corners()
-            .fill(Color::WHITE.alpha(0.7)).border(1.0, Color::WHITE.alpha(0.9))
-            .hover_brightness(1.04)
-            .role("button").label(name)
-            .on_press(move |_: &mut State| show_demo(demo))
-            .child(label(name, 12.5, 560.0, INK.alpha(0.8)))
-    };
-    col().key("previews-group").w_full().gap(8.0)
-        .child(label("Popup preview", 13.0, 600.0, INK.alpha(0.6)).px(6.0))
-        .child(glass(col().key("previews").w_full().padding(10.0).gap(8.0), 20.0, p)
-            .child(row().gap(8.0).children(DEMOS[..3].iter().map(chip)))
-            .child(row().gap(8.0).children(DEMOS[3..].iter().map(chip))))
-}
-
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     // The main window stays light for now: its colour field is drawn for a light theme.
     let p = ui::pal(false);
     let (w, h) = cx.window_size();
     // The caption buttons follow the system theme; the window is light whatever it is.
     cx.caption_color(INK.alpha(0.8));
-    // A page below home needs the pair's live settings; without them the window goes home.
+    // Controls and Hearing need the pair's live settings; without them the window goes home.
     let live = shown(s).filter(|d| d.conn == Conn::Connected).and(s.snap.live.as_ref());
-    let page = if live.is_some() { s.page } else { Page::Home };
+    let page = if s.page.needs_live() && live.is_none() { Page::Home } else { s.page };
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
     let mut content = col().key(format!("content-{page:?}")).w_full().gap(16.0).padding(18.0).pt(0.0);
     match (page, shown(s), live) {
         (Page::Controls, _, Some(live)) => content = content.children(pages::controls(live, &p)),
         (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
+        (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &p)),
+        (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
         (_, Some(d), _) => {
             content = content.child(device_card(s, d, &p));
             if let Some(live) = live {
@@ -327,14 +319,11 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 content = content
                     .children(noise_control(s, &p))
                     .children(pages::mic(live, &p))
-                    .children(pages::features(live, max, &p))
-                    .children(pages::more(live, &p));
+                    .children(pages::features(live, max, &p));
             }
+            content = content.children(pages::more(live, &p));
         }
-        (_, None, _) => content = content.child(no_pairs(&p)),
-    }
-    if page == Page::Home {
-        content = content.child(popup_previews(&p));
+        (_, None, _) => content = content.child(no_pairs(&p)).children(pages::more(None, &p)),
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
     el().key("root").w_full().h_full().child(backdrop(w, h))
@@ -356,7 +345,8 @@ fn demo_state() -> State {
     let model = wair_core::models::from_proximity_id(0x2027).unwrap_or(&wair_core::models::UNKNOWN);
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
-        pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected }],
+        pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
+        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -386,6 +376,8 @@ fn demo_state() -> State {
     let page = match args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).map(String::as_str) {
         Some("controls") => Page::Controls,
         Some("hearing") => Page::Hearing,
+        Some("windows") => Page::Windows,
+        Some("language") => Page::Language,
         _ => Page::Home,
     };
     State { page, ..state_from(snap) }
@@ -425,8 +417,21 @@ const DEMOS: [(&str, &str, Demo); 5] = [
 fn tray_menu() -> Vec<TrayItem> {
     let mut items = vec![TrayItem::action("open", t("tray.open")), TrayItem::Separator];
     items.extend(DEMOS.iter().map(|(id, title, _)| TrayItem::action(*id, *title)));
-    items.extend([TrayItem::Separator, TrayItem::action("quit", t("tray.quit"))]);
+    items.extend([
+        TrayItem::Separator,
+        TrayItem::Check { id: "startup".into(), label: t("tray.startup"), enabled: true, checked: wair_win::startup::is_enabled() },
+        TrayItem::Separator,
+        TrayItem::action("quit", t("tray.quit")),
+    ]);
     items
+}
+
+/// Rebuilds the tray menu: its words follow the language, and its check the startup setting.
+pub(crate) fn refresh_tray() {
+    let Some(tray) = TRAY.get() else { return };
+    if let Some(tray) = tray.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        tray.set_menu(tray_menu());
+    }
 }
 
 fn show_demo(demo: Demo) {
@@ -509,6 +514,14 @@ fn main() {
             TrayEvent::Activate { .. } => app.open(),
             TrayEvent::Menu(id) => match id.as_str() {
                 "open" => app.open(),
+                "startup" => {
+                    let on = !wair_win::startup::is_enabled();
+                    if let Err(e) = wair_win::startup::set_enabled(on) {
+                        log::warn!("startup {on}: {e}");
+                    }
+                    refresh_tray();
+                    command(|c| c.mark());
+                }
                 "quit" => {
                     command(|c| c.stop());
                     app.quit();
