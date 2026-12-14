@@ -86,6 +86,8 @@ pub struct Live {
     pub right_in_ear: Option<bool>,
     /// The last heart-rate reading while it streams.
     pub heart_rate: Option<u8>,
+    /// Heart rate is switched on (starting, streaming or waiting for a reading).
+    pub heart_rate_on: bool,
     pub ear_detection: Option<bool>,
     pub conversation_awareness: Option<bool>,
     pub personalized_volume: Option<bool>,
@@ -367,6 +369,7 @@ impl Core {
                 left_in_ear: st.ear_source().left_ear().map(|e| e == EarStatus::InEar),
                 right_in_ear: st.ear_source().right_ear().map(|e| e == EarStatus::InEar),
                 heart_rate: st.heart_rate_bpm.filter(|_| st.heart_rate == wair_core::device::HeartRateStatus::Streaming),
+                heart_rate_on: st.heart_rate != wair_core::device::HeartRateStatus::Off,
                 ear_detection: st.ear_detection(),
                 conversation_awareness: st.conversation_awareness(),
                 personalized_volume: st.personalized_volume(),

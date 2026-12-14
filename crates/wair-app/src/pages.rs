@@ -186,10 +186,40 @@ fn feature_row(live: &Live, f: Feature, cap: u32, title: &str, desc: &str) -> Op
 
 /// The feature switches; `max` picks the AirPods Max wording.
 pub fn features(live: &Live, max: bool, p: &Pal) -> Option<El> {
-    let rows = FEATURES.iter()
+    let mut rows: Vec<El> = FEATURES.iter()
         .filter_map(|&(f, cap, title, desc, desc_max)| feature_row(live, f, cap, title, if max { desc_max.unwrap_or(desc) } else { desc }))
         .collect();
+    rows.extend(heart_rate_rows(live));
     group("features", Some("features.title"), rows, p)
+}
+
+/// Heart rate (AirPods Pro 3): the switch, then the reading (or the wait for one) and the note.
+fn heart_rate_rows(live: &Live) -> Vec<El> {
+    if !live.caps.has(Capabilities::HEART_RATE) {
+        return Vec::new();
+    }
+    let on = live.heart_rate_on;
+    let mut rows = vec![switch_row("feature-heart-rate", &t("features.heartRate"), Some(&t("features.heartRateDesc")), on, move |s| {
+        edit(s, |l| {
+            l.heart_rate_on = !on;
+            l.heart_rate = None;
+        });
+        write("heart rate", move |session| session.set_heart_rate(!on).unwrap_or(false));
+    })];
+    if on {
+        let reading = match live.heart_rate {
+            Some(bpm) => row().gap(6.0).items_end()
+                .role("text").label(tf("hr.a11y", &[("bpm", &bpm.to_string())]))
+                .child(label(&bpm.to_string(), 28.0, 650.0, ui::ink()))
+                .child(label(&t("hr.unit"), 13.0, 600.0, ui::ink().alpha(0.6)).pb(5.0)),
+            None => label(&t("hr.waiting"), 14.0, 500.0, ui::ink().alpha(0.6)),
+        };
+        let heart = icon(&ui::HEART, 18.0).color(Color::srgb_u8(0xFF, 0x37, 0x5F));
+        rows.push(col().key("heart-rate-reading").w_full().px(16.0).pt(2.0).pb(12.0).gap(8.0)
+            .child(row().gap(10.0).center_y().child(heart).child(reading))
+            .child(label(&t("hr.note"), 12.0, 500.0, ui::ink().alpha(0.5)).wrap()));
+    }
+    rows
 }
 
 /// Links to the pages below home; Controls and Hearing need the pair attached.
