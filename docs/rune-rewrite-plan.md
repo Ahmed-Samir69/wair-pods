@@ -147,6 +147,23 @@ of making them. On this PC it finds the paired pair with its link down and opens
 The helper DLL calls the core needed are now Rust; `wpods_native.dll` keeps only the media pause
 and resume, the Hands-Free mic check and FTZ/DAZ, which belong to the audio phase.
 
+## Phase 3 progress (2026-12-14)
+
+The app runs on the real core. `wair-app::backend` starts `wair_win::runtime`, marks a snapshot dirty
+on every core event and builds it 40 ms later on its own thread (core events can arrive from inside
+the core's locks), then hands it to the main window and the popup. Blocking commands (connect,
+disconnect, AAP writes) run on threads of their own.
+
+| Piece | Where | Checked by |
+| --- | --- | --- |
+| User Connect (`ConnectCoreAsync`, `ConnectAudioAsync`): wait for a disconnect under way, through the nearby offer, Bluetooth off, page again after 6 s, 10 s budget, cancel | `wair-win::runtime::Runtime::connect` | build; needs the pair away from its other device |
+| Case card policy (`CasePopupState.cs`) | `wair-app::case_popup` | 4 tests |
+| Main window on live data: the pair, its status, batteries, noise control, three toggles, Connect / Disconnect / Cancel, failure toasts | `wair-app` `main.rs` | `wair-pods --live --snap main.png --at 3 --realtime` shows this PC's pair |
+| Popup on live data: offers, Connecting / Connected / Failed, several pairs, the case card; Not now dismisses | `wair-app::popup::live` | the demo scenes still render; live needs a case opened nearby |
+
+Until this app replaces the C# one it works on a copy of the profile (`--real-profile` for the real
+one). Strings are English for now; the translations come with the screens.
+
 ## Risks
 
 - **Service rewrite (phase 5):** timing-sensitive Bluetooth and USB code with no tests. Mitigation:

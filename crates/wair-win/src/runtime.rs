@@ -6,19 +6,21 @@
 //! link coming up restarts the scan, which stops on its own when the radio goes off; a new default
 //! sound output that is a linked pair takes the session (`DefaultOutputWatcher.cs`).
 
+use std::collections::HashSet;
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use wair_core::connection::{ConnectionManager, KnownDevice, ManagerEvent, Platform};
-use wair_core::nearby::{Nearby, NearbyEvent, NearbyHost};
+use wair_core::nearby::{Nearby, NearbyEvent, NearbyHost, OfferState};
 use wair_core::profile::Profile;
 use wair_core::proximity::BlockCipher;
 use wair_core::session::Timings;
 use wair_core::settings::ProximityKeys;
 
 use crate::aes::Aes128;
-use crate::audio;
+use crate::{audio, bluetooth};
 use crate::ble::BleScanner;
 use crate::default_output::DefaultOutputWatcher;
 use crate::link::LinkEvent;
@@ -36,20 +38,76 @@ enum Chore {
     RefreshNearby,
 }
 
+/// How a user Connect ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Connected {
+    Yes,
+    /// Cancelled, or another Connect of the pair is under way: nothing to tell the user.
+    Quiet,
+    /// No link or no attach within the budget.
+    Failed,
+    /// The pair's link is down and the PC has no Bluetooth radio on.
+    BluetoothOff,
+}
+
+/// User connects in progress; `epoch` moves on every link change and attach.
+#[derive(Default)]
+struct Connects {
+    connecting: HashSet<u64>,
+    cancelled: HashSet<u64>,
+    epoch: u64,
+}
+
 #[derive(Default)]
 struct Parts {
     manager: OnceLock<Weak<ConnectionManager>>,
     nearby: OnceLock<Weak<Nearby>>,
     chores: Mutex<Option<Sender<Chore>>>,
+    connects: Mutex<Connects>,
+    moved: Condvar,
 }
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// The whole budget of a user Connect: link up and attach.
+const LINK_WAIT: Duration = Duration::from_secs(10);
+/// Windows is asked again when the link is not up this long after the first request.
+const PAGE_RETRY_AFTER: Duration = Duration::from_secs(6);
+/// A Connect right after a Disconnect waits this long for Windows to finish dropping the link.
+const DISCONNECT_WAIT: Duration = Duration::from_secs(8);
 
 impl Parts {
     fn manager(&self) -> Option<Arc<ConnectionManager>> { self.manager.get().and_then(Weak::upgrade) }
     fn nearby(&self) -> Option<Arc<Nearby>> { self.nearby.get().and_then(Weak::upgrade) }
 
     fn chore(&self, c: Chore) {
-        if let Some(tx) = self.chores.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if let Some(tx) = lock(&self.chores).as_ref() {
             let _ = tx.send(c);
+        }
+    }
+
+    /// A link changed or a session attached: connects waiting for one look again.
+    fn moved(&self) {
+        lock(&self.connects).epoch += 1;
+        self.moved.notify_all();
+    }
+
+    /// Waits until `done` holds, the deadline passes or the connect is cancelled; `done` runs
+    /// again after every link change and attach. False when it never held.
+    fn wait_for(&self, address: u64, deadline: Instant, done: impl Fn() -> bool) -> bool {
+        loop {
+            let seen = lock(&self.connects).epoch;
+            if done() {
+                return true;
+            }
+            let mut c = lock(&self.connects);
+            while c.epoch == seen {
+                let now = Instant::now();
+                if now >= deadline || c.cancelled.contains(&address) {
+                    return false;
+                }
+                c = self.moved.wait_timeout(c, deadline - now).unwrap_or_else(|e| e.into_inner()).0;
+            }
         }
     }
 }
@@ -74,9 +132,9 @@ pub struct Runtime {
     pub manager: Arc<ConnectionManager>,
     pub nearby: Arc<Nearby>,
     scanner: Arc<BleScanner>,
-    output: Option<DefaultOutputWatcher>,
+    output: Mutex<Option<DefaultOutputWatcher>>,
     parts: Arc<Parts>,
-    chores: Option<thread::JoinHandle<()>>,
+    chores: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
 impl Runtime {
@@ -116,6 +174,7 @@ impl Runtime {
                     if let Some(n) = p.nearby() {
                         n.link_changed(*a, *up);
                     }
+                    p.moved();
                 }
                 // The nearby refresh reads the manager's devices: not from its own listener.
                 ManagerEvent::DevicesChanged => p.chore(Chore::RefreshNearby),
@@ -123,6 +182,7 @@ impl Runtime {
                     if let Some(n) = p.nearby() {
                         n.attached(*a);
                     }
+                    p.moved();
                     // The attach may have brought the pair's keys.
                     p.chore(Chore::RefreshNearby);
                 }
@@ -150,7 +210,7 @@ impl Runtime {
         }));
 
         let (tx, rx) = mpsc::channel();
-        *parts.chores.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+        *lock(&parts.chores) = Some(tx);
         let (p, s) = (parts.clone(), Arc::downgrade(&scanner));
         let chores = thread::Builder::new()
             .name("runtime-chores".into())
@@ -179,15 +239,98 @@ impl Runtime {
             }
         });
 
-        Self { manager, nearby, scanner, output: Some(output), parts, chores: Some(chores) }
+        Self { manager, nearby, scanner, output: Mutex::new(Some(output)), parts, chores: Mutex::new(Some(chores)) }
+    }
+
+    /// The pair is being connected by the user.
+    pub fn is_connecting(&self, address: u64) -> bool { lock(&self.parts.connects).connecting.contains(&address) }
+
+    /// The user's Connect: the only path besides the nearby offer that pages the AirPods. Through
+    /// the pair's nearby offer when there is one; otherwise asks Windows for the audio link (again
+    /// after 6 s), then attaches, all within 10 s. An attach the manager makes on its own counts.
+    /// Blocks.
+    pub fn connect(&self, address: u64) -> Connected {
+        let p = &self.parts;
+        let mac = wair_core::mac::format(address);
+        {
+            let mut c = lock(&p.connects);
+            if !c.connecting.insert(address) {
+                log::info!("connect {mac}: already connecting");
+                return Connected::Quiet;
+            }
+            c.cancelled.remove(&address);
+        }
+        let attached = || self.manager.session().is_some_and(|s| s.address() == address);
+        let link_up = || self.manager.devices().iter().any(|d| d.address == address && d.link_up);
+
+        // Right after a Disconnect, Windows may still be dropping the link; joining it would end disconnected.
+        if self.manager.disconnecting() == Some(address) {
+            log::info!("connect {mac}: waiting for the disconnect still under way");
+            let deadline = Instant::now() + DISCONNECT_WAIT;
+            while self.manager.disconnecting() == Some(address) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+
+        let offered = self.nearby.offers().iter().any(|o| o.address == address && matches!(o.state, OfferState::Offer | OfferState::Failed));
+        let result = if offered {
+            log::info!("connect {mac}: through the nearby offer");
+            self.nearby.connect(address);
+            if attached() { Connected::Yes } else { Connected::Failed }
+        } else if !link_up() && bluetooth::interfaces(&bluetooth::RADIO_INTERFACE).is_empty() {
+            Connected::BluetoothOff
+        } else {
+            let deadline = Instant::now() + LINK_WAIT;
+            let mut ok = true;
+            if !link_up() {
+                log::info!("connect {mac}: link down, asking Windows to connect audio");
+                if let Err(e) = audio::connect(address) {
+                    log::info!("connect {mac}: audio connect refused: {e}");
+                }
+                if !p.wait_for(address, (Instant::now() + PAGE_RETRY_AFTER).min(deadline), link_up) {
+                    if !lock(&p.connects).cancelled.contains(&address) {
+                        log::info!("connect {mac}: no link after 6 s, asking again");
+                        if let Err(e) = audio::connect(address) {
+                            log::info!("connect {mac}: audio connect refused: {e}");
+                        }
+                    }
+                    ok = p.wait_for(address, deadline, link_up);
+                }
+            }
+            // The manager may still be attaching the pair on its own after the link came up.
+            ok = ok && (attached() || self.manager.connect(address) || p.wait_for(address, deadline, attached));
+            if ok || attached() { Connected::Yes } else { Connected::Failed }
+        };
+
+        let cancelled = {
+            let mut c = lock(&p.connects);
+            c.connecting.remove(&address);
+            c.cancelled.remove(&address)
+        };
+        log::info!("connect {mac}: {result:?}, cancelled {cancelled}");
+        if cancelled && result != Connected::Yes { Connected::Quiet } else { result }
+    }
+
+    /// Stops waiting for the user's Connect of the pair.
+    pub fn cancel_connect(&self, address: u64) {
+        {
+            let mut c = lock(&self.parts.connects);
+            if !c.connecting.contains(&address) {
+                return;
+            }
+            log::info!("connect {}: cancel requested", wair_core::mac::format(address));
+            c.cancelled.insert(address);
+        }
+        self.parts.moved.notify_all();
+        self.nearby.cancel_connect();
     }
 
     /// Stops the scan, the nearby logic and the manager, in that order.
-    pub fn stop(&mut self) {
-        self.output.take();
+    pub fn stop(&self) {
+        lock(&self.output).take();
         self.scanner.stop();
-        self.parts.chores.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Some(h) = self.chores.take() {
+        lock(&self.parts.chores).take();
+        if let Some(h) = lock(&self.chores).take() {
             h.join().ok();
         }
         self.nearby.stop();

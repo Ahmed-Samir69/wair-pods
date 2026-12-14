@@ -1,0 +1,375 @@
+//! The app's core (`wair_win::runtime`) as the interface sees it: snapshots of the pairs, the
+//! attached session, the nearby offers and the case popup, and the user's commands.
+//!
+//! Core events arrive on many threads, often from inside the core's own locks, so they only mark
+//! the snapshot dirty; one thread builds it 40 ms later and hands it to the windows. Commands that
+//! block (connect, disconnect, AAP writes) run on their own threads.
+
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use wair_core::connection::{IdleReason, ManagerEvent};
+use wair_core::device::{Battery, ListeningMode};
+use wair_core::models::{self, AirPodsModel};
+use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer};
+use wair_core::profile::Profile;
+use wair_core::session::{Event, Timings};
+use wair_core::settings::{Capabilities, SettingsStore};
+use wair_win::runtime::{AppEvent, Connected, Runtime};
+
+use crate::case_popup::CasePopup;
+
+/// How a pair stands, for its status line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conn {
+    Connected,
+    /// The user's Connect is under way.
+    Connecting,
+    /// The link is up and the manager is (re)trying to attach.
+    Reconnecting,
+    NotConnected,
+    /// Seen nearby while connected to another device.
+    Elsewhere,
+    /// Every attach failed with the link up.
+    AttachFailed,
+}
+
+#[derive(Clone, Debug)]
+pub struct Pair {
+    pub address: u64,
+    pub name: String,
+    pub model: &'static AirPodsModel,
+    pub conn: Conn,
+}
+
+/// The attached pair's state.
+#[derive(Clone, Debug, Default)]
+pub struct Live {
+    pub caps: Capabilities,
+    pub listening_mode: Option<ListeningMode>,
+    pub left: Battery,
+    pub right: Battery,
+    pub case: Battery,
+    pub headphone: Battery,
+    pub ear_detection: Option<bool>,
+    pub conversation_awareness: Option<bool>,
+    pub personalized_volume: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Snapshot {
+    pub pairs: Vec<Pair>,
+    pub attached: Option<u64>,
+    pub live: Option<Live>,
+    pub offers: Vec<NearbyOffer>,
+    /// The case popup: the pair's last advert and the presentation number.
+    pub case: Option<(CaseAdvertisement, u64)>,
+}
+
+impl Snapshot {
+    pub fn pair(&self, address: u64) -> Option<&Pair> { self.pairs.iter().find(|p| p.address == address) }
+}
+
+/// A command's failure the interface tells the user about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toast {
+    ConnectFailed,
+    BluetoothOff,
+    DisconnectFailed,
+    NoResponse,
+}
+
+type Sink = Box<dyn Fn(&Snapshot) + Send + Sync>;
+type ToastSink = Box<dyn Fn(Toast, u64) + Send + Sync>;
+
+#[derive(Default)]
+struct Dirty {
+    dirty: bool,
+    stopped: bool,
+}
+
+pub struct Core {
+    runtime: Mutex<Option<Arc<Runtime>>>,
+    dirty: Mutex<Dirty>,
+    wake: Condvar,
+    case: Mutex<(CasePopup, Option<CaseAdvertisement>)>,
+    sinks: Mutex<Vec<Sink>>,
+    toasts: Mutex<Vec<ToastSink>>,
+}
+
+static CORE: OnceLock<Arc<Core>> = OnceLock::new();
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// The running core, once [`start`] ran.
+pub fn get() -> Option<&'static Arc<Core>> { CORE.get() }
+
+/// The profile folder: the C# app's own with `--real-profile`, else a copy, so this app never
+/// writes the settings the installed app uses while both exist.
+fn profile_dir() -> Option<PathBuf> {
+    let source = SettingsStore::default_dir()?;
+    if std::env::args().any(|a| a == "--real-profile") {
+        return Some(source);
+    }
+    let copy = std::env::temp_dir().join("wair-pods-profile");
+    std::fs::create_dir_all(&copy).ok()?;
+    for f in ["settings.json", "keys.bin"] {
+        if let Err(e) = std::fs::copy(source.join(f), copy.join(f)) {
+            log::warn!("profile copy: {f} not copied: {e}");
+        }
+    }
+    Some(copy)
+}
+
+/// Starts the core; [`Core::subscribe`] then delivers its snapshots.
+pub fn start() -> io::Result<()> {
+    let dir = profile_dir().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "LOCALAPPDATA"))?;
+    log::info!("profile: {}", dir.display());
+    let store = SettingsStore::open(&dir, None, |b| wair_win::dpapi::unprotect(b).ok());
+    for w in &store.warnings {
+        log::warn!("settings: {w}");
+    }
+    let profile = Arc::new(Profile::new(store, |b| wair_win::dpapi::protect(b).ok()));
+
+    let core = Arc::new(Core {
+        runtime: Mutex::new(None),
+        dirty: Mutex::default(),
+        wake: Condvar::new(),
+        case: Mutex::default(),
+        sinks: Mutex::default(),
+        toasts: Mutex::default(),
+    });
+    CORE.set(core.clone()).map_err(|_| io::Error::other("core started twice"))?;
+
+    let c = core.clone();
+    let runtime = Runtime::start(profile, |w| Arc::new(w), Timings::default(), move |e| c.on_event(e));
+    *lock(&core.runtime) = Some(Arc::new(runtime));
+    let c = core.clone();
+    thread::Builder::new().name("snapshots".into()).spawn(move || c.snapshots())?;
+    core.mark();
+    Ok(())
+}
+
+impl Core {
+    /// Gets every snapshot, starting with the next.
+    pub fn subscribe(&self, sink: impl Fn(&Snapshot) + Send + Sync + 'static) {
+        lock(&self.sinks).push(Box::new(sink));
+        self.mark();
+    }
+
+    pub fn on_toast(&self, sink: impl Fn(Toast, u64) + Send + Sync + 'static) { lock(&self.toasts).push(Box::new(sink)); }
+
+    fn toast(&self, t: Toast, address: u64) {
+        for s in lock(&self.toasts).iter() {
+            s(t, address);
+        }
+    }
+
+    fn mark(&self) {
+        lock(&self.dirty).dirty = true;
+        self.wake.notify_all();
+    }
+
+    fn on_event(&self, e: AppEvent) {
+        match e {
+            AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_))) => {}
+            AppEvent::Nearby(NearbyEvent::CaseUpdated(c)) => {
+                let mut case = lock(&self.case);
+                let (popup, last) = &mut *case;
+                let (shown, presentation) = (popup.address, popup.presentation);
+                popup.observe(c.address, c.lid_open, c.bud_in_case, Instant::now());
+                let changed = popup.address != shown || popup.presentation != presentation;
+                let follows = popup.address == Some(c.address) && last.as_ref() != Some(c);
+                if popup.address == Some(c.address) {
+                    *last = Some(c.clone());
+                } else if popup.address.is_none() {
+                    *last = None;
+                }
+                drop(case);
+                if changed || follows {
+                    self.mark();
+                }
+            }
+            _ => self.mark(),
+        }
+    }
+
+    fn snapshots(self: Arc<Self>) {
+        loop {
+            {
+                let mut d = lock(&self.dirty);
+                loop {
+                    if d.stopped {
+                        return;
+                    }
+                    if d.dirty {
+                        break;
+                    }
+                    let next = lock(&self.case).0.next_deadline();
+                    match next {
+                        Some(due) => {
+                            let wait = due.saturating_duration_since(Instant::now());
+                            d = self.wake.wait_timeout(d, wait).unwrap_or_else(|e| e.into_inner()).0;
+                            if Instant::now() >= due {
+                                break;
+                            }
+                        }
+                        None => d = self.wake.wait(d).unwrap_or_else(|e| e.into_inner()),
+                    }
+                }
+                d.dirty = false;
+            }
+            // Coalesces a burst of events into one snapshot.
+            thread::sleep(Duration::from_millis(40));
+            lock(&self.dirty).dirty = false;
+            let snap = self.snapshot();
+            for s in lock(&self.sinks).iter() {
+                s(&snap);
+            }
+        }
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        let Some(rt) = self.runtime() else { return Snapshot::default() };
+        let session = rt.manager.session();
+        let attached = session.as_ref().map(|s| s.address());
+        let pairs: Vec<Pair> = rt
+            .manager
+            .devices()
+            .into_iter()
+            .map(|d| {
+                let conn = if d.attached {
+                    Conn::Connected
+                } else if rt.is_connecting(d.address) {
+                    Conn::Connecting
+                } else if d.link_up && d.idle == IdleReason::AttachGaveUp {
+                    Conn::AttachFailed
+                } else if d.link_up {
+                    Conn::Reconnecting
+                } else if rt.nearby.is_nearby(d.address) {
+                    Conn::Elsewhere
+                } else {
+                    Conn::NotConnected
+                };
+                let model = d.model_number.as_deref().and_then(models::from_model_number).unwrap_or(&models::UNKNOWN);
+                Pair { address: d.address, name: d.name, model, conn }
+            })
+            .collect();
+        let live = session.map(|s| {
+            let st = s.state();
+            let b = st.battery_source();
+            Live {
+                caps: st.capabilities(),
+                listening_mode: st.listening_mode(),
+                left: b.left_battery(),
+                right: b.right_battery(),
+                case: b.case_battery(),
+                headphone: b.headphone_battery(),
+                ear_detection: st.ear_detection(),
+                conversation_awareness: st.conversation_awareness(),
+                personalized_volume: st.personalized_volume(),
+            }
+        });
+        let offers = rt.nearby.offers();
+
+        let mut case = lock(&self.case);
+        let (popup, last) = &mut *case;
+        if popup.expire(Instant::now()) {
+            *last = None;
+        }
+        // Only for a pair connected here: the others get the nearby offer instead.
+        let case = match (popup.address, last.as_ref()) {
+            (Some(a), Some(adv)) if adv.address == a && pairs.iter().any(|p| p.address == a && p.conn == Conn::Connected) => {
+                Some((adv.clone(), popup.presentation))
+            }
+            _ => None,
+        };
+        Snapshot { pairs, attached, live, offers, case }
+    }
+
+    fn runtime(&self) -> Option<Arc<Runtime>> { lock(&self.runtime).clone() }
+
+    fn with_runtime<T>(&self, f: impl FnOnce(&Runtime) -> T) -> Option<T> { self.runtime().map(|rt| f(&rt)) }
+
+    /// Runs `f` with the runtime on a thread of its own: it may block for seconds.
+    fn spawn(self: &Arc<Self>, what: &'static str, f: impl FnOnce(&Arc<Self>, &Runtime) + Send + 'static) {
+        let core = self.clone();
+        let started = thread::Builder::new().name(what.into()).spawn(move || {
+            if let Some(rt) = core.runtime() {
+                f(&core, &rt);
+            }
+        });
+        if let Err(e) = started {
+            log::error!("{what}: no thread: {e}");
+        }
+    }
+
+    pub fn connect(self: &Arc<Self>, address: u64) {
+        self.spawn("connect", move |core, rt| {
+            core.mark();
+            let result = rt.connect(address);
+            core.mark();
+            match result {
+                Connected::Failed => core.toast(Toast::ConnectFailed, address),
+                Connected::BluetoothOff => core.toast(Toast::BluetoothOff, address),
+                Connected::Yes | Connected::Quiet => {}
+            }
+        });
+    }
+
+    pub fn cancel_connect(&self, address: u64) { self.with_runtime(|rt| rt.cancel_connect(address)); }
+
+    pub fn disconnect(self: &Arc<Self>, address: u64) {
+        self.spawn("disconnect", move |core, rt| {
+            if rt.manager.session().is_some_and(|s| s.address() == address) && !rt.manager.disconnect() {
+                core.toast(Toast::DisconnectFailed, address);
+            }
+            core.mark();
+        });
+    }
+
+    /// The popup's Connect on a nearby offer.
+    pub fn connect_offer(self: &Arc<Self>, address: u64) {
+        self.spawn("connect-offer", move |core, rt| {
+            rt.nearby.connect(address);
+            core.mark();
+        });
+    }
+
+    pub fn cancel_offer(&self) { self.with_runtime(|rt| rt.nearby.cancel_connect()); }
+
+    /// "Not now" or closing the popup: hides the offers and the case card until the next opening.
+    pub fn dismiss(&self, addresses: &[u64]) {
+        {
+            let mut case = lock(&self.case);
+            for &a in addresses {
+                case.0.dismiss(a);
+            }
+        }
+        self.with_runtime(|rt| addresses.iter().for_each(|&a| rt.nearby.dismiss(a)));
+        self.mark();
+    }
+
+    /// Writes to the attached pair; a write it does not answer toasts.
+    pub fn command(self: &Arc<Self>, what: &'static str, f: impl FnOnce(&wair_core::session::Session) -> bool + Send + 'static) {
+        self.spawn(what, move |core, rt| {
+            let Some(session) = rt.manager.session() else { return };
+            if !f(&session) {
+                log::warn!("{what}: not written");
+                core.toast(Toast::NoResponse, session.address());
+            }
+            core.mark();
+        });
+    }
+
+    pub fn stop(&self) {
+        lock(&self.dirty).stopped = true;
+        self.wake.notify_all();
+        if let Some(rt) = lock(&self.runtime).take() {
+            rt.stop();
+        }
+    }
+}

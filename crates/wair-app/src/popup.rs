@@ -1,8 +1,8 @@
 //! The nearby popup: a card at the bottom-right corner that never takes focus.
 //!
 //! Views, as in the current app: the case-open battery card, the offer to connect a nearby pair,
-//! connecting, connected, failed, and a list when several pairs are nearby. The data here is
-//! simulated; the tray's demo items start each flow.
+//! connecting, connected, failed, and a list when several pairs are nearby. It shows the core's
+//! offers and case card ([`live`]); the tray's demo items start each flow with simulated data.
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -12,7 +12,10 @@ use rune::{
     Transition, Tx, Waker, col, el, icon, row, text, TextStyle,
 };
 
+use crate::backend::{self, Snapshot};
 use crate::ui::{self, Pal, label};
+use wair_core::device::{Battery, BatteryStatus};
+use wair_core::nearby::OfferState;
 
 pub const WINDOW: (f32, f32) = (384.0, 620.0);
 const CARD_W: f32 = 352.0;
@@ -26,17 +29,20 @@ pub static HANDLE: OnceLock<OverlayHandle<PopupState>> = OnceLock::new();
 /// Opens the main window (set by `main`).
 pub static OPEN_MAIN: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
-const ANIMATIONS: [(Model, &[u8]); 3] = [
-    (Model::Pro3, include_bytes!("../assets/airpods-pro-3.webp")),
-    (Model::Four, include_bytes!("../assets/airpods-4-anc.webp")),
-    (Model::Max, include_bytes!("../assets/airpods-max.webp")),
+/// The animations, by the model table's art name.
+pub const ARTS: [(&str, &[u8]); 3] = [
+    ("pro", include_bytes!("../assets/airpods-pro-3.webp")),
+    ("airpods4", include_bytes!("../assets/airpods-4-anc.webp")),
+    ("max", include_bytes!("../assets/airpods-max.webp")),
 ];
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Model {
-    Pro3,
-    Four,
-    Max,
+/// The animation for a model's art name ("airpods" has none of its own yet).
+pub fn art_of(art: &str) -> &'static str {
+    match art {
+        "max" => "max",
+        "airpods4" | "airpods" => "airpods4",
+        _ => "pro",
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -49,8 +55,10 @@ const fn bat(pct: u8, charging: bool) -> Option<Bat> { Some(Bat { pct, charging 
 
 #[derive(Clone)]
 pub struct Device {
-    pub name: &'static str,
-    pub model: Model,
+    /// 0 for the demos' simulated pairs.
+    pub address: u64,
+    pub name: String,
+    pub art: &'static str,
     pub left: Option<Bat>,
     pub right: Option<Bat>,
     pub case: Option<Bat>,
@@ -87,6 +95,11 @@ pub struct PopupState {
     pub active: usize,
     /// Shows the "simulated batteries" note.
     pub preview: bool,
+    /// Shows the core's offers and case card, not a demo.
+    pub live: bool,
+    /// What the live content was made from, to tell a new presentation from an update.
+    shown: Vec<u64>,
+    case_presentation: u64,
     fail_next: bool,
     /// Bumped on every new presentation, so the card plays its entrance again.
     epoch: u32,
@@ -94,7 +107,7 @@ pub struct PopupState {
     close_at: Option<Instant>,
     tick_at: Option<Instant>,
     _cache: Option<ImageCache>,
-    animations: Vec<(Model, Image)>,
+    animations: Vec<(&'static str, Image)>,
 }
 
 impl Default for PopupState {
@@ -104,6 +117,9 @@ impl Default for PopupState {
             devices: Vec::new(),
             active: 0,
             preview: true,
+            live: false,
+            shown: Vec::new(),
+            case_presentation: 0,
             fail_next: false,
             epoch: 0,
             connect_at: None,
@@ -121,30 +137,27 @@ pub fn setup(s: &mut PopupState, waker: Waker) {
     // Stream the animations instead of keeping every decoded frame (90 MB each eager, under 2 MB streamed).
     let cache = ImageCache::new(waker)
         .with_default_limits(ImageLimits::new().with_stream_animations_over(4 << 20).with_mips(false));
-    s.animations = ANIMATIONS.iter().map(|(m, bytes)| (*m, cache.load(*bytes))).collect();
+    s.animations = ARTS.iter().map(|(art, bytes)| (*art, cache.load(*bytes))).collect();
     s._cache = Some(cache);
 }
 
 // ---- mock devices -----------------------------------------------------------------------------
 
-fn pro3_in_case() -> Device {
-    Device { name: "AirPods Pro 3", model: Model::Pro3, left: bat(85, true), right: bat(90, true), case: bat(65, false), headphone: None }
+fn demo(name: &str, art: &'static str, [left, right, case, headphone]: [Option<Bat>; 4]) -> Device {
+    Device { address: 0, name: name.into(), art, left, right, case, headphone }
 }
-fn pro3() -> Device {
-    Device { name: "AirPods Pro 3", model: Model::Pro3, left: bat(85, false), right: bat(90, false), case: bat(65, false), headphone: None }
-}
-fn four() -> Device {
-    Device { name: "AirPods 4", model: Model::Four, left: bat(42, false), right: bat(38, false), case: bat(8, false), headphone: None }
-}
-fn max() -> Device {
-    Device { name: "AirPods Max", model: Model::Max, left: None, right: None, case: None, headphone: bat(58, false) }
-}
+fn pro3_in_case() -> Device { demo("AirPods Pro 3", "pro", [bat(85, true), bat(90, true), bat(65, false), None]) }
+fn pro3() -> Device { demo("AirPods Pro 3", "pro", [bat(85, false), bat(90, false), bat(65, false), None]) }
+fn four() -> Device { demo("AirPods 4", "airpods4", [bat(42, false), bat(38, false), bat(8, false), None]) }
+fn max() -> Device { demo("AirPods Max", "max", [None, None, None, bat(58, false)]) }
 
 /// Puts the popup in a demo's first state, without timers (also used by the headless scenes).
 fn apply(s: &mut PopupState, demo: Demo) {
     s.epoch += 1;
     s.active = 0;
     s.preview = true;
+    s.live = false;
+    s.shown.clear();
     s.fail_next = false;
     s.connect_at = None;
     s.close_at = None;
@@ -182,6 +195,13 @@ fn schedule(s: &PopupState, tx: &mut Tx) {
 fn connect(s: &mut PopupState, index: usize, tx: &mut Tx) {
     s.active = index;
     s.view = View::Connecting;
+    if s.live {
+        // The core's offer moves to Connecting, then to its result, through the next snapshots.
+        if let (Some(core), Some(d)) = (backend::get(), s.devices.get(index)) {
+            core.connect_offer(d.address);
+        }
+        return;
+    }
     s.connect_at = Some(Instant::now() + CONNECT_TAKES);
     schedule(s, tx);
 }
@@ -189,12 +209,127 @@ fn connect(s: &mut PopupState, index: usize, tx: &mut Tx) {
 fn cancel(s: &mut PopupState) {
     s.connect_at = None;
     s.view = View::Offer;
+    if let (true, Some(core)) = (s.live, backend::get()) {
+        core.cancel_offer();
+    }
 }
 
 fn dismiss(s: &mut PopupState) {
     s.connect_at = None;
     s.close_at = None;
     s.tick_at = None;
+    if s.live {
+        // Hidden until the next lid opening; an empty snapshot follows.
+        let shown: Vec<u64> = s.devices.iter().map(|d| d.address).collect();
+        if let Some(core) = backend::get() {
+            core.dismiss(&shown);
+        }
+        s.shown.clear();
+    }
+    if let Some(h) = HANDLE.get() {
+        h.fade_out(Duration::from_millis(220));
+    }
+}
+
+fn bat_of(b: Battery) -> Option<Bat> { b.percent.map(|pct| Bat { pct, charging: b.status == BatteryStatus::Charging }) }
+
+/// Shows the core's content, as `PopupContent.Select` picks it: the nearby offers first, else the
+/// case card of a connected pair. Runs on the core's snapshot thread.
+pub fn live(snap: &Snapshot) {
+    let Some(h) = HANDLE.get() else { return };
+    let offers = snap.offers.clone();
+    let case = snap.case.clone();
+    h.update(move |s, tx| {
+        // A demo on screen keeps it until it closes.
+        if !s.live && s.close_at.or(s.connect_at).is_some() {
+            return;
+        }
+        let (devices, view, presentation): (Vec<Device>, View, u64) = if !offers.is_empty() {
+            let devices = offers
+                .iter()
+                .map(|o| Device {
+                    address: o.address,
+                    name: o.name.clone(),
+                    art: art_of(o.model.art),
+                    left: bat_of(o.batteries.left),
+                    right: bat_of(o.batteries.right),
+                    case: bat_of(o.batteries.case),
+                    headphone: bat_of(o.batteries.headphone),
+                })
+                .collect();
+            let view = match offers.as_slice() {
+                [one] => match one.state {
+                    OfferState::Offer => View::Offer,
+                    OfferState::Connecting => View::Connecting,
+                    OfferState::Connected => View::Connected,
+                    OfferState::Failed => View::Failed,
+                },
+                _ if offers.iter().any(|o| o.state != OfferState::Offer) => {
+                    // One of several is connecting or done: show that one.
+                    let i = offers.iter().position(|o| o.state != OfferState::Offer).unwrap_or(0);
+                    s.active = i;
+                    match offers[i].state {
+                        OfferState::Connecting => View::Connecting,
+                        OfferState::Connected => View::Connected,
+                        _ => View::Failed,
+                    }
+                }
+                _ => View::Several,
+            };
+            (devices, view, 0)
+        } else if let Some((adv, presentation)) = &case {
+            let b = &adv.batteries;
+            let d = Device {
+                address: adv.address,
+                name: adv.name.clone(),
+                art: art_of(adv.model.art),
+                left: bat_of(b.left),
+                right: bat_of(b.right),
+                case: bat_of(b.case),
+                headphone: bat_of(b.headphone),
+            };
+            (vec![d], View::CaseOpen, *presentation)
+        } else {
+            if s.live && !s.shown.is_empty() {
+                s.shown.clear();
+                s.close_at = None;
+                h_fade_out();
+            }
+            return;
+        };
+        let addresses: Vec<u64> = devices.iter().map(|d| d.address).collect();
+        let fresh = !s.live || s.shown.is_empty() || addresses != s.shown || presentation != s.case_presentation;
+        if !matches!(view, View::Connecting | View::Connected | View::Failed) && offers.len() < 2 {
+            s.active = 0;
+        }
+        s.live = true;
+        s.preview = false;
+        s.devices = devices;
+        let was = s.view;
+        s.view = view;
+        s.shown = addresses;
+        s.case_presentation = presentation;
+        s.connect_at = None;
+        s.tick_at = None;
+        let now = Instant::now();
+        // A finished connection and a case card close on their own; a Connected offer is then dismissed.
+        if (view == View::Connected && was != View::Connected) || (view == View::CaseOpen && fresh) {
+            s.close_at = Some(now + SHOWN_FOR);
+        } else if !matches!(view, View::Connected | View::CaseOpen) {
+            s.close_at = None;
+        }
+        if fresh {
+            s.epoch += 1;
+            if let Some(h) = HANDLE.get() {
+                h.fade_in(Duration::from_millis(180));
+            }
+        }
+        tx.animated();
+        schedule(s, tx);
+    });
+}
+
+fn h_fade_out() {
     if let Some(h) = HANDLE.get() {
         h.fade_out(Duration::from_millis(220));
     }
@@ -266,7 +401,7 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
         .transition(Transition::offset(0.0, 28.0))
         .role("dialog").label(match s.view {
             View::Several => "Connect AirPods?".to_string(),
-            _ => s.devices.get(s.active).map_or(String::new(), |d| d.name.to_string()),
+            _ => s.devices.get(s.active).map_or(String::new(), |d| d.name.clone()),
         })
         .child(body)
         .child(ui::icon_button("close", &ui::CLOSE, "Close", &p)
@@ -280,9 +415,9 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
     col().key("popup-root").w_full().h_full().justify_end().items_center().pb(16.0).child(card)
 }
 
-fn animation(s: &PopupState, model: Model) -> El {
-    let e = el().key(format!("animation-{model:?}")).size(300.0, 150.0);
-    match s.animations.iter().find(|(m, _)| *m == model) {
+fn animation(s: &PopupState, art: &str) -> El {
+    let e = el().key(format!("animation-{art}")).size(300.0, 150.0);
+    match s.animations.iter().find(|(a, _)| *a == art) {
         Some((_, img)) => e.pixels_fit(img.pixels(), SurfaceFit::Fit),
         None => e,
     }
@@ -330,9 +465,9 @@ fn open_main_link(p: &Pal) -> El {
 fn device(s: &PopupState, p: &Pal) -> El {
     let Some(d) = s.devices.get(s.active) else { return el() };
     let mut c = col().key("device").w_full().gap(12.0).items_center()
-        .child(animation(s, d.model))
+        .child(animation(s, d.art))
         .child(col().gap(4.0).items_center()
-            .child(label(d.name, 19.0, 680.0, p.ink.alpha(0.94)))
+            .child(label(&d.name, 19.0, 680.0, p.ink.alpha(0.94)))
             .child(status(s.view, p)));
     if s.preview {
         c = c.child(preview_note(p));
@@ -374,7 +509,7 @@ fn several(s: &PopupState, p: &Pal) -> El {
         n => format!("{n} of your AirPods are nearby."),
     };
     let picks = s.devices.iter().enumerate().map(|(i, d)| {
-        let glyph = if d.model == Model::Max { &ui::HEADPHONES } else { &ui::PAIR };
+        let glyph = if d.art == "max" { &ui::HEADPHONES } else { &ui::PAIR };
         row().key(format!("pick-{i}")).w_full().h(62.0).px(12.0).gap(12.0).center_y()
             .radius(18.0).continuous_corners().fill(p.subtle).hover(p.ink.alpha(0.05))
             .role("button").label(format!("{}, {}", d.name, battery_meta(d)))
@@ -382,7 +517,7 @@ fn several(s: &PopupState, p: &Pal) -> El {
             .child(el().size(40.0, 40.0).radius(12.0).continuous_corners().center().fill(ui::blue().alpha(0.13))
                 .child(icon(glyph, 22.0).color(ui::blue())))
             .child(col().grow(1.0).gap(2.0)
-                .child(label(d.name, 15.0, 620.0, p.ink.alpha(0.92)))
+                .child(label(&d.name, 15.0, 620.0, p.ink.alpha(0.92)))
                 .child(label(&battery_meta(d), 12.0, 500.0, p.ink.alpha(0.55))))
             .child(icon(&ui::CHEVRON, 16.0).color(p.ink.alpha(0.35)))
     });
@@ -410,7 +545,9 @@ fn failed(p: &Pal) -> El {
 
 // ---- headless scenes (`--window "wair-pods popup" --scene NAME`) -------------------------------
 
-pub const SCENES: &[(&str, fn(&mut PopupState))] = &[
+pub type Scene = (&'static str, fn(&mut PopupState));
+
+pub const SCENES: &[Scene] = &[
     ("case-open", |s| apply(s, Demo::CaseOpen)),
     ("nearby", |s| apply(s, Demo::Nearby)),
     ("connecting", |s| { apply(s, Demo::Nearby); s.view = View::Connecting; }),

@@ -90,7 +90,7 @@ fn main() {
     }
     let profile = Arc::new(Profile::new(store, |b| wair_win::dpapi::protect(b).ok()));
 
-    let mut runtime = Runtime::start(profile, |windows| Arc::new(Guarded { windows, hands_free }), Timings::default(), |e| match e {
+    let runtime = Runtime::start(profile, |windows| Arc::new(Guarded { windows, hands_free }), Timings::default(), |e| match e {
         AppEvent::Manager(ManagerEvent::Session(a, Event::Changed(c))) if c != Change::BATTERY => {
             log::info!("session {}: changed {:#06X}", wair_core::mac::format(a), c.0)
         }
