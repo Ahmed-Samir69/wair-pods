@@ -1,0 +1,330 @@
+//! The home screen's settings groups and the pages below it, from the TS interface's
+//! `pages/home.tsx` and `pages/controls.tsx`: each group shows only what the AirPods support.
+//!
+//! A change shows at once on the snapshot the window holds; the next snapshot from the core has
+//! what the AirPods reported.
+
+use rune::tok::motion;
+use rune::{Align, Color, El, Shadow, TextStyle, col, el, icon, row, text};
+
+use crate::backend::Live;
+use crate::i18n::{t, tf};
+use crate::ui::{self, INK, Pal, blue, glass, label};
+use crate::{Page, State, command, switch};
+use wair_core::session::Session;
+use wair_core::settings::{Capabilities, MicSide, StemModes};
+
+const TONE_MIN: u8 = 15;
+const TONE_MAX: u8 = 100;
+const TONE_STEP: u8 = 5;
+/// The press-and-hold cycle keeps at least this many modes, as on iPhone.
+const STEM_MIN: u32 = 2;
+
+/// Changes the window's copy of the live settings.
+fn edit(s: &mut State, f: impl FnOnce(&mut Live)) {
+    if let Some(live) = s.snap.live.as_mut() {
+        f(live);
+    }
+}
+
+/// Writes a setting on the session's thread; a write the AirPods don't take shows a toast.
+fn write(what: &'static str, f: impl FnOnce(&Session) -> bool + Send + 'static) { command(move |c| c.command(what, f)); }
+
+// ---- building blocks --------------------------------------------------------------------------
+
+/// A titled group of rows on glass; nothing when it has no rows.
+fn group(key: &str, title: Option<&str>, rows: Vec<El>, p: &Pal) -> Option<El> {
+    if rows.is_empty() {
+        return None;
+    }
+    let mut g = col().key(key.to_string()).w_full().gap(8.0);
+    if let Some(title) = title {
+        g = g.child(label(&t(title), 13.0, 600.0, INK.alpha(0.6)).px(6.0));
+    }
+    Some(g.child(glass(col().w_full().py(4.0), 20.0, p).children(rows)))
+}
+
+/// A row's title over its description.
+fn texts(title: &str, desc: Option<&str>) -> El {
+    // Both wrap: translated titles can be longer than the row.
+    let mut c = col().grow(1.0).min_w(0.0).gap(2.0)
+        .child(text(title).font(TextStyle::new(14.0, 560.0)).color(INK.alpha(0.88)).wrap());
+    if let Some(desc) = desc {
+        c = c.child(text(desc).font(TextStyle::new(12.0, 500.0)).color(INK.alpha(0.55)).wrap());
+    }
+    c
+}
+
+fn switch_row(key: &str, title: &str, desc: Option<&str>, on: bool, press: impl Fn(&mut State) + 'static) -> El {
+    row().key(key.to_string()).w_full().min_h(52.0).px(16.0).py(10.0).gap(14.0).center_y()
+        .role("switch").label(title).checked(on)
+        .on_press(press)
+        .child(texts(title, desc))
+        .child(switch(on))
+}
+
+/// Equal options side by side, the picked one raised.
+fn segmented(key: &str, names: &[String], at: Option<usize>, pick: fn(&mut State, usize)) -> El {
+    let options = names.iter().enumerate().map(|(i, name)| {
+        let on = at == Some(i);
+        let mut o = row().key(format!("{key}-{i}")).grow(1.0).flex_basis(0.0).h(32.0).center().radius(10.0).continuous_corners()
+            .role("radio").label(name.as_str()).checked(on)
+            .on_press(move |s: &mut State| pick(s, i))
+            .motion(motion::SNAPPY)
+            .child(label(name, 12.5, if on { 640.0 } else { 520.0 }, INK.alpha(if on { 0.9 } else { 0.62 })));
+        if on {
+            o = o.fill(Color::WHITE.alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, INK.alpha(0.14)));
+        }
+        o
+    });
+    row().key(key.to_string()).w_full().padding(3.0).gap(3.0).radius(13.0).continuous_corners()
+        .fill(INK.alpha(0.06)).role("radiogroup").children(options)
+}
+
+/// A row with a title and description over a segmented choice.
+fn choice_row(key: &str, title: &str, desc: &str, names: &[String], at: Option<usize>, pick: fn(&mut State, usize)) -> El {
+    col().key(format!("{key}-row")).w_full().px(16.0).py(12.0).gap(10.0)
+        .child(texts(title, Some(desc)))
+        .child(segmented(key, names, at, pick))
+}
+
+/// A row that opens a page.
+fn nav_row(key: &str, title: &str, to: Page) -> El {
+    row().key(key.to_string()).w_full().h(48.0).px(16.0).gap(12.0).center_y()
+        .hover_fill(INK.alpha(0.04)).role("link").label(title)
+        .on_press(move |s: &mut State| s.page = to)
+        .child(label(title, 14.0, 560.0, INK.alpha(0.88)))
+        .child(el().grow(1.0))
+        .child(icon(&ui::CHEVRON, 16.0).color(INK.alpha(0.35)))
+}
+
+fn names(keys: &[&str]) -> Vec<String> { keys.iter().map(|k| t(k)).collect() }
+
+// ---- home -------------------------------------------------------------------------------------
+
+/// Which AirPod's microphone Windows hears.
+pub fn mic(live: &Live, p: &Pal) -> Option<El> {
+    if !live.caps.has(Capabilities::MIC_SIDE) {
+        return None;
+    }
+    const SIDES: [MicSide; 3] = [MicSide::Automatic, MicSide::Left, MicSide::Right];
+    let at = live.mic_side.and_then(|m| SIDES.iter().position(|&s| s == m));
+    let row = choice_row("mic-side", &t("mic.side"), &t("mic.sideDesc"), &names(&["mic.automatic", "mic.left", "mic.right"]), at, |s, i| {
+        let side = SIDES[i];
+        edit(s, |l| l.mic_side = Some(side));
+        write("mic side", move |session| session.set_mic_side(side));
+    });
+    group("mic", Some("mic.title"), vec![row], p)
+}
+
+#[derive(Clone, Copy)]
+enum Feature {
+    Ear,
+    Conversation,
+    OneBud,
+    PersonalizedVolume,
+    AllowOff,
+}
+
+impl Feature {
+    fn get(self, l: &Live) -> Option<bool> {
+        match self {
+            Feature::Ear => l.ear_detection,
+            Feature::Conversation => l.conversation_awareness,
+            Feature::OneBud => l.one_bud_anc,
+            Feature::PersonalizedVolume => l.personalized_volume,
+            Feature::AllowOff => l.allow_off,
+        }
+    }
+
+    fn value(self, l: &mut Live) -> &mut Option<bool> {
+        match self {
+            Feature::Ear => &mut l.ear_detection,
+            Feature::Conversation => &mut l.conversation_awareness,
+            Feature::OneBud => &mut l.one_bud_anc,
+            Feature::PersonalizedVolume => &mut l.personalized_volume,
+            Feature::AllowOff => &mut l.allow_off,
+        }
+    }
+
+    fn write(self, s: &Session, on: bool) -> bool {
+        match self {
+            Feature::Ear => s.set_ear_detection(on),
+            Feature::Conversation => s.set_conversation_awareness(on),
+            Feature::OneBud => s.set_one_bud_anc(on),
+            Feature::PersonalizedVolume => s.set_personalized_volume(on),
+            Feature::AllowOff => s.set_allow_off(on).unwrap_or(false),
+        }
+    }
+}
+
+/// (feature, capability, title, description, description for AirPods Max)
+const FEATURES: [(Feature, u32, &str, &str, Option<&str>); 5] = [
+    (Feature::Ear, Capabilities::EAR_DETECTION, "features.ear", "features.earDesc", Some("features.earDescMax")),
+    (Feature::Conversation, Capabilities::CONVERSATION_AWARENESS, "features.conversation", "features.conversationDesc", None),
+    (Feature::OneBud, Capabilities::ONE_BUD_ANC, "features.oneBud", "features.oneBudDesc", None),
+    (Feature::PersonalizedVolume, Capabilities::PERSONALIZED_VOLUME, "features.personalizedVolume", "features.personalizedVolumeDesc", None),
+    (Feature::AllowOff, Capabilities::ALLOW_OFF, "features.allowOff", "features.allowOffDesc", Some("features.allowOffDescMax")),
+];
+
+fn feature_row(live: &Live, f: Feature, cap: u32, title: &str, desc: &str) -> Option<El> {
+    if !live.caps.has(cap) {
+        return None;
+    }
+    let on = f.get(live)?;
+    let title = t(title);
+    Some(switch_row(&format!("feature-{title}"), &title, Some(&t(desc)), on, move |s| {
+        edit(s, |l| *f.value(l) = Some(!on));
+        write("feature", move |session| f.write(session, !on));
+    }))
+}
+
+/// The feature switches; `max` picks the AirPods Max wording.
+pub fn features(live: &Live, max: bool, p: &Pal) -> Option<El> {
+    let rows = FEATURES.iter()
+        .filter_map(|&(f, cap, title, desc, desc_max)| feature_row(live, f, cap, title, if max { desc_max.unwrap_or(desc) } else { desc }))
+        .collect();
+    group("features", Some("features.title"), rows, p)
+}
+
+/// Links to the pages below home.
+pub fn more(live: &Live, p: &Pal) -> Option<El> {
+    let controls = [Capabilities::LISTENING_MODE, Capabilities::PRESS_SPEED, Capabilities::HOLD_DURATION, Capabilities::TONE_VOLUME]
+        .iter()
+        .any(|&c| live.caps.has(c));
+    let mut rows = Vec::new();
+    if controls {
+        rows.push(nav_row("more-controls", &t("controls.title"), Page::Controls));
+    }
+    group("more", Some("home.more"), rows, p)
+}
+
+// ---- controls ---------------------------------------------------------------------------------
+
+/// The stem's press speed and hold duration, the modes press-and-hold cycles through, and the
+/// tone volume.
+pub fn controls(live: &Live, p: &Pal) -> Vec<El> {
+    let mut press = Vec::new();
+    if live.caps.has(Capabilities::PRESS_SPEED) {
+        press.push(choice_row(
+            "press-speed",
+            &t("controls.pressSpeed"),
+            &t("controls.pressSpeedDesc"),
+            &names(&["controls.default", "controls.slower", "controls.slowest"]),
+            live.press_speed.map(usize::from),
+            |s, i| {
+                let v = i as u8;
+                edit(s, |l| l.press_speed = Some(v));
+                write("press speed", move |session| session.set_press_speed(v).unwrap_or(false));
+            },
+        ));
+    }
+    if live.caps.has(Capabilities::HOLD_DURATION) {
+        press.push(choice_row(
+            "hold-duration",
+            &t("controls.holdDuration"),
+            &t("controls.holdDurationDesc"),
+            &names(&["controls.default", "controls.shorter", "controls.shortest"]),
+            live.hold_duration.map(usize::from),
+            |s, i| {
+                let v = i as u8;
+                edit(s, |l| l.hold_duration = Some(v));
+                write("hold duration", move |session| session.set_hold_duration(v).unwrap_or(false));
+            },
+        ));
+    }
+
+    let conversation: Vec<El> = feature_row(live, Feature::Conversation, Capabilities::CONVERSATION_AWARENESS, "features.conversation", "features.conversationDesc")
+        .into_iter()
+        .collect();
+
+    let mut sounds = Vec::new();
+    if let (true, Some(volume)) = (live.caps.has(Capabilities::TONE_VOLUME), live.tone_volume) {
+        sounds.push(tone_row(volume));
+    }
+
+    [
+        group("press", Some("controls.pressTitle"), press, p),
+        stem(live, p),
+        group("conversation", None, conversation, p),
+        group("sounds", Some("controls.soundsTitle"), sounds, p),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// The modes press-and-hold cycles through; Off only while Allow Off isn't known to be off.
+fn stem(live: &Live, p: &Pal) -> Option<El> {
+    let modes = live.stem_modes?;
+    if !live.caps.has(Capabilities::LISTENING_MODE) {
+        return None;
+    }
+    let rows = [
+        (StemModes::OFF, "nc.off", live.allow_off != Some(false)),
+        (StemModes::TRANSPARENCY, "nc.transparency", true),
+        (StemModes::ADAPTIVE, "nc.adaptive", live.caps.has(Capabilities::ADAPTIVE)),
+        (StemModes::NOISE_CANCELLATION, "nc.noiseCancellation", true),
+    ]
+    .into_iter()
+    .filter(|&(_, _, shown)| shown)
+    .map(|(bit, key, _)| {
+        let on = modes & bit != 0;
+        let name = t(key);
+        row().key(format!("stem-{bit}")).w_full().h(48.0).px(16.0).gap(12.0).center_y()
+            .role("checkbox").label(name.as_str()).checked(on)
+            .on_press(move |s: &mut State| pick_stem(s, bit))
+            .child(label(&name, 14.0, 560.0, INK.alpha(0.88)))
+            .child(el().grow(1.0))
+            .child(el().size(22.0, 22.0).center().radius(11.0).fill(if on { blue() } else { INK.alpha(0.08) }).motion(motion::SNAPPY)
+                .children(on.then(|| icon(&ui::CHECK, 14.0).color(Color::WHITE))))
+    })
+    .collect();
+    group("stem", Some("stem.title"), rows, p)
+}
+
+/// Turns a mode in the press-and-hold cycle on or off; one that would leave fewer than
+/// [`STEM_MIN`] is ignored.
+fn pick_stem(s: &mut State, bit: u8) {
+    let Some(modes) = s.snap.live.as_ref().and_then(|l| l.stem_modes) else { return };
+    let modes = modes & 0x0F;
+    let on = modes & bit == 0;
+    if !on && modes.count_ones() <= STEM_MIN {
+        return;
+    }
+    let next = if on { modes | bit } else { modes & !bit };
+    edit(s, |l| l.stem_modes = Some(next));
+    write("stem modes", move |session| session.set_stem_modes(StemModes(next)).unwrap_or(false));
+}
+
+/// The tone volume, in steps of 5 between 15 and 100.
+fn tone_row(volume: u8) -> El {
+    let step = |key: &str, glyph: &'static rune::Icon, a11y: String, delta: i16| {
+        row().key(key.to_string()).size(32.0, 32.0).center().radius(16.0).fill(INK.alpha(0.07)).hover_brightness(1.04)
+            .role("button").label(a11y)
+            .on_press(move |s: &mut State| tone(s, delta))
+            .child(icon(glyph, 16.0).color(INK.alpha(0.75)))
+    };
+    let share = f32::from(volume - TONE_MIN.min(volume)) / f32::from(TONE_MAX - TONE_MIN);
+    let pct = volume.to_string();
+    let words = tf("battery.pct", &[("pct", &pct)]);
+    col().key("tone-row").w_full().px(16.0).py(12.0).gap(10.0)
+        .child(texts(&t("controls.tone"), Some(&t("controls.toneDesc"))))
+        .child(row().w_full().gap(12.0).center_y()
+            .child(step("tone-down", &ui::MINUS, format!("{} −", t("controls.tone")), -i16::from(TONE_STEP)))
+            .child(el().key("tone-track").grow(1.0).h(6.0).radius(3.0).fill(INK.alpha(0.1))
+                .role("meter").label(words.as_str())
+                .child(el().h(6.0).w_frac(share).radius(3.0).fill(blue()).motion(motion::SNAPPY)))
+            .child(step("tone-up", &ui::PLUS, format!("{} +", t("controls.tone")), i16::from(TONE_STEP)))
+            .child(label(&words, 13.0, 600.0, INK.alpha(0.7)).w(44.0).align(Align::End)))
+}
+
+fn tone(s: &mut State, delta: i16) {
+    let Some(volume) = s.snap.live.as_ref().and_then(|l| l.tone_volume) else { return };
+    let next = (i16::from(volume) + delta).clamp(i16::from(TONE_MIN), i16::from(TONE_MAX)) as u8;
+    if next == volume {
+        return;
+    }
+    edit(s, |l| l.tone_volume = Some(next));
+    write("tone volume", move |session| session.set_tone_volume(next).unwrap_or(false));
+}

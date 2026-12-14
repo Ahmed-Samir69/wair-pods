@@ -10,6 +10,7 @@
 //! Headless checks (debug builds):
 //!   wair-pods --snap main.png --at 1 --realtime
 //!   wair-pods --window "wair-pods popup" --scene several --snap popup.png --at 1 --realtime
+//!   wair-pods --demo --page controls --lang it-IT --snap controls.png --at 1 --realtime
 
 #![forbid(unsafe_code)]
 
@@ -17,6 +18,7 @@ mod backend;
 mod case_popup;
 mod i18n;
 mod logging;
+mod pages;
 mod popup;
 mod ui;
 
@@ -26,7 +28,7 @@ use std::time::{Duration, Instant};
 use rune::tok::motion;
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, Icon, Image, ImageCache, ImageLimits, KeyPolicy,
-    OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Shadow, SurfaceFit, TextStyle, Titlebar, Tray, TrayEvent,
+    OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScrollSpec, Shadow, SurfaceFit, TextStyle, Titlebar, Tray, TrayEvent,
     TrayIcon, TrayItem, TraySpec, Tx, Waker, col, el, icon, oklch, row, text,
 };
 
@@ -52,8 +54,25 @@ static MARK: Icon = Icon {
 /// Kept alive for the whole run: dropping the tray removes the icon.
 static TRAY: OnceLock<Mutex<Option<Tray>>> = OnceLock::new();
 
+/// The window's pages; each one below home has a back button and its title in the titlebar.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Page {
+    Home,
+    Controls,
+}
+
+impl Page {
+    fn title(self) -> Option<&'static str> {
+        match self {
+            Page::Home => None,
+            Page::Controls => Some("controls.title"),
+        }
+    }
+}
+
 struct State {
     snap: Snapshot,
+    page: Page,
     /// The pair the window shows; the attached one whenever that changes.
     selected: Option<u64>,
     toast: Option<(Toast, Instant)>,
@@ -61,7 +80,7 @@ struct State {
     animations: Vec<(&'static str, Image)>,
 }
 
-fn state() -> State { State { snap: Snapshot::default(), selected: None, toast: None, _cache: None, animations: Vec::new() } }
+fn state() -> State { State { snap: Snapshot::default(), page: Page::Home, selected: None, toast: None, _cache: None, animations: Vec::new() } }
 
 fn setup(s: &mut State, waker: Waker) {
     // Stream the animations instead of keeping every decoded frame (90 MB eager, under 2 MB streamed).
@@ -113,11 +132,21 @@ fn animation(s: &State, art: &str, w: f32, h: f32) -> El {
 }
 
 /// The window's titlebar (`App::titlebar` took Windows' own away): drags the window, and keeps
-/// clear of the caption buttons Rune draws at its trailing edge (`trailing` points wide).
-fn header(trailing: f32) -> El {
-    row().key("header").w_full().h(TITLEBAR).pl(18.0).pr(trailing.max(18.0)).gap(10.0).center_y().window_drag()
-        .child(icon(&MARK, 22.0).color(blue()))
-        .child(label("wair-pods", 15.0, 620.0, INK.alpha(0.85)))
+/// clear of the caption buttons Rune draws at its trailing edge (`trailing` points wide). Below
+/// home it holds a back button and the page's title.
+fn header(trailing: f32, page: Page) -> El {
+    let bar = row().key("header").w_full().h(TITLEBAR).pr(trailing.max(18.0)).gap(10.0).center_y().window_drag();
+    match page.title() {
+        None => bar.pl(18.0)
+            .child(icon(&MARK, 22.0).color(blue()))
+            .child(label("wair-pods", 15.0, 620.0, INK.alpha(0.85))),
+        Some(title) => bar.pl(8.0)
+            .child(row().key("back").size(36.0, 36.0).center().radius(18.0).hover_fill(INK.alpha(0.06))
+                .role("button").label(t("common.back"))
+                .on_press(|s: &mut State| s.page = Page::Home)
+                .child(icon(&ui::BACK, 20.0).color(INK.alpha(0.75))))
+            .child(label(&t(title), 15.0, 620.0, INK.alpha(0.85))),
+    }
 }
 
 fn status_text(conn: Conn) -> (String, Color) {
@@ -223,53 +252,11 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
         .child(track.children(options)))
 }
 
-fn switch(on: bool) -> El {
+pub(crate) fn switch(on: bool) -> El {
     el().size(40.0, 24.0).radius(12.0).fill(if on { blue() } else { INK.alpha(0.16) })
         .motion(motion::SNAPPY)
         .child(el().size(20.0, 20.0).radius(10.0).fill(Color::WHITE).absolute(if on { 18.0 } else { 2.0 }, 2.0)
             .box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, INK.alpha(0.2))).motion(motion::SNAPPY))
-}
-
-#[derive(Clone, Copy)]
-enum Toggle {
-    EarDetection,
-    ConversationAwareness,
-    PersonalizedVolume,
-}
-
-fn toggles(s: &State, p: &ui::Pal) -> Option<El> {
-    let live = s.snap.live.as_ref()?;
-    let rows: Vec<El> = [
-        (Toggle::EarDetection, "features.ear", Capabilities::EAR_DETECTION, live.ear_detection),
-        (Toggle::ConversationAwareness, "features.conversation", Capabilities::CONVERSATION_AWARENESS, live.conversation_awareness),
-        (Toggle::PersonalizedVolume, "features.personalizedVolume", Capabilities::PERSONALIZED_VOLUME, live.personalized_volume),
-    ]
-    .into_iter()
-    .filter(|&(_, _, cap, value)| live.caps.has(cap) && value.is_some())
-    .map(|(toggle, key, _, value)| {
-        let on = value == Some(true);
-        let title = t(key);
-        row().key(format!("toggle-{key}")).w_full().h(48.0).px(16.0).center_y()
-            .role("switch").label(title.clone()).checked(on)
-            .on_press(move |s: &mut State| {
-                if let Some(live) = s.snap.live.as_mut() {
-                    let field = match toggle {
-                        Toggle::EarDetection => &mut live.ear_detection,
-                        Toggle::ConversationAwareness => &mut live.conversation_awareness,
-                        Toggle::PersonalizedVolume => &mut live.personalized_volume,
-                    };
-                    *field = Some(!on);
-                }
-                command(move |c| c.command("toggle", move |session| match toggle {
-                    Toggle::EarDetection => session.set_ear_detection(!on),
-                    Toggle::ConversationAwareness => session.set_conversation_awareness(!on),
-                    Toggle::PersonalizedVolume => session.set_personalized_volume(!on),
-                }));
-            })
-            .child(label(&title, 14.0, 520.0, INK.alpha(0.85))).child(el().grow(1.0)).child(switch(on))
-    })
-    .collect();
-    (!rows.is_empty()).then(|| glass(col().key("toggles").w_full().py(4.0), 20.0, p).children(rows))
 }
 
 fn no_pairs(p: &ui::Pal) -> El {
@@ -323,20 +310,83 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = cx.window_size();
     // The caption buttons follow the system theme; the window is light whatever it is.
     cx.caption_color(INK.alpha(0.8));
+    // A page below home needs the pair's live settings; without them the window goes home.
+    let live = shown(s).filter(|d| d.conn == Conn::Connected).and(s.snap.live.as_ref());
+    let page = if live.is_some() { s.page } else { Page::Home };
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
-    let mut content = col().key("content").w_full().grow(1.0).gap(16.0).padding(18.0).pt(0.0);
-    match shown(s) {
-        Some(d) => {
+    let mut content = col().key(format!("content-{page:?}")).w_full().gap(16.0).padding(18.0).pt(0.0);
+    match (page, shown(s), live) {
+        (Page::Controls, _, Some(live)) => content = content.children(pages::controls(live, &p)),
+        (_, Some(d), _) => {
             content = content.child(device_card(s, d, &p));
-            if d.conn == Conn::Connected {
-                content = content.children(noise_control(s, &p)).children(toggles(s, &p));
+            if let Some(live) = live {
+                let max = popup::art_of(d.model.art) == "max";
+                content = content
+                    .children(noise_control(s, &p))
+                    .children(pages::mic(live, &p))
+                    .children(pages::features(live, max, &p))
+                    .children(pages::more(live, &p));
             }
         }
-        None => content = content.child(no_pairs(&p)),
+        (_, None, _) => content = content.child(no_pairs(&p)),
     }
-    content = content.children(toast_bar(s)).child(popup_previews(&p));
+    if page == Page::Home {
+        content = content.child(popup_previews(&p));
+    }
+    let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
     el().key("root").w_full().h_full().child(backdrop(w, h))
-        .child(col().w_full().h_full().child(header(cx.chrome_insets().trailing)).child(content))
+        .child(col().w_full().h_full()
+            .child(header(cx.chrome_insets().trailing, page))
+            .child(scroller)
+            .children(toast_bar(s).map(|t| row().w_full().px(18.0).pb(18.0).child(t))))
+}
+
+/// `--demo`: a connected AirPods Pro 3 with every setting, to look at the screens without a
+/// pair; `--page controls` opens that page.
+fn demo_state() -> State {
+    use backend::Live;
+    use wair_core::settings::{MicSide, StemModes};
+    let bat = |pct, charging| Battery {
+        percent: Some(pct),
+        status: if charging { BatteryStatus::Charging } else { BatteryStatus::Discharging },
+    };
+    let model = wair_core::models::from_proximity_id(0x2027).unwrap_or(&wair_core::models::UNKNOWN);
+    let address = 0x0011_2233_4455;
+    let snap = Snapshot {
+        pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected }],
+        attached: Some(address),
+        live: Some(Live {
+            caps: model.capabilities,
+            listening_mode: Some(ListeningMode::Adaptive),
+            left: bat(85, false),
+            right: bat(90, false),
+            case: bat(65, true),
+            headphone: Battery::default(),
+            ear_detection: Some(true),
+            conversation_awareness: Some(true),
+            personalized_volume: Some(false),
+            one_bud_anc: Some(false),
+            allow_off: Some(true),
+            mic_side: Some(MicSide::Automatic),
+            press_speed: Some(0),
+            hold_duration: Some(1),
+            tone_volume: Some(70),
+            stem_modes: Some(StemModes::DEFAULT.0 | StemModes::ADAPTIVE),
+        }),
+        ..Snapshot::default()
+    };
+    let args: Vec<String> = std::env::args().collect();
+    let page = match args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).map(String::as_str) {
+        Some("controls") => Page::Controls,
+        _ => Page::Home,
+    };
+    State { page, ..state_from(snap) }
+}
+
+fn state_from(snap: Snapshot) -> State {
+    let mut s = state();
+    apply(&mut s, snap);
+    s
 }
 
 /// Clears the toast once its time is up.
@@ -411,7 +461,9 @@ fn start_backend(main: AppHandle<State>) {
 
 fn main() {
     logging::init();
-    let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), state, view) };
+    let demo = std::env::args().any(|a| a == "--demo");
+    let make: fn() -> State = if demo { demo_state } else { state };
+    let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
     let mut app = App::new(spec).titlebar(Titlebar::new(TITLEBAR)).keep_running();
     let overlay = app.overlay(
         OverlaySpec::new("wair-pods popup", popup::WINDOW, popup::view)
@@ -434,7 +486,7 @@ fn main() {
     let opener = handle.clone();
     popup::OPEN_MAIN.set(Box::new(move || opener.open())).ok();
     // Headless snapshots and scenes run without the core, unless asked for with --live.
-    if std::env::args().any(|a| a == "--live") || !std::env::args().any(|a| a == "--snap" || a == "--scene") {
+    if !demo && (std::env::args().any(|a| a == "--live") || !std::env::args().any(|a| a == "--snap" || a == "--scene")) {
         start_backend(handle.clone());
     } else {
         i18n::init(&lang_arg().unwrap_or_else(|| "system".into()));

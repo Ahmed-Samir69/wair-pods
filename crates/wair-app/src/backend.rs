@@ -17,7 +17,7 @@ use wair_core::models::{self, AirPodsModel};
 use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer};
 use wair_core::profile::Profile;
 use wair_core::session::{Event, Timings};
-use wair_core::settings::{Capabilities, SettingsStore};
+use wair_core::settings::{Capabilities, MicSide, SettingsStore};
 use wair_win::runtime::{AppEvent, Connected, Runtime};
 
 use crate::case_popup::CasePopup;
@@ -57,6 +57,17 @@ pub struct Live {
     pub ear_detection: Option<bool>,
     pub conversation_awareness: Option<bool>,
     pub personalized_volume: Option<bool>,
+    pub one_bud_anc: Option<bool>,
+    pub allow_off: Option<bool>,
+    pub mic_side: Option<MicSide>,
+    /// 0 default, 1 slower, 2 slowest.
+    pub press_speed: Option<u8>,
+    /// 0 default, 1 shorter, 2 shortest.
+    pub hold_duration: Option<u8>,
+    /// Percent, 15 to 100.
+    pub tone_volume: Option<u8>,
+    /// [`wair_core::settings::StemModes`] bits.
+    pub stem_modes: Option<u8>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -273,6 +284,13 @@ impl Core {
                 ear_detection: st.ear_detection(),
                 conversation_awareness: st.conversation_awareness(),
                 personalized_volume: st.personalized_volume(),
+                one_bud_anc: st.one_bud_anc(),
+                allow_off: st.allow_off(),
+                mic_side: st.mic_side(),
+                press_speed: st.press_speed(),
+                hold_duration: st.hold_duration(),
+                tone_volume: st.tone_volume(),
+                stem_modes: st.stem_modes(),
             }
         });
         let offers = rt.nearby.offers();
