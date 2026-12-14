@@ -505,6 +505,10 @@ fn start_backend(main: AppHandle<State>) {
 
 fn main() {
     logging::init();
+    // Title bar, taskbar and Alt+Tab icon of every window opened from here on.
+    if let Err(e) = rune::set_app_icon(include_bytes!("../assets/app-icon-256.png").as_slice()) {
+        log::warn!("app icon: {e}");
+    }
     let demo = std::env::args().any(|a| a == "--demo");
     let make: fn() -> State = if demo { demo_state } else { state };
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
