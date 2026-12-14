@@ -131,6 +131,29 @@ fn cancel_ends_a_waiting_read() {
     pipe.cancel();
     let err = reader.join().unwrap().unwrap_err();
     assert_eq!(err.raw_os_error(), Some(ERROR_OPERATION_ABORTED as i32));
+    // Later calls fail at once, even a read started after the cancel.
+    let start = Instant::now();
+    assert_eq!(pipe.read(None).unwrap_err().raw_os_error(), Some(ERROR_OPERATION_ABORTED as i32));
+    assert_eq!(pipe.write(&[1]).unwrap_err().raw_os_error(), Some(ERROR_OPERATION_ABORTED as i32));
+    assert!(start.elapsed() < Duration::from_millis(100));
+    t.join().unwrap();
+}
+
+#[test]
+fn a_cancel_from_another_thread_ends_a_read_started_after_it() {
+    let name = unique("cancel-race");
+    let server = Server::new(&name);
+    let t = thread::spawn(move || {
+        server.accept();
+        thread::sleep(Duration::from_millis(300));
+    });
+    let pipe = Arc::new(Pipe::connect_checked(&name, ours).unwrap());
+    for _ in 0..50 {
+        let p = pipe.clone();
+        let reader = thread::spawn(move || p.read(Some(Duration::from_secs(5))));
+        pipe.cancel();
+        assert!(reader.join().unwrap().is_err());
+    }
     t.join().unwrap();
 }
 

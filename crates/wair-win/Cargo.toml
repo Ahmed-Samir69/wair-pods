@@ -7,6 +7,7 @@ version.workspace = true
 
 [dependencies]
 wair-core = { path = "../wair-core" }
+wair-ipc = { path = "../wair-ipc" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
@@ -20,6 +21,3 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Services",
     "Win32_System_Threading",
 ] }
-
-[dev-dependencies]
-wair-ipc = { path = "../wair-ipc" }

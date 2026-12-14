@@ -116,6 +116,23 @@ type) falls back alone, where the C# reader resets the whole file. `wair-win` us
 (already in the tree through Rune) rather than `windows`; the Bluetooth, SetupAPI, BLE and media
 wrappers come with the phases that use them.
 
+## Phase 2 progress (2026-12-14)
+
+| Piece | Where | Checked by |
+| --- | --- | --- |
+| AAP codec and device state (`Aap.cs`, `DeviceState.cs`, `Models.cs`) | `wair-core::aap`, `device`, `models` | 13 packet tests, one per opcode family |
+| Proximity adverts (`Proximity.cs`) | `wair-core::proximity`, AES-128 through CNG in `wair-win::aes` | FIPS-197 vector, the Bluetooth spec `ah` sample, an encrypted advert |
+| AAP session (`AapSession.cs`): attach sequence, read loop, commands, listening-mode bookkeeping, Hearing Assist ordering, heart rate, coalesced saves | `wair-core::session`, behind a `Transport` and a `Persist` trait | 15 tests against a fake pair with timings scaled to 1% |
+| Opening a channel (`ServicePipes.OpenAap`), the pipe as a transport | `wair-win::aap` | ignored live test `live_open_aap` (`WAIR_AAP_ADDRESS`) |
+
+Live, read-only: the `WPods.Aap` pipe connects, passes the owner check and answers the hello; with
+the pair away the service answered 1167. A live session needs the pair connected and the C# app
+not holding the channel (it answers 170 while it does), so it waits for the connection manager.
+
+The session adds `Event::Ended` (the C# owner learns of the end from its read task) and a pipe
+cancel that also fails calls started after it. Still to come in this phase: `BluetoothLink`,
+`ConnectionManager` and the BLE `NearbyService`.
+
 ## Risks
 
 - **Service rewrite (phase 5):** timing-sensitive Bluetooth and USB code with no tests. Mitigation:

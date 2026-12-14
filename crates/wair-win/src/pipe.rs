@@ -3,7 +3,7 @@
 //! that the server process is the service (so another process that took the name first is refused).
 //!
 //! I/O is overlapped, so one thread can wait in [`Pipe::read`] while another writes, and
-//! [`Pipe::cancel`] ends a waiting read.
+//! [`Pipe::cancel`] ends a waiting read or write and fails every later one.
 
 use std::io;
 use std::mem::{size_of, zeroed};
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ACCESS_DENIED, ERROR_IO_PENDING, ERROR_MORE_DATA, ERROR_OPERATION_ABORTED, ERROR_PIPE_BUSY,
-    GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
+    GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_OVERLAPPED, OPEN_EXISTING, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
@@ -25,7 +25,7 @@ use windows_sys::Win32::System::Services::{
     CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatusEx, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO,
     SERVICE_QUERY_STATUS, SERVICE_STATUS_PROCESS,
 };
-use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject};
 
 use crate::wide;
 
@@ -41,6 +41,8 @@ const READ_CHUNK: usize = 64 * 1024 + 64;
 /// One connection to a pipe of the service.
 pub struct Pipe {
     handle: HANDLE,
+    /// Set once by [`Pipe::cancel`]; every call waits on it next to its own event.
+    cancelled: Event,
 }
 
 // SAFETY: a pipe handle can be used from any thread; reads and writes each use their own OVERLAPPED.
@@ -133,9 +135,10 @@ impl Pipe {
                     ptr::null_mut(),
                 )
             };
-            if h == INVALID_HANDLE_VALUE { Err(io::Error::last_os_error()) } else { Ok(Pipe { handle: h }) }
+            if h == INVALID_HANDLE_VALUE { Err(io::Error::last_os_error()) } else { Ok(h) }
         };
-        let pipe = match open() {
+        let cancelled = Event::new()?;
+        let handle = match open() {
             Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
                 // SAFETY: path is NUL-terminated.
                 if unsafe { WaitNamedPipeW(path.as_ptr(), BUSY_WAIT_MS) } == 0 {
@@ -145,6 +148,7 @@ impl Pipe {
             }
             other => other?,
         };
+        let pipe = Pipe { handle, cancelled };
         let mut server = 0;
         // SAFETY: the handle is open.
         if unsafe { GetNamedPipeServerProcessId(pipe.handle, &mut server) } == 0 || !server_ok(server) {
@@ -160,6 +164,10 @@ impl Pipe {
 
     /// Runs one overlapped call and waits for it, up to `timeout` (`None` = no limit).
     fn io(&self, timeout: Option<Duration>, start: impl FnOnce(&mut OVERLAPPED) -> i32) -> io::Result<Io> {
+        // SAFETY: the event is open. A call after a cancel does not start.
+        if unsafe { WaitForSingleObject(self.cancelled.0, 0) } == WAIT_OBJECT_0 {
+            return Err(io::Error::from_raw_os_error(ERROR_OPERATION_ABORTED as i32));
+        }
         let event = Event::new()?;
         // SAFETY: zero is a valid OVERLAPPED.
         let mut ov: OVERLAPPED = unsafe { zeroed() };
@@ -171,15 +179,15 @@ impl Pipe {
                 return Err(io::Error::from_raw_os_error(e as i32));
             }
         }
-        let mut cancelled = false;
-        if let Some(t) = timeout {
-            let ms = u32::try_from(t.as_millis()).unwrap_or(INFINITE - 1).min(INFINITE - 1);
-            // SAFETY: the event is open; on a timeout the call is cancelled and then waited for, so the
-            // buffer and OVERLAPPED stay valid until the system is done with them.
-            if unsafe { WaitForSingleObject(event.0, ms) } == WAIT_TIMEOUT {
-                unsafe { CancelIoEx(self.handle, &ov) };
-                cancelled = true;
-            }
+        let ms = timeout.map_or(INFINITE, |t| u32::try_from(t.as_millis()).unwrap_or(INFINITE - 1).min(INFINITE - 1));
+        let events = [event.0, self.cancelled.0];
+        // SAFETY: both events are open. A call that finished wins over a cancel (lowest index first).
+        // On a timeout or a cancel the call is cancelled and then waited for, so the buffer and
+        // OVERLAPPED stay valid until the system is done with them.
+        let wait = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, ms) };
+        let timed_out = wait == WAIT_TIMEOUT;
+        if wait != WAIT_OBJECT_0 {
+            unsafe { CancelIoEx(self.handle, &ov) };
         }
         let mut n = 0u32;
         // SAFETY: waits for the call started above to finish.
@@ -189,7 +197,7 @@ impl Pipe {
         // SAFETY: reads this thread's last error.
         match unsafe { GetLastError() } {
             ERROR_MORE_DATA => Ok(Io::More(n as usize)),
-            ERROR_OPERATION_ABORTED if cancelled => Ok(Io::TimedOut),
+            ERROR_OPERATION_ABORTED if timed_out => Ok(Io::TimedOut),
             e => Err(io::Error::from_raw_os_error(e as i32)),
         }
     }
@@ -218,19 +226,23 @@ impl Pipe {
     }
 
     /// Writes one message.
-    pub fn write(&self, message: &[u8]) -> io::Result<()> {
+    pub fn write(&self, message: &[u8]) -> io::Result<()> { self.write_within(message, None) }
+
+    /// Writes one message, giving up (`TimedOut`) after `timeout`.
+    pub fn write_within(&self, message: &[u8], timeout: Option<Duration>) -> io::Result<()> {
         let len = u32::try_from(message.len()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
         // SAFETY: the message outlives the call (io waits for it to finish).
-        match self.io(None, |ov| unsafe { WriteFile(self.handle, message.as_ptr(), len, ptr::null_mut(), ov) })? {
+        match self.io(timeout, |ov| unsafe { WriteFile(self.handle, message.as_ptr(), len, ptr::null_mut(), ov) })? {
             Io::Done(n) if n == message.len() => Ok(()),
+            Io::TimedOut => Err(io::Error::from(io::ErrorKind::TimedOut)),
             _ => Err(io::Error::from(io::ErrorKind::WriteZero)),
         }
     }
 
-    /// Cancels every read and write in progress on this pipe, from any thread.
+    /// Cancels every read and write on this pipe, now and later, from any thread (error 995).
     pub fn cancel(&self) {
-        // SAFETY: the handle is open; a null OVERLAPPED cancels all of its I/O.
-        unsafe { CancelIoEx(self.handle, ptr::null()) };
+        // SAFETY: both handles are open.
+        unsafe { SetEvent(self.cancelled.0) };
     }
 }
 
