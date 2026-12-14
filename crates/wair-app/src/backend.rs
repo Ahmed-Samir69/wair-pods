@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use wair_core::connection::{IdleReason, ManagerEvent};
 use wair_core::device::{Battery, ListeningMode};
 use wair_core::models::{self, AirPodsModel};
-use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer};
+use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer, OfferState};
 use wair_core::profile::Profile;
 use wair_core::session::{Event, Timings};
 use wair_core::settings::{Capabilities, MicSide, SettingsStore};
@@ -249,20 +249,28 @@ impl Core {
         let Some(rt) = self.runtime() else { return Snapshot::default() };
         let session = rt.manager.session();
         let attached = session.as_ref().map(|s| s.address());
+        let offers = rt.nearby.offers();
         let pairs: Vec<Pair> = rt
             .manager
             .devices()
             .into_iter()
             .map(|d| {
+                // As TrayApp.Conn picks it.
+                let offer_connecting = offers.iter().any(|o| o.address == d.address && o.state == OfferState::Connecting);
                 let conn = if d.attached {
                     Conn::Connected
-                } else if rt.is_connecting(d.address) {
+                } else if rt.is_connecting(d.address) || offer_connecting {
                     Conn::Connecting
-                } else if d.link_up && d.idle == IdleReason::AttachGaveUp {
+                } else if d.idle == IdleReason::UserDisconnected {
+                    // Never "reconnecting" after a Disconnect, even while Windows keeps the link up.
+                    Conn::NotConnected
+                } else if d.idle == IdleReason::AttachGaveUp {
                     Conn::AttachFailed
                 } else if d.link_up {
-                    Conn::Reconnecting
+                    // "Reconnecting" only while retrying; otherwise a link just brought up is being joined.
+                    if rt.manager.is_retrying(d.address) { Conn::Reconnecting } else { Conn::Connecting }
                 } else if rt.nearby.is_nearby(d.address) {
+                    // Advertising nearby while its link to Windows is down: connected to another device.
                     Conn::Elsewhere
                 } else {
                     Conn::NotConnected
@@ -293,7 +301,6 @@ impl Core {
                 stem_modes: st.stem_modes(),
             }
         });
-        let offers = rt.nearby.offers();
 
         let mut case = lock(&self.case);
         let (popup, last) = &mut *case;

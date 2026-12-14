@@ -23,6 +23,8 @@ parley_engine = { git = "https://github.com/anomalyco/rune", rev = "d17de1e963ec
 lto = "thin"
 codegen-units = 4
 
-# Full debug info for every dependency outgrows the linker's PDB limit (LNK1318); our crates keep it.
+# Dependencies build optimized: unoptimized, Rune's image decoding and drawing lag visibly.
+# Their full debug info also outgrows the linker's PDB limit (LNK1318); our crates keep it.
 [profile.dev.package."*"]
+opt-level = 2
 debug = "line-tables-only"

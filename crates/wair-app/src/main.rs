@@ -247,7 +247,7 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
             .child(label(&name, 11.5, if on { 650.0 } else { 520.0 }, INK.alpha(if on { 0.9 } else { 0.62 }))
                 .wrap().align(Align::Center).w(seg - 6.0))
     });
-    Some(col().w_full().gap(8.0)
+    Some(col().key("noise").w_full().gap(8.0)
         .child(label(&t("nc.title"), 13.0, 600.0, INK.alpha(0.6)).px(6.0))
         .child(track.children(options)))
 }
@@ -297,7 +297,7 @@ fn popup_previews(p: &ui::Pal) -> El {
             .on_press(move |_: &mut State| show_demo(demo))
             .child(label(name, 12.5, 560.0, INK.alpha(0.8)))
     };
-    col().w_full().gap(8.0)
+    col().key("previews-group").w_full().gap(8.0)
         .child(label("Popup preview", 13.0, 600.0, INK.alpha(0.6)).px(6.0))
         .child(glass(col().key("previews").w_full().padding(10.0).gap(8.0), 20.0, p)
             .child(row().gap(8.0).children(DEMOS[..3].iter().map(chip)))
