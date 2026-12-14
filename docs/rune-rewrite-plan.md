@@ -159,10 +159,24 @@ disconnect, AAP writes) run on threads of their own.
 | User Connect (`ConnectCoreAsync`, `ConnectAudioAsync`): wait for a disconnect under way, through the nearby offer, Bluetooth off, page again after 6 s, 10 s budget, cancel | `wair-win::runtime::Runtime::connect` | build; needs the pair away from its other device |
 | Case card policy (`CasePopupState.cs`) | `wair-app::case_popup` | 4 tests |
 | Main window on live data: the pair, its status, batteries, noise control, three toggles, Connect / Disconnect / Cancel, failure toasts | `wair-app` `main.rs` | `wair-pods --live --snap main.png --at 3 --realtime` shows this PC's pair |
-| Popup on live data: offers, Connecting / Connected / Failed, several pairs, the case card; Not now dismisses | `wair-app::popup::live` | the demo scenes still render; live needs a case opened nearby |
+| Popup on live data: offers, Connecting / Connected / Failed, several pairs, the case card; Not now dismisses. A live offer shows as the case card for 3 s, so Windows' own reconnect never flashes the buttons | `wair-app::popup::live` | live, AirPods Pro 2 |
+| Status per pair, as `TrayApp.Conn` picks it | `wair-app::backend` | live |
+| Translations from `src/WPods/locales` (settings' language or Windows'), `--lang` for snapshots | `wair-app::i18n` | it-IT snapshots |
+| Custom 48 pt titlebar; pages below home show back and their title | `wair-app` `main.rs` | snapshots |
+| Home: noise control, microphone side, five feature switches, More | `wair-app::pages` | `--demo` snapshots |
+| Controls: double-press speed, hold duration, press-and-hold cycle, conversation awareness, tone volume | `wair-app::pages::controls` | `--demo --page controls` snapshots |
+
+Live test (2026-12-14, AirPods Pro 2, WPods app closed, its service running): the BLE scan decrypts
+the case adverts (batteries, lid, bud in case) and makes the offer on lid open; the app attaches
+through the service (handshake, Ready, settings applied, keys matching); the link drops on lid close
+as expected. While the C# app runs it keeps the channel and our attach gets Win32 error 170.
 
 Until this app replaces the C# one it works on a copy of the profile (`--real-profile` for the real
-one). Strings are English for now; the translations come with the screens.
+one). `--demo` shows a connected pair with simulated settings. Dependencies build at opt-level 2 in
+dev, since unoptimized the popup lagged.
+
+Still to port: Hearing Assistance, Windows settings (mic modes, mixer, hotkeys, language), legal,
+first run, pair guide, unsupported adapter and restart pages; OSD; the tray's live glyph; dark theme.
 
 ## Risks
 
