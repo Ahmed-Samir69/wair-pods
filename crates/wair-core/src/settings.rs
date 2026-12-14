@@ -829,6 +829,72 @@ pub fn keys_plain(keys: &BTreeMap<u64, ProximityKeys>) -> Vec<u8> {
     plain
 }
 
+// ---- pairing dates -----------------------------------------------------------------------------
+
+const TICKS_PER_DAY: u64 = 864_000_000_000;
+/// Days from 1601-01-01 (FILETIME's epoch) to 1970-01-01.
+const DAYS_1601_TO_1970: i64 = 134_774;
+
+/// A FILETIME (100 ns since 1601-01-01 UTC) as System.Text.Json writes a UTC `DateTime`:
+/// `2025-01-15T10:20:30.1234567Z`, trailing zeros of the fraction dropped.
+pub fn pairing_date_text(filetime: u64) -> String {
+    let days = (filetime / TICKS_PER_DAY) as i64 - DAYS_1601_TO_1970;
+    let rest = filetime % TICKS_PER_DAY;
+    let (y, m, d) = civil_from_days(days);
+    let seconds = rest / 10_000_000;
+    let fraction = rest % 10_000_000;
+    let mut text = format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if fraction != 0 {
+        let digits = format!("{fraction:07}");
+        text.push('.');
+        text.push_str(digits.trim_end_matches('0'));
+    }
+    text.push('Z');
+    text
+}
+
+/// Reads a date [`pairing_date_text`] or the C# app wrote, as a FILETIME; `None` if malformed.
+pub fn parse_pairing_date(text: &str) -> Option<u64> {
+    let text = text.strip_suffix('Z').or_else(|| text.strip_suffix("+00:00")).unwrap_or(text);
+    let (date, time) = text.split_once('T')?;
+    let mut d = date.splitn(3, '-').map(|p| p.parse::<i64>().ok());
+    let (y, m, day) = (d.next()??, d.next()??, d.next()??);
+    let (clock, fraction) = time.split_once('.').unwrap_or((time, ""));
+    let mut t = clock.splitn(3, ':').map(|p| p.parse::<u64>().ok());
+    let (h, min, sec) = (t.next()??, t.next()??, t.next()??);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || min > 59 || sec > 59 || fraction.len() > 7 {
+        return None;
+    }
+    if !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let ticks = if fraction.is_empty() { 0 } else { format!("{fraction:0<7}").parse::<u64>().ok()? };
+    let days = u64::try_from(days_from_civil(y, m, day) + DAYS_1601_TO_1970).ok()?;
+    Some(days * TICKS_PER_DAY + (h * 3600 + min * 60 + sec) * 10_000_000 + ticks)
+}
+
+// Howard Hinnant's civil calendar algorithms, days relative to 1970-01-01.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { yoe + era * 400 + 1 } else { yoe + era * 400 }, m, d)
+}
+
 // ---- the store on disk --------------------------------------------------------------------------
 
 /// The settings folder and its two files. Not synchronized: the app owns it behind one lock.

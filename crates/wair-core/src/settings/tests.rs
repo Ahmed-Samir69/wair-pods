@@ -290,3 +290,22 @@ fn real_settings_file_when_given() {
     assert_eq!(written, original);
     assert_eq!(text.contains("\r\n"), s.to_json().contains("\r\n"));
 }
+
+#[test]
+fn pairing_dates_as_dotnet_writes_them() {
+    for (text, filetime) in [
+        ("2025-01-15T10:20:30.1234567Z", 133_814_100_301_234_567),
+        ("2024-02-29T23:59:59.5Z", 0),
+        ("2000-03-01T00:00:00Z", 0),
+        ("1970-01-01T00:00:00Z", 116_444_736_000_000_000),
+    ] {
+        let filetime = if filetime == 0 { parse_pairing_date(text).unwrap() } else { filetime };
+        assert_eq!(pairing_date_text(filetime), text);
+        assert_eq!(parse_pairing_date(text), Some(filetime));
+    }
+    assert_eq!(parse_pairing_date("2024-02-29T23:59:59.5Z"), Some(133_537_247_995_000_000));
+    assert_eq!(parse_pairing_date("2000-03-01T00:00:00"), Some(125_963_424_000_000_000));
+    for bad in ["", "2025-13-01T00:00:00Z", "2025-01-01", "2025-01-01T00:00:00.12345678Z", "2025-01-01T00:00:0xZ"] {
+        assert_eq!(parse_pairing_date(bad), None, "{bad}");
+    }
+}

@@ -8,9 +8,13 @@ version.workspace = true
 [dependencies]
 wair-core = { path = "../wair-core" }
 wair-ipc = { path = "../wair-ipc" }
+log = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
+    "Win32_Devices_Bluetooth",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Security",

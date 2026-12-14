@@ -124,14 +124,26 @@ wrappers come with the phases that use them.
 | Proximity adverts (`Proximity.cs`) | `wair-core::proximity`, AES-128 through CNG in `wair-win::aes` | FIPS-197 vector, the Bluetooth spec `ah` sample, an encrypted advert |
 | AAP session (`AapSession.cs`): attach sequence, read loop, commands, listening-mode bookkeeping, Hearing Assist ordering, heart rate, coalesced saves | `wair-core::session`, behind a `Transport` and a `Persist` trait | 15 tests against a fake pair with timings scaled to 1% |
 | Opening a channel (`ServicePipes.OpenAap`), the pipe as a transport | `wair-win::aap` | ignored live test `live_open_aap` (`WAIR_AAP_ADDRESS`) |
+| Settings shared between threads, pairing dates as .NET writes them | `wair-core::profile` | 2 tests; this PC's install date formats exactly as the C# app stored it |
+| Connection manager (`ConnectionManager.cs`): attach order, retries, give-up and slow retries, re-attach after no report, follow the default output, user connect and disconnect, re-pair detection, Hands-Free on attach, HD voice | `wair-core::connection`, one worker thread with a command queue, Windows behind a `Platform` trait | 15 tests against fake Windows and fake pairs |
+| Bluetooth link (`BluetoothLink.cs`), Hands-Free, install dates | `wair-win::link`, `bluetooth`, `platform` | 2 ignored live tests listing this PC's pairs |
 
 Live, read-only: the `WPods.Aap` pipe connects, passes the owner check and answers the hello; with
 the pair away the service answered 1167. A live session needs the pair connected and the C# app
 not holding the channel (it answers 170 while it does), so it waits for the connection manager.
 
 The session adds `Event::Ended` (the C# owner learns of the end from its read task) and a pipe
-cancel that also fails calls started after it. Still to come in this phase: `BluetoothLink`,
-`ConnectionManager` and the BLE `NearbyService`.
+cancel that also fails calls started after it.
+
+`cargo run -p wair-win --example headless` runs the real link and manager against the installed
+service on a copy of the profile, logging Hands-Free changes instead of making them. On this PC it
+finds the paired pair with its link down and opens nothing (no paging).
+
+Two platform calls wait for the audio phase, because the C# app gets them from the C++ helper:
+whether a pair is the default output (until then the session does not follow it on its own) and
+dropping the audio link on Disconnect (until then Windows' side refuses and the pair is attached
+again). Still to come in this phase: the BLE `NearbyService`, through the `windows` crate's
+advertisement watcher (already in the tree through Rune).
 
 ## Risks
 

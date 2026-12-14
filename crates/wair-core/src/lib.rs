@@ -5,18 +5,24 @@
 //! - [`locale`]: the `locales\<code>.json` translations and how one is picked.
 //! - [`aap`], [`device`]: the AAP packets and the state a pair reports with them.
 //! - [`models`]: the AirPods models and their features.
+//! - [`connection`]: which pair the session belongs to: attaching, retries, switching, disconnecting.
 //! - [`session`]: one open AAP channel: the attach sequence, the read loop and the commands.
+//! - [`profile`]: the settings store shared between threads, saved on every change.
 //! - [`proximity`]: reading the batteries of nearby pairs from their BLE adverts.
 //! - [`mac`]: Bluetooth addresses as the settings write them.
 
 #![forbid(unsafe_code)]
 
 pub mod aap;
+pub mod connection;
 pub mod device;
 pub mod locale;
 pub mod mac;
 pub mod models;
+pub mod profile;
 pub mod proximity;
 pub mod session;
 pub mod settings;
 mod dotnet;
+#[cfg(test)]
+mod testing;

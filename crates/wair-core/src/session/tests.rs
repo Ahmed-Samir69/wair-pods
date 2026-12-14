@@ -1,105 +1,15 @@
 //! The session against a fake pair: a transport that answers writes the way AirPods do, and an
 //! in-memory store.
 
-use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use wair_ipc::aap::FromService;
 
 use super::*;
+use crate::testing::*;
 
 const ADDRESS: u64 = 0x00AA_BBCC_DDEE;
 const FAST: Timings = Timings { scale: 0.01 };
-const IRK: [u8; 16] = [0x11; 16];
-const ENC_KEY: [u8; 16] = [0x22; 16];
-
-fn packet(opcode: u8, body: &[u8]) -> Vec<u8> { [&[0x04, 0x00, 0x04, 0x00, opcode, 0x00][..], body].concat() }
-fn data(p: &[u8]) -> Vec<u8> { FromService::Data(p).encode() }
-fn set(id: u8, value: u8) -> Vec<u8> { aap::setting(id, value, 0).to_vec() }
-
-fn keys_reply() -> Vec<u8> {
-    let mut body = vec![0x02];
-    for (kind, key) in [(0x01u8, IRK), (0x04, ENC_KEY)] {
-        body.extend_from_slice(&[kind, 0x00, 0x10, 0x00]);
-        body.extend_from_slice(&key);
-    }
-    packet(0x31, &body)
-}
-
-type Reply = Box<dyn Fn(&[u8]) -> Vec<Vec<u8>> + Send + Sync>;
-
-/// Answers the handshake with a battery report, the notification request with a settings
-/// report (Noise Cancellation) and the keys request with keys; other writes get no answer.
-fn airpods() -> Reply {
-    Box::new(|m| {
-        if m == aap::HANDSHAKE {
-            vec![data(&packet(0x04, &[0x01, 0x02, 0x01, 90, 0x02, 0x01]))]
-        } else if m.get(4) == Some(&0x0F) {
-            vec![data(&set(setting::LISTENING_MODE, 2)), data(&set(setting::CONVERSATION_AWARENESS, 1))]
-        } else if m == aap::REQUEST_KEYS {
-            vec![data(&keys_reply())]
-        } else {
-            vec![]
-        }
-    })
-}
-
-struct FakePair {
-    inbox: Mutex<(VecDeque<Vec<u8>>, bool)>,
-    arrived: Condvar,
-    written: Mutex<Vec<Vec<u8>>>,
-    reply: Reply,
-}
-
-impl FakePair {
-    fn new(reply: Reply) -> Arc<Self> {
-        Arc::new(Self { inbox: Mutex::default(), arrived: Condvar::new(), written: Mutex::default(), reply })
-    }
-
-    fn send(&self, message: Vec<u8>) {
-        lock(&self.inbox).0.push_back(message);
-        self.arrived.notify_all();
-    }
-
-    fn written(&self) -> Vec<Vec<u8>> { lock(&self.written).clone() }
-
-    /// The settings (id, value) written, in order.
-    fn settings_written(&self) -> Vec<(u8, u8)> {
-        self.written().iter().filter(|p| aap::is_setting(p)).map(|p| (p[6], p[7])).collect()
-    }
-}
-
-impl Transport for FakePair {
-    fn read(&self) -> io::Result<Vec<u8>> {
-        let mut inbox = lock(&self.inbox);
-        loop {
-            if inbox.1 {
-                return Err(io::Error::from(io::ErrorKind::Interrupted));
-            }
-            if let Some(m) = inbox.0.pop_front() {
-                return Ok(m);
-            }
-            inbox = self.arrived.wait(inbox).unwrap();
-        }
-    }
-
-    fn write(&self, message: &[u8], _: Duration) -> io::Result<()> {
-        if lock(&self.inbox).1 {
-            return Err(io::Error::from(io::ErrorKind::Interrupted));
-        }
-        lock(&self.written).push(message.to_vec());
-        for m in (self.reply)(message) {
-            self.send(m);
-        }
-        Ok(())
-    }
-
-    fn cancel(&self) {
-        lock(&self.inbox).1 = true;
-        self.arrived.notify_all();
-    }
-}
-
 #[derive(Default)]
 struct Stored {
     model_number: Option<String>,
@@ -206,13 +116,13 @@ struct Rig {
 }
 
 impl Rig {
-    fn start(reply: Reply, store: Arc<FakeStore>) -> Rig { Self::start_with(reply, store, false) }
+    fn start(reply: Reply, store: Arc<FakeStore>) -> Rig { Self::start_with(reply, store, None) }
 
-    fn start_with(reply: Reply, store: Arc<FakeStore>, resume_heart_rate: bool) -> Rig {
+    fn start_with(reply: Reply, store: Arc<FakeStore>, carry_over: Option<DeviceState>) -> Rig {
         let pair = FakePair::new(reply);
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
-        let options = SessionOptions { address: ADDRESS, product_id: 0, resume_heart_rate, timings: FAST };
+        let options = SessionOptions { address: ADDRESS, product_id: 0, carry_over, timings: FAST };
         let session = Session::start(options, pair.clone(), store.clone(), move |e| {
             lock(&log).push(match e {
                 Event::Changed(c) => Seen::Changed(c),
@@ -234,15 +144,6 @@ impl Rig {
         eventually("attach", || {
             self.session.state().initial_report_done() && self.pair.written().contains(&aap::REQUEST_KEYS.to_vec())
         });
-    }
-}
-
-/// Polls `ok` for up to 5 s.
-fn eventually(what: &str, ok: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !ok() {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        thread::sleep(Duration::from_millis(2));
     }
 }
 
@@ -450,7 +351,14 @@ fn hearing_assist_follows_its_modes() {
 
 #[test]
 fn heart_rate_without_a_reading_gives_up() {
-    let rig = Rig::start_with(airpods(), FakeStore::with("A3063", |_| {}), true);
+    // Heart rate ran in the session this one replaces, which also had batteries.
+    let mut previous = DeviceState::new(Capabilities(0), Capabilities(0), PodSettings::default());
+    previous.heart_rate = HeartRateStatus::Streaming;
+    previous.set_battery(aap::component::LEFT, crate::device::Battery::new(Some(40), crate::device::BatteryStatus::Discharging));
+    let rig = Rig::start_with(Box::new(|m| if m == aap::HANDSHAKE { vec![data(&set(setting::LISTENING_MODE, 2))] } else { (airpods())(m) }), FakeStore::with("A3063", |_| {}), Some(previous));
+    // Until this session reports batteries the replaced one's are shown.
+    eventually("ready", || rig.session.state().status == SessionStatus::Ready);
+    assert_eq!(rig.session.state().battery_source().left_battery().percent, Some(40));
     rig.attached();
     eventually("no reading", || rig.session.state().heart_rate == HeartRateStatus::NoReading);
     let starts = rig.pair.written().iter().filter(|p| **p == aap::HEART_RATE_POWER_ON).count();

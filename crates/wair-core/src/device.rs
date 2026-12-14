@@ -171,6 +171,8 @@ pub struct DeviceState {
     pub heart_rate_confidence: u8,
     /// A heart-rate reading arrived at least once in this session.
     pub heart_rate_available: bool,
+    /// The replaced session's state in an automatic re-attach, for display only.
+    previous: Option<Box<DeviceState>>,
 }
 
 impl DeviceState {
@@ -204,6 +206,7 @@ impl DeviceState {
             heart_rate_bpm: None,
             heart_rate_confidence: 0,
             heart_rate_available: false,
+            previous: None,
         }
     }
 
@@ -222,6 +225,31 @@ impl DeviceState {
     pub fn headphone_battery(&self) -> Battery { self.batteries[HEADPHONE] }
     /// A battery packet arrived in this session.
     pub fn battery_reported(&self) -> bool { self.battery_reported }
+
+    /// This session replaced one of the same pair in an automatic re-attach.
+    pub fn carry_over(&mut self, mut previous: DeviceState) {
+        // One level is enough: the replaced state's own predecessor only showed what it now has.
+        previous.previous = None;
+        self.previous = Some(Box::new(previous));
+    }
+
+    pub fn is_carry_over(&self) -> bool { self.previous.is_some() }
+
+    /// Display only: this state, or the replaced session's until the first battery report.
+    pub fn battery_source(&self) -> &DeviceState {
+        match &self.previous {
+            Some(p) if !self.battery_reported => p,
+            _ => self,
+        }
+    }
+
+    /// Display only: this state, or the replaced session's until a bud's ear status is known.
+    pub fn ear_source(&self) -> &DeviceState {
+        match &self.previous {
+            Some(p) if self.left_ear().is_none() && self.right_ear().is_none() => p,
+            _ => self,
+        }
+    }
 
     /// `None` while the primary bud is unknown, and for over-ear models.
     pub fn left_ear(&self) -> Option<EarStatus> {

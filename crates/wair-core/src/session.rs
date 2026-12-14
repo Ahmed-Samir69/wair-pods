@@ -97,7 +97,7 @@ impl Default for Timings {
 }
 
 impl Timings {
-    fn ms(&self, ms: u64) -> Duration { Duration::from_secs_f64(ms as f64 * self.scale / 1000.0) }
+    pub(crate) fn ms(&self, ms: u64) -> Duration { Duration::from_secs_f64(ms as f64 * self.scale / 1000.0) }
 }
 
 const WRITE_TIMEOUT_MS: u64 = 5000;
@@ -184,8 +184,9 @@ pub struct SessionOptions {
     pub address: u64,
     /// The pair's Bluetooth product ID, 0 when unknown.
     pub product_id: u16,
-    /// Heart rate ran in the session this one replaces: start it again once Ready.
-    pub resume_heart_rate: bool,
+    /// The state of the session this one replaces in an automatic re-attach: shown until this
+    /// one reports batteries and ear status, and heart rate starts again if it ran there.
+    pub carry_over: Option<DeviceState>,
     pub timings: Timings,
 }
 
@@ -210,6 +211,10 @@ impl Session {
         state.set_setting(setting::EAR_DETECTION, aap::bool_byte(persist.ear_detection(a)));
         state.set_setting(setting::MIC_SIDE, persist.mic_side(a) as u8);
         state.set_setting(setting::ALLOW_OFF, aap::bool_byte(persist.allow_off(a)));
+        let resume = options.carry_over.as_ref().is_some_and(|p| p.heart_rate != HeartRateStatus::Off);
+        if let Some(previous) = options.carry_over {
+            state.carry_over(previous);
+        }
         let aux = Aux { saved_reported: state.reported(), saved_pod_settings: pod, ..Aux::default() };
         let inner = Arc::new(Inner {
             address: a,
@@ -232,7 +237,6 @@ impl Session {
         });
         let reader = inner.clone();
         let read_loop = thread::Builder::new().name("aap-read".into()).spawn(move || reader.read_loop()).expect("spawn");
-        let resume = options.resume_heart_rate;
         inner.spawn("aap-init", move |i| {
             let _ = i.initialize(resume);
         });

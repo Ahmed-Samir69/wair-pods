@@ -3222,6 +3222,7 @@ version = "0.5.0"
 name = "wair-win"
 version = "0.5.0"
 dependencies = [
+ "log",
  "wair-core",
  "wair-ipc",
  "windows-sys 0.61.2",
