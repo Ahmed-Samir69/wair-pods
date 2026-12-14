@@ -1,0 +1,9 @@
+[package]
+name = "wair-core"
+description = "wair-pods core: settings, translations, device models and Bluetooth addresses"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

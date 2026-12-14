@@ -1,0 +1,8 @@
+[package]
+name = "wair-ipc"
+description = "Byte-exact codecs for the pipes between the wair-pods app and its service"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]

@@ -1,0 +1,102 @@
+{
+  "lastUsed": "0A1B2C3D4E5F",
+  "ui": {
+    "theme": "dark",
+    "useAccent": true,
+    "showCasePopup": null,
+    "language": "it-IT",
+    "windowHeight": 712.5,
+    "firstRunDone": true,
+    "dismissedUpdate": "1.4.0",
+    "mixerHideDisconnected": false,
+    "mixerHideDisabled": true
+  },
+  "mic": {
+    "modes": [
+      "standard",
+      "voiceIsolation"
+    ],
+    "models": {
+      "standard": "gtcrn-hbpass",
+      "voiceIsolation": "dpdfnet8-t4",
+      "wideSpectrum": "webrtc-ns"
+    },
+    "enhancement": "clearAuto"
+  },
+  "mixer": {
+    "sources": [
+      "{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}"
+    ],
+    "volumes": {
+      "{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}": 65
+    },
+    "enabled": true
+  },
+  "hotkeys": {
+    "bindings": {
+      "cycleListening": {
+        "vk": 76,
+        "mods": 3
+      }
+    },
+    "sounds": false
+  },
+  "devices": {
+    "0A1B2C3D4E5F": {
+      "disableHandsFree": true,
+      "lowLatency": false,
+      "lowLatencyMic": true,
+      "micMode": "VoiceIsolation",
+      "duckPercent": 25,
+      "hdVoice": false
+    },
+    "A0B1C2D3E4F5": {
+      "disableHandsFree": false,
+      "lowLatency": true,
+      "lowLatencyMic": false,
+      "micMode": "Standard",
+      "duckPercent": 40,
+      "hdVoice": true
+    }
+  },
+  "models": {
+    "0A1B2C3D4E5F": {
+      "number": "A3047",
+      "name": "AirPods Pro 3 \u002B case"
+    }
+  },
+  "capabilities": {
+    "0A1B2C3D4E5F": "ListeningMode, Adaptive, EarDetection, ConversationAwareness, OneBudAnc, PersonalizedVolume, AllowOff, MicSide, PressSpeed, HoldDuration, ToneVolume, HearingAid, HeartRate, MediaAssist",
+    "A0B1C2D3E4F5": "None"
+  },
+  "stemModes": {
+    "0A1B2C3D4E5F": "NoiseCancellation, Transparency, Adaptive"
+  },
+  "earDetection": {
+    "0A1B2C3D4E5F": false
+  },
+  "allowOff": {
+    "A0B1C2D3E4F5": true
+  },
+  "micSide": {
+    "0A1B2C3D4E5F": "Left"
+  },
+  "podSettings": {
+    "0A1B2C3D4E5F": {
+      "listeningMode": "Adaptive",
+      "conversationAwareness": true,
+      "personalizedVolume": null,
+      "oneBudAnc": false,
+      "pressSpeed": "Slower",
+      "holdDuration": "Default",
+      "toneVolume": 75,
+      "hearingAidEnrolled": null,
+      "hearingAidEnabled": false,
+      "mediaAssistCalls": null,
+      "mediaAssistMedia": true
+    }
+  },
+  "pairingDates": {
+    "0A1B2C3D4E5F": "2026-03-02T09:15:27.1234567Z"
+  }
+}

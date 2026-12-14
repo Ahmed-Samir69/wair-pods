@@ -98,6 +98,24 @@ takes focus), translations, and Acrylic behind the card.
 
 Go: continue with phase 1.
 
+## Phase 1 results (2026-12-14)
+
+| Crate | What it has | Checked by |
+| --- | --- | --- |
+| `wair-ipc` | Codecs for every message on `WPods.Aap`, `WPods.Mic` and `WPods.Service`, both directions | 14 round-trip and edge-case tests, built from `Protocol.cs` and `ServicePipes.cs` (no captured traffic yet) |
+| `wair-core` | `settings.json` and `keys.bin` (same files, same layout, CRLF, .NET enum and escaping rules), legacy `device_settings.jsonl` import, atomic save; `locales/*.json` with the C# pick order and en-US fill | 22 tests: a .NET-style fixture round-trips byte for byte, bad values fall back one by one, all 54 repo locales load |
+| `wair-win` | DPAPI, the service pipe client (message mode, overlapped, server must be `WPodsService`), the Windows display language | 8 tests with an in-process pipe server; 2 ignored live tests (`cargo test -p wair-win -- --ignored live`) |
+
+Checked against this machine's real files and service, read-only: the real `settings.json` loads
+without warnings and writes back the same values; the C# `keys.bin` decrypts with the Rust DPAPI;
+the installed C# service's `WPods.Service` pipe connects, passes the owner check, and its state and
+update messages decode.
+
+Differences from the C# app, on purpose: a bad value (an unknown `micMode`, a field of the wrong
+type) falls back alone, where the C# reader resets the whole file. `wair-win` uses `windows-sys`
+(already in the tree through Rune) rather than `windows`; the Bluetooth, SetupAPI, BLE and media
+wrappers come with the phases that use them.
+
 ## Risks
 
 - **Service rewrite (phase 5):** timing-sensitive Bluetooth and USB code with no tests. Mitigation:
