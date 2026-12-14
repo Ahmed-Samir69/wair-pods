@@ -9,7 +9,8 @@ use std::ptr;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_ContainerId;
 use windows::Win32::Foundation::ERROR_NOT_FOUND;
 use windows::Win32::Media::Audio::{
-    DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_UNPLUGGED, IDeviceTopology, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eAll, eConsole, eRender,
+    AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_SHAREMODE_SHARED, DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_UNPLUGGED,
+    IAudioClient, IDeviceTopology, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eAll, eConsole, eRender,
 };
 use windows::Win32::Media::KernelStreaming::{
     IKsControl, KSIDENTIFIER, KSIDENTIFIER_0_0, KSPROPERTY_BTAUDIO, KSPROPERTY_ONESHOT_DISCONNECT, KSPROPERTY_ONESHOT_RECONNECT,
@@ -89,6 +90,75 @@ fn filters(devices: &IMMDeviceEnumerator, address: u64) -> windows::core::Result
     Ok(filters)
 }
 
+/// What the check of a pair's speaker endpoint found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenderFormat {
+    /// No active speaker endpoint of the pair.
+    NoEndpoint,
+    /// Windows can open the endpoint in its format.
+    Ok { rate: u32 },
+    /// Issue #29: the endpoint's stored format does not match the link, so nothing plays.
+    /// `link_rates` are the rates the endpoint takes in exclusive mode instead.
+    Mismatch { rate: u32, link_rates: Vec<u32> },
+}
+
+/// Opens the pair's active speaker endpoint in shared mode, as any player would, without
+/// playing. When that fails with AUDCLNT_E_UNSUPPORTED_FORMAT the endpoint's stored format
+/// (Sound settings > device > format) differs from the A2DP link's: the rates the endpoint takes
+/// are probed, to log what would repair it.
+pub fn check_render_format(address: u64) -> io::Result<RenderFormat> {
+    let Some(container) = bluetooth::container_id(address) else { return Ok(RenderFormat::NoEndpoint) };
+    let devices = enumerator().map_err(other)?;
+    // SAFETY: COM calls on live objects; the mix format is freed after use.
+    unsafe {
+        let endpoints = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).map_err(other)?;
+        for i in 0..endpoints.GetCount().map_err(other)? {
+            let Ok(endpoint) = endpoints.Item(i) else { continue };
+            if !container_of(&endpoint).is_some_and(|c| same(&c, &container)) {
+                continue;
+            }
+            let client = endpoint.Activate::<IAudioClient>(CLSCTX_ALL, None).map_err(other)?;
+            let mix = client.GetMixFormat().map_err(other)?;
+            let format = *mix;
+            // 1 s of buffer; the client is released unstarted.
+            let opened = client.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 10_000_000, 0, mix, None);
+            CoTaskMemFree(Some(mix.cast()));
+            return Ok(match opened {
+                Ok(()) => RenderFormat::Ok { rate: format.nSamplesPerSec },
+                Err(e) if e.code() == AUDCLNT_E_UNSUPPORTED_FORMAT => {
+                    let link_rates = [44_100u32, 48_000]
+                        .into_iter()
+                        .filter(|&rate| rate != format.nSamplesPerSec && takes_pcm(&endpoint, rate))
+                        .collect();
+                    RenderFormat::Mismatch { rate: format.nSamplesPerSec, link_rates }
+                }
+                Err(e) => return Err(other(e)),
+            });
+        }
+    }
+    Ok(RenderFormat::NoEndpoint)
+}
+
+/// The endpoint takes 16-bit stereo PCM at `rate` in exclusive mode.
+fn takes_pcm(endpoint: &IMMDevice, rate: u32) -> bool {
+    let format = WAVEFORMATEX {
+        wFormatTag: 1, // WAVE_FORMAT_PCM
+        nChannels: 2,
+        nSamplesPerSec: rate,
+        nAvgBytesPerSec: rate * 4,
+        nBlockAlign: 4,
+        wBitsPerSample: 16,
+        cbSize: 0,
+    };
+    // SAFETY: a fresh client per probe; the format outlives the call.
+    unsafe {
+        endpoint
+            .Activate::<IAudioClient>(CLSCTX_ALL, None)
+            .map(|c| c.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &format, None) == windows::Win32::Foundation::S_OK)
+            .unwrap_or(false)
+    }
+}
+
 fn one_shot(address: u64, property: KSPROPERTY_BTAUDIO) -> io::Result<()> {
     let devices = enumerator().map_err(other)?;
     let filters = filters(&devices, address).map_err(other)?;
@@ -132,5 +202,6 @@ mod tests {
         println!("container: {:?}", bluetooth::container_id(address).map(|g| g.data1));
         println!("default output: {:?}", is_default_output(address));
         println!("filters: {:?}", filters(&enumerator().unwrap(), address));
+        println!("render format: {:?}", check_render_format(address));
     }
 }

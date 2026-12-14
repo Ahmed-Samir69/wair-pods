@@ -107,6 +107,25 @@ pub struct Live {
     pub media_assist_calls: Option<bool>,
 }
 
+/// Issue #29: once Windows has set the pair's audio up, logs whether its speaker endpoint opens;
+/// a stored format that differs from the link's leaves it silent. Logged only, for now.
+fn check_render_format(address: u64) {
+    let started = thread::Builder::new().name("render-format".into()).spawn(move || {
+        thread::sleep(Duration::from_secs(8));
+        let mac = wair_core::mac::format(address);
+        match wair_win::audio::check_render_format(address) {
+            Ok(wair_win::audio::RenderFormat::Mismatch { rate, link_rates }) => log::warn!(
+                "audio {mac}: the speaker endpoint does not open at its stored {rate} Hz (AUDCLNT_E_UNSUPPORTED_FORMAT); it takes {link_rates:?} Hz.                  Setting its format in Sound settings to that rate brings the sound back (issue #29)"
+            ),
+            Ok(found) => log::info!("audio {mac}: speaker endpoint {found:?}"),
+            Err(e) => log::info!("audio {mac}: speaker endpoint not checked: {e}"),
+        }
+    });
+    if let Err(e) = started {
+        log::warn!("render-format: no thread: {e}");
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub pairs: Vec<Pair>,
@@ -231,6 +250,10 @@ impl Core {
     fn on_event(&self, e: AppEvent) {
         match e {
             AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_))) => {}
+            AppEvent::Manager(ManagerEvent::Attached(a)) => {
+                check_render_format(a);
+                self.mark();
+            }
             AppEvent::Nearby(NearbyEvent::CaseOpened(a)) => {
                 self.connect_on_case_open(a);
                 self.mark();
