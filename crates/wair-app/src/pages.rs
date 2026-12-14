@@ -56,12 +56,18 @@ fn texts(title: &str, desc: Option<&str>) -> El {
 }
 
 fn switch_row(key: &str, title: &str, desc: Option<&str>, on: bool, press: impl Fn(&mut State) + 'static) -> El {
+    switch_base(key, title, desc, on).on_press(press)
+}
+
+fn switch_base(key: &str, title: &str, desc: Option<&str>, on: bool) -> El {
     row().key(key.to_string()).w_full().min_h(52.0).px(16.0).py(10.0).gap(14.0).center_y()
         .role("switch").label(title).checked(on)
-        .on_press(press)
         .child(texts(title, desc))
         .child(switch(on))
 }
+
+/// A switch that can't change now: dimmed, and presses do nothing.
+fn switch_disabled(key: &str, title: &str, desc: Option<&str>, on: bool) -> El { switch_base(key, title, desc, on).opacity(0.45) }
 
 /// Equal options side by side, the picked one raised.
 fn segmented(key: &str, names: &[String], at: Option<usize>, pick: fn(&mut State, usize)) -> El {
@@ -89,12 +95,11 @@ fn choice_row(key: &str, title: &str, desc: &str, names: &[String], at: Option<u
 }
 
 /// A row that opens a page.
-fn nav_row(key: &str, title: &str, to: Page) -> El {
-    row().key(key.to_string()).w_full().h(48.0).px(16.0).gap(12.0).center_y()
+fn nav_row(key: &str, title: &str, desc: Option<&str>, to: Page) -> El {
+    row().key(key.to_string()).w_full().min_h(52.0).px(16.0).py(10.0).gap(12.0).center_y()
         .hover_fill(INK.alpha(0.04)).role("link").label(title)
         .on_press(move |s: &mut State| s.page = to)
-        .child(label(title, 14.0, 560.0, INK.alpha(0.88)))
-        .child(el().grow(1.0))
+        .child(texts(title, desc))
         .child(icon(&ui::CHEVRON, 16.0).color(INK.alpha(0.35)))
 }
 
@@ -194,9 +199,89 @@ pub fn more(live: &Live, p: &Pal) -> Option<El> {
         .any(|&c| live.caps.has(c));
     let mut rows = Vec::new();
     if controls {
-        rows.push(nav_row("more-controls", &t("controls.title"), Page::Controls));
+        rows.push(nav_row("more-controls", &t("controls.title"), Some(&t("home.controlsDesc")), Page::Controls));
+    }
+    if live.caps.has(Capabilities::HEARING_AID) || live.caps.has(Capabilities::MEDIA_ASSIST) {
+        rows.push(nav_row("more-hearing", &t("hearing.title"), Some(&t(hearing_summary(live))), Page::Hearing));
     }
     group("more", Some("home.more"), rows, p)
+}
+
+/// The Hearing Assistance row's line under its title.
+fn hearing_summary(l: &Live) -> &'static str {
+    let assist = l.media_assist_calls == Some(true) || l.media_assist_media == Some(true);
+    match (l.hearing_aid_enrolled, l.hearing_aid_enabled, assist) {
+        (Some(false), ..) => "hearing.setup",
+        (None, ..) => "hearing.desc",
+        (_, true, true) => "hearing.bothOn",
+        (_, true, false) => "hearing.aidOn",
+        (_, false, true) => "hearing.assistOn",
+        (_, false, false) => "hearing.off",
+    }
+}
+
+// ---- hearing ----------------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+enum Hearing {
+    Aid,
+    Media,
+    Calls,
+}
+
+impl Hearing {
+    fn write(self, s: &Session, on: bool) -> bool {
+        match self {
+            Hearing::Aid => s.set_hearing_aid(on),
+            Hearing::Media => s.set_media_assist_media(on),
+            Hearing::Calls => s.set_media_assist_calls(on),
+        }
+        .unwrap_or(false)
+    }
+
+    fn set(self, l: &mut Live, on: bool) {
+        match self {
+            Hearing::Aid => l.hearing_aid_enabled = on,
+            Hearing::Media => l.media_assist_media = Some(on),
+            Hearing::Calls => l.media_assist_calls = Some(on),
+        }
+    }
+}
+
+/// Hearing Aid and Media Assist. They need hearing set up on an iPhone or iPad: until the AirPods
+/// say it is, the switches are off and can't change, and the note says why.
+pub fn hearing(live: &Live, p: &Pal) -> Vec<El> {
+    let set_up = live.hearing_aid_enrolled != Some(false);
+    let enrolled = live.hearing_aid_enrolled == Some(true);
+    let row = |h: Hearing, title: &str, desc: Option<&str>, value: Option<bool>, usable: bool| {
+        let on = set_up && value == Some(true);
+        let title = t(title);
+        let desc = desc.map(t);
+        let key = format!("hearing-{title}");
+        if usable {
+            switch_row(&key, &title, desc.as_deref(), on, move |s| {
+                edit(s, |l| h.set(l, !on));
+                write("hearing", move |session| h.write(session, !on));
+            })
+        } else {
+            switch_disabled(&key, &title, desc.as_deref(), on)
+        }
+    };
+    let mut out = Vec::new();
+    if live.caps.has(Capabilities::HEARING_AID) {
+        let value = live.hearing_aid_enrolled.map(|_| live.hearing_aid_enabled);
+        out.extend(group("hearing-aid", Some("features.hearingAid"), vec![row(Hearing::Aid, "features.hearingAid", None, value, enrolled)], p));
+    }
+    if live.caps.has(Capabilities::MEDIA_ASSIST) {
+        let rows = vec![
+            row(Hearing::Media, "hearing.music", None, live.media_assist_media, enrolled && live.media_assist_media.is_some()),
+            row(Hearing::Calls, "hearing.calls", Some("hearing.callsDesc"), live.media_assist_calls, enrolled && live.media_assist_calls.is_some()),
+        ];
+        out.extend(group("media-assist", Some("hearing.mediaAssist"), rows, p));
+    }
+    let note = t(if set_up { "features.hearingAidDesc" } else { "hearing.setup" });
+    out.push(text(note).key("hearing-note").font(TextStyle::new(12.0, 500.0)).color(INK.alpha(0.55)).wrap().px(6.0));
+    out
 }
 
 // ---- controls ---------------------------------------------------------------------------------

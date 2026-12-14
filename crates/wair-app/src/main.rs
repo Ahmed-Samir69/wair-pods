@@ -59,6 +59,7 @@ static TRAY: OnceLock<Mutex<Option<Tray>>> = OnceLock::new();
 enum Page {
     Home,
     Controls,
+    Hearing,
 }
 
 impl Page {
@@ -66,6 +67,7 @@ impl Page {
         match self {
             Page::Home => None,
             Page::Controls => Some("controls.title"),
+            Page::Hearing => Some("hearing.title"),
         }
     }
 }
@@ -317,6 +319,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut content = col().key(format!("content-{page:?}")).w_full().gap(16.0).padding(18.0).pt(0.0);
     match (page, shown(s), live) {
         (Page::Controls, _, Some(live)) => content = content.children(pages::controls(live, &p)),
+        (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
         (_, Some(d), _) => {
             content = content.child(device_card(s, d, &p));
             if let Some(live) = live {
@@ -372,12 +375,17 @@ fn demo_state() -> State {
             hold_duration: Some(1),
             tone_volume: Some(70),
             stem_modes: Some(StemModes::DEFAULT.0 | StemModes::ADAPTIVE),
+            hearing_aid_enrolled: Some(true),
+            hearing_aid_enabled: false,
+            media_assist_media: Some(true),
+            media_assist_calls: Some(false),
         }),
         ..Snapshot::default()
     };
     let args: Vec<String> = std::env::args().collect();
     let page = match args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).map(String::as_str) {
         Some("controls") => Page::Controls,
+        Some("hearing") => Page::Hearing,
         _ => Page::Home,
     };
     State { page, ..state_from(snap) }

@@ -68,6 +68,11 @@ pub struct Live {
     pub tone_volume: Option<u8>,
     /// [`wair_core::settings::StemModes`] bits.
     pub stem_modes: Option<u8>,
+    /// Hearing set up on an iPhone or iPad; `None` until the AirPods say.
+    pub hearing_aid_enrolled: Option<bool>,
+    pub hearing_aid_enabled: bool,
+    pub media_assist_media: Option<bool>,
+    pub media_assist_calls: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -299,6 +304,10 @@ impl Core {
                 hold_duration: st.hold_duration(),
                 tone_volume: st.tone_volume(),
                 stem_modes: st.stem_modes(),
+                hearing_aid_enrolled: st.hearing_aid_enrolled(),
+                hearing_aid_enabled: st.hearing_aid_enabled(),
+                media_assist_media: st.media_assist_media(),
+                media_assist_calls: st.media_assist_calls(),
             }
         });
 
