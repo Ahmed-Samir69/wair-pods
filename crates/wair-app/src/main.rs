@@ -16,6 +16,7 @@
 
 mod backend;
 mod case_popup;
+mod external;
 mod glass;
 mod hotkeys;
 mod i18n;
@@ -384,6 +385,9 @@ fn demo_state() -> State {
             case: bat(65, true),
             headphone: Battery::default(),
             buds_in_case: false,
+            left_in_ear: Some(true),
+            right_in_ear: Some(true),
+            heart_rate: None,
             ear_detection: Some(true),
             conversation_awareness: Some(true),
             personalized_volume: Some(false),
@@ -553,6 +557,7 @@ fn start_backend(main: AppHandle<State>) {
     core.subscribe(popup::live);
     core.subscribe(tray_follow);
     core.subscribe(hotkeys::track);
+    core.subscribe(external::follow);
     core.on_toast(move |t, _| {
         main.update(move |s, tx| {
             s.toast = Some((t, Instant::now()));
@@ -568,9 +573,31 @@ fn main() {
         log::warn!("app icon: {e}");
     }
     let demo = std::env::args().any(|a| a == "--demo");
+    let headless = std::env::args().any(|a| a == "--snap" || a == "--scene");
+    // One running app: a second launch hands its arguments to this one and ends.
+    if !demo && !headless && !rune::single_instance(APP_ID) {
+        log::info!("another wair-pods runs; arguments handed to it");
+        return;
+    }
     let make: fn() -> State = if demo { demo_state } else { state };
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
-    let mut app = App::new(spec).titlebar(Titlebar::new(TITLEBAR)).compositor(glass::Gfx::default()).keep_running();
+    let mut app = App::new(spec)
+        .titlebar(Titlebar::new(TITLEBAR))
+        .compositor(glass::Gfx::default())
+        .keep_running()
+        .on_open_args(|_, launch, _| {
+            let args: Vec<String> = launch.args().iter().map(|a| a.to_string_lossy().into_owned()).collect();
+            log::info!("second launch: {} argument(s)", args.len());
+            match external::listening_mode_action(&args) {
+                Some(action) => hotkeys::run_action(action),
+                // A plain second launch opens the window, as the tray icon does.
+                None => {
+                    if let Some(open) = popup::OPEN_MAIN.get() {
+                        open();
+                    }
+                }
+            }
+        });
     let overlay = app.overlay(
         OverlaySpec::new("wair-pods popup", popup::WINDOW, popup::view)
             .options(OverlayOptions {

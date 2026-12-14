@@ -3217,6 +3217,7 @@ dependencies = [
  "log",
  "rune",
  "rune-fx",
+ "serde_json",
  "tiny-skia",
  "wair-core",
  "wair-win",

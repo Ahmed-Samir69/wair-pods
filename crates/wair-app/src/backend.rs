@@ -81,6 +81,11 @@ pub struct Live {
     pub headphone: Battery,
     /// Both buds sit in the case, so the tray shows the case's battery.
     pub buds_in_case: bool,
+    /// Each bud is in an ear; `None` while unknown (and for over-ear models).
+    pub left_in_ear: Option<bool>,
+    pub right_in_ear: Option<bool>,
+    /// The last heart-rate reading while it streams.
+    pub heart_rate: Option<u8>,
     pub ear_detection: Option<bool>,
     pub conversation_awareness: Option<bool>,
     pub personalized_volume: Option<bool>,
@@ -336,6 +341,9 @@ impl Core {
                     let ear = st.ear_source();
                     ear.primary_ear == Some(EarStatus::InCase) && ear.secondary_ear == Some(EarStatus::InCase)
                 },
+                left_in_ear: st.ear_source().left_ear().map(|e| e == EarStatus::InEar),
+                right_in_ear: st.ear_source().right_ear().map(|e| e == EarStatus::InEar),
+                heart_rate: st.heart_rate_bpm.filter(|_| st.heart_rate == wair_core::device::HeartRateStatus::Streaming),
                 ear_detection: st.ear_detection(),
                 conversation_awareness: st.conversation_awareness(),
                 personalized_volume: st.personalized_volume(),

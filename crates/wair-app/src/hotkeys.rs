@@ -264,6 +264,15 @@ fn press(index: usize) {
     }
 }
 
+/// Runs one action as its hotkey would, with its notification (`--listening-mode` from a second launch).
+pub fn run_action(action: &'static str) {
+    log::info!("hotkeys: {action} asked by another launch");
+    match backend::get() {
+        Some(core) => core.spawn("hotkey", move |core, rt| run(core, rt, vec![vec![action]])),
+        None => osd::show(vec![fail(&t("app.name"), "osd.notConnected")]),
+    }
+}
+
 fn has_conflict(groups: &[Vec<&'static str>], status: &[(&'static str, Status)]) -> bool {
     groups.iter().any(|g| status.iter().any(|(x, s)| *x == g[0] && *s == Status::Conflict))
 }
@@ -402,10 +411,12 @@ fn noise(core: &Arc<Core>, rt: &Runtime, action: &str, card: &mut Card, slot: us
         let target = if action == "noise.cycle" {
             next_noise(&s, cycle, current.unwrap_or(ListeningMode::NoiseCancellation))
         } else {
-            let target = match action {
-                "noise.off" => ListeningMode::Off,
-                "noise.transparency" => ListeningMode::Transparency,
-                "noise.adaptive" => ListeningMode::Adaptive,
+            // "noise.set.<mode>" (another launch) sets it; the hotkeys go back to the previous one.
+            let set = action.strip_prefix("noise.set.");
+            let target = match set.unwrap_or(action) {
+                "noise.off" | "off" => ListeningMode::Off,
+                "noise.transparency" | "transparency" => ListeningMode::Transparency,
+                "noise.adaptive" | "adaptive" => ListeningMode::Adaptive,
                 _ => ListeningMode::NoiseCancellation,
             };
             if target == ListeningMode::Off && !allowed(&s, target) {
@@ -414,7 +425,7 @@ fn noise(core: &Arc<Core>, rt: &Runtime, action: &str, card: &mut Card, slot: us
             if target == ListeningMode::Adaptive && !allowed(&s, target) {
                 return fail(&t(noise_key(target)), "osd.notSupported");
             }
-            if current == Some(target) {
+            if current == Some(target) && set.is_none() {
                 match previous {
                     Some(p) if p != target && allowed(&s, p) => p,
                     _ => next_noise(&s, cycle, target),
