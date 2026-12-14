@@ -362,13 +362,50 @@ fn heart_rate_without_a_reading_gives_up() {
     rig.attached();
     eventually("no reading", || rig.session.state().heart_rate == HeartRateStatus::NoReading);
     let starts = rig.pair.written().iter().filter(|p| **p == aap::HEART_RATE_POWER_ON).count();
-    assert_eq!(starts, HEART_RATE_ATTEMPTS);
+    // Then it tries again later, while heart rate stays on.
+    assert!(starts >= HEART_RATE_ATTEMPTS);
     assert_eq!(rig.session.set_heart_rate(false), Ok(true));
     assert_eq!(rig.session.state().heart_rate, HeartRateStatus::Off);
     let w = rig.pair.written();
     let stops: Vec<_> = w.iter().rev().take(2).collect();
     assert!(stops.iter().all(|p| p.len() == 29 && p[25..] == [0, 0, 0, 0]));
     assert_eq!((stops[1][19], stops[0][19]), (aap::HEART_RATE_SERVICE, aap::HEART_RATE_LEGACY_SERVICE));
+}
+
+/// Issue #53: the pair ends the stream when the buds leave the ears; it is requested again.
+#[test]
+fn a_stream_that_goes_quiet_is_requested_again() {
+    let rig = Rig::start(airpods(), FakeStore::with("A3063", |_| {}));
+    rig.attached();
+    let power_ons = || rig.pair.written().iter().filter(|p| **p == aap::HEART_RATE_POWER_ON).count();
+    assert_eq!(rig.session.set_heart_rate(true), Ok(true));
+    eventually("first start", || power_ons() == 1);
+    rig.pair.send(data(&heart_rate_frame(70, 0x90, 1)));
+    eventually("streaming", || rig.session.state().heart_rate == HeartRateStatus::Streaming);
+    // Readings keep it streaming without a new request.
+    for _ in 0..4 {
+        std::thread::sleep(FAST.ms(HEART_RATE_STALE_MS / 2));
+        rig.pair.send(data(&heart_rate_frame(71, 0x90, 1)));
+    }
+    assert_eq!(power_ons(), 1);
+    // Quiet: the reading is cleared and the stream requested again.
+    eventually("restart", || power_ons() == 2);
+    let s = rig.session.state();
+    assert_eq!((s.heart_rate, s.heart_rate_bpm), (HeartRateStatus::Starting, None));
+    drop(s);
+    rig.pair.send(data(&heart_rate_frame(68, 0x90, 1)));
+    eventually("streaming again", || rig.session.state().heart_rate_bpm == Some(68));
+    assert_eq!(rig.session.state().heart_rate, HeartRateStatus::Streaming);
+    assert_eq!(rig.session.set_heart_rate(false), Ok(true));
+}
+
+#[test]
+fn no_heart_rate_thread_starts_after_close() {
+    let rig = Rig::start(airpods(), FakeStore::with("A3063", |_| {}));
+    rig.attached();
+    rig.session.close();
+    assert_eq!(rig.session.set_heart_rate(true), Ok(false));
+    assert!(lock(&rig.session.inner.heart_rate).is_none());
 }
 
 #[test]

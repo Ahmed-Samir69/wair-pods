@@ -110,6 +110,12 @@ const INITIAL_REPORT_WINDOW_MS: u64 = 1000;
 const INITIAL_REPORT_TIMEOUT_MS: u64 = 60_000;
 const HEART_RATE_FIRST_READING_MS: u64 = 12_000;
 const HEART_RATE_ATTEMPTS: usize = 3;
+/// Readings come every second; this long without one means the stream ended (issue #53: the pair
+/// ends it when both buds leave the ears) and is requested again.
+const HEART_RATE_STALE_MS: u64 = 6_000;
+/// Between restarts that got no reading: doubles up to the maximum, and an ear change cuts it short.
+const HEART_RATE_BACKOFF_MS: u64 = 15_000;
+const HEART_RATE_BACKOFF_MAX_MS: u64 = 120_000;
 const HEART_RATE_PERIOD_US: u32 = 1_000_000;
 const HEARING_GAP_MS: u64 = 300;
 const ERROR_DEVICE_NOT_CONNECTED: u32 = 1167;
@@ -125,6 +131,7 @@ struct Signals {
     first_setting: bool,
     keys_replies: u32,
     heart_rate_readings: u32,
+    ear_changes: u32,
 }
 
 #[derive(Default)]
@@ -561,6 +568,9 @@ impl Inner {
         if change.contains(Change::HEART_RATE) {
             self.signal(|s| s.heart_rate_readings += 1);
         }
+        if change.contains(Change::EAR) {
+            self.signal(|s| s.ear_changes += 1);
+        }
         let (done, reported) = {
             let st = lock(&self.state);
             (st.initial_report_done(), st.reported())
@@ -877,6 +887,10 @@ impl Inner {
             return Err(CommandError::Unsupported("heart rate needs a pair that reports AirPods Pro 3 support"));
         }
         let mut run = lock(&self.heart_rate);
+        // `close` sets the flag before it takes the run, so no thread starts after that.
+        if on && lock(&self.signals).closed {
+            return Ok(false);
+        }
         if let Some(previous) = run.take() {
             // Under the signals lock, so a waiting start cannot miss it.
             self.signal(|_| previous.stop.store(true, Ordering::SeqCst));
@@ -909,14 +923,56 @@ impl Inner {
         aux.stream_sequence
     }
 
+    /// Starts the stream, then watches it: when readings stop, the last one is cleared and the
+    /// stream is requested again, at once and then with a growing pause (cut short when a bud goes
+    /// in or out of an ear), until heart rate is turned off.
     fn run_heart_rate(self: &Arc<Self>, stop: &AtomicBool) -> Result<(), Closed> {
+        let stopped = || stop.load(Ordering::SeqCst);
+        let mut backoff = HEART_RATE_BACKOFF_MS;
+        loop {
+            if !self.start_heart_rate_stream(stop)? {
+                return Ok(());
+            }
+            if stopped() {
+                return Ok(());
+            }
+            if lock(&self.state).heart_rate == HeartRateStatus::Streaming {
+                backoff = HEART_RATE_BACKOFF_MS;
+                // Watch the stream until it goes quiet.
+                loop {
+                    let before = lock(&self.signals).heart_rate_readings;
+                    let got = self.wait_for(self.timings.ms(HEART_RATE_STALE_MS), |s| s.heart_rate_readings > before || stopped())?;
+                    if stopped() {
+                        return Ok(());
+                    }
+                    if !got {
+                        break;
+                    }
+                }
+                log::info!("heart rate: no reading for {} s, requesting the stream again", HEART_RATE_STALE_MS / 1000);
+                self.set_heart_rate_status(HeartRateStatus::Starting, true);
+                continue;
+            }
+            // No reading after every attempt (often: no bud in an ear). Try again later.
+            let ears = lock(&self.signals).ear_changes;
+            self.wait_for(self.timings.ms(backoff), |s| s.ear_changes != ears || stopped())?;
+            if stopped() {
+                return Ok(());
+            }
+            backoff = (backoff * 2).min(HEART_RATE_BACKOFF_MAX_MS);
+        }
+    }
+
+    /// Up to [`HEART_RATE_ATTEMPTS`] starts, each waiting for a first reading. False when stopped
+    /// or a start packet was not written; the status is then NoReading, Failed or Streaming.
+    fn start_heart_rate_stream(self: &Arc<Self>, stop: &AtomicBool) -> Result<bool, Closed> {
         for _ in 0..HEART_RATE_ATTEMPTS {
             let before = lock(&self.signals).heart_rate_readings;
             match self.send_heart_rate_start(stop)? {
-                None => return Ok(()),
+                None => return Ok(false),
                 Some(false) => {
                     self.set_heart_rate_status(HeartRateStatus::Failed, false);
-                    return Ok(());
+                    return Ok(false);
                 }
                 Some(true) => {}
             }
@@ -924,11 +980,11 @@ impl Inner {
                 s.heart_rate_readings > before || stop.load(Ordering::SeqCst)
             })?;
             if stop.load(Ordering::SeqCst) || got {
-                return Ok(());
+                return Ok(true);
             }
         }
         self.set_heart_rate_status(HeartRateStatus::NoReading, false);
-        Ok(())
+        Ok(true)
     }
 
     /// Init packets 180/220 ms apart, power-on, 120 ms, stream 0x54, 120 ms, stream 0x13. `None` when stopped.

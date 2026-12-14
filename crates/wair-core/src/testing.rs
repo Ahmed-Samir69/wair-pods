@@ -112,3 +112,33 @@ pub fn eventually(what: &str, ok: impl Fn() -> bool) {
     }
 }
 
+// ---- heart rate ----
+
+pub fn pb_varint(n: u64, v: u64) -> Vec<u8> { [varint(n << 3), varint(v)].concat() }
+pub fn pb_bytes(n: u64, b: &[u8]) -> Vec<u8> { [varint(n << 3 | 2), varint(b.len() as u64), b.to_vec()].concat() }
+fn varint(mut v: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let b = (v & 0x7F) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(b);
+            return out;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+/// A 0x17 heart-rate frame (RTBuddy protobuf) with one reading.
+pub fn heart_rate_frame(bpm: u8, confidence: u8, log_type: u64) -> Vec<u8> {
+    let mut reading = [0u8; 18];
+    reading[1] = bpm;
+    reading[2] = confidence;
+    reading[15..].copy_from_slice(&[0x20, 0x00, 0x00]);
+    let command = [pb_varint(1, 84), pb_bytes(3, &reading)].concat();
+    let message = [pb_varint(2, log_type), pb_bytes(4, &command)].concat();
+    let mut p = packet(0x17, &[0x00, 0x00, 0x10, 0x00]);
+    p.extend_from_slice(&(message.len() as u16).to_le_bytes());
+    p.extend_from_slice(&message);
+    p
+}
