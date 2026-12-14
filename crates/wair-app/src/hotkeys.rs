@@ -533,6 +533,7 @@ fn connection(core: &Arc<Core>, rt: &Runtime, group: &[&str], card: &mut Card, s
     core.mark();
     match result {
         Connected::Failed => fail(&title, "toast.connectFailed"),
+        Connected::Dropped => fail(&title, "toast.connectDropped"),
         Connected::BluetoothOff => fail(&title, "toast.bluetoothOff"),
         _ if rt.manager.session().is_some_and(|s| s.address() == address) => done,
         // Cancelled from the window or by a Disconnect hotkey.

@@ -306,6 +306,7 @@ fn toast_bar(s: &State) -> Option<El> {
     let (toast, _) = s.toast?;
     let words = t(match toast {
         Toast::ConnectFailed => "toast.connectFailed",
+        Toast::ConnectDropped => "toast.connectDropped",
         Toast::BluetoothOff => "toast.bluetoothOff",
         Toast::DisconnectFailed => "toast.disconnectFailed",
         Toast::NoResponse => "toast.noResponse",

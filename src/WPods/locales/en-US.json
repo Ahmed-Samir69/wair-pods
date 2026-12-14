@@ -307,6 +307,7 @@
     "lang.foot": "Arabic, Hebrew and Urdu lay the window out right to left.",
     "toast.noResponse": "Your AirPods didn't respond. Try reconnecting.",
     "toast.connectFailed": "Couldn't connect. Make sure the case is open and nearby.",
+    "toast.connectDropped": "The connection closed right away. Try removing your AirPods in Bluetooth settings and pairing them again.",
     "toast.bluetoothOff": "Bluetooth is off.",
     "toast.micFailed": "Something went wrong with the microphone (error {code}). Try reconnecting your AirPods.",
     "toast.lowLatencyFailed": "Low audio latency couldn't start. Make sure your AirPods are the output device.",

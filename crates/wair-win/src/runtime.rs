@@ -6,7 +6,7 @@
 //! link coming up restarts the scan, which stops on its own when the radio goes off; a new default
 //! sound output that is a linked pair takes the session (`DefaultOutputWatcher.cs`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread;
@@ -46,6 +46,9 @@ pub enum Connected {
     Quiet,
     /// No link or no attach within the budget.
     Failed,
+    /// The link came up and closed again at once (issue #37: often an authentication failure
+    /// that pairing again fixes).
+    Dropped,
     /// The pair's link is down and the PC has no Bluetooth radio on.
     BluetoothOff,
 }
@@ -55,6 +58,10 @@ pub enum Connected {
 struct Connects {
     connecting: HashSet<u64>,
     cancelled: HashSet<u64>,
+    /// When the link of a pair being connected came up.
+    came_up: HashMap<u64, Instant>,
+    /// Pairs being connected whose link closed within [`DROP_WINDOW`] of coming up.
+    dropped: HashSet<u64>,
     epoch: u64,
 }
 
@@ -73,6 +80,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.in
 const LINK_WAIT: Duration = Duration::from_secs(10);
 /// Windows is asked again when the link is not up this long after the first request.
 const PAGE_RETRY_AFTER: Duration = Duration::from_secs(6);
+/// A link that closes this soon after coming up during a Connect was dropped, not lost.
+const DROP_WINDOW: Duration = Duration::from_secs(3);
 /// A Connect right after a Disconnect waits this long for Windows to finish dropping the link.
 const DISCONNECT_WAIT: Duration = Duration::from_secs(8);
 
@@ -90,6 +99,22 @@ impl Parts {
     fn moved(&self) {
         lock(&self.connects).epoch += 1;
         self.moved.notify_all();
+    }
+
+    /// A pair's link changed: noted for a Connect of it under way.
+    fn link_moved(&self, address: u64, up: bool) {
+        {
+            let mut c = lock(&self.connects);
+            if c.connecting.contains(&address) {
+                if up {
+                    c.came_up.insert(address, Instant::now());
+                } else if c.came_up.remove(&address).is_some_and(|t| t.elapsed() < DROP_WINDOW) {
+                    log::info!("connect {}: the link closed right after it came up", wair_core::mac::format(address));
+                    c.dropped.insert(address);
+                }
+            }
+        }
+        self.moved();
     }
 
     /// Waits until `done` holds, the deadline passes or the connect is cancelled; `done` runs
@@ -174,7 +199,7 @@ impl Runtime {
                     if let Some(n) = p.nearby() {
                         n.link_changed(*a, *up);
                     }
-                    p.moved();
+                    p.link_moved(*a, *up);
                 }
                 // The nearby refresh reads the manager's devices: not from its own listener.
                 ManagerEvent::DevicesChanged => p.chore(Chore::RefreshNearby),
@@ -259,6 +284,8 @@ impl Runtime {
                 return Connected::Quiet;
             }
             c.cancelled.remove(&address);
+            c.came_up.remove(&address);
+            c.dropped.remove(&address);
         }
         let attached = || self.manager.session().is_some_and(|s| s.address() == address);
         let link_up = || self.manager.devices().iter().any(|d| d.address == address && d.link_up);
@@ -302,11 +329,13 @@ impl Runtime {
             if ok || attached() { Connected::Yes } else { Connected::Failed }
         };
 
-        let cancelled = {
+        let (cancelled, dropped) = {
             let mut c = lock(&p.connects);
             c.connecting.remove(&address);
-            c.cancelled.remove(&address)
+            c.came_up.remove(&address);
+            (c.cancelled.remove(&address), c.dropped.remove(&address))
         };
+        let result = if result == Connected::Failed && dropped && !link_up() { Connected::Dropped } else { result };
         log::info!("connect {mac}: {result:?}, cancelled {cancelled}");
         if cancelled && result != Connected::Yes { Connected::Quiet } else { result }
     }

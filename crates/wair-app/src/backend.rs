@@ -117,6 +117,8 @@ impl Snapshot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Toast {
     ConnectFailed,
+    /// The link closed right after it came up.
+    ConnectDropped,
     BluetoothOff,
     DisconnectFailed,
     NoResponse,
@@ -397,6 +399,7 @@ impl Core {
             core.mark();
             match result {
                 Connected::Failed => core.toast(Toast::ConnectFailed, address),
+                Connected::Dropped => core.toast(Toast::ConnectDropped, address),
                 Connected::BluetoothOff => core.toast(Toast::BluetoothOff, address),
                 Connected::Yes | Connected::Quiet => {}
             }

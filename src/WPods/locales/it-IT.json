@@ -307,6 +307,7 @@
     "lang.foot": "In arabo, ebraico e urdu la finestra è disposta da destra a sinistra.",
     "toast.noResponse": "Gli AirPods non hanno risposto. Prova a riconnetterli.",
     "toast.connectFailed": "Impossibile connettersi. Assicurati che la custodia sia aperta e vicina.",
+    "toast.connectDropped": "La connessione si è chiusa subito. Prova a rimuovere gli AirPods dalle impostazioni Bluetooth e ad associarli di nuovo.",
     "toast.bluetoothOff": "Il Bluetooth è disattivato.",
     "toast.micFailed": "Si è verificato un problema con il microfono (errore {code}). Prova a riconnettere gli AirPods.",
     "toast.lowLatencyFailed": "Impossibile avviare la bassa latenza audio. Assicurati che gli AirPods siano il dispositivo di output.",
