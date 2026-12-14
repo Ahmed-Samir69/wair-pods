@@ -14,3 +14,4 @@ rune = { workspace = true }
 wair-core = { path = "../wair-core" }
 wair-win = { path = "../wair-win" }
 log = "0.4"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }

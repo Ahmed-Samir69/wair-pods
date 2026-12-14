@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wair_core::connection::{IdleReason, ManagerEvent};
-use wair_core::device::{Battery, ListeningMode};
+use wair_core::device::{Battery, EarStatus, ListeningMode};
 use wair_core::models::{self, AirPodsModel};
 use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer, OfferState};
 use wair_core::profile::Profile;
@@ -60,6 +60,8 @@ pub struct Prefs {
     pub startup: bool,
     /// The welcome page shows until its terms are accepted.
     pub first_run: bool,
+    /// The last pair that attached.
+    pub last_used: Option<u64>,
 }
 
 /// The attached pair's state.
@@ -71,6 +73,8 @@ pub struct Live {
     pub right: Battery,
     pub case: Battery,
     pub headphone: Battery,
+    /// Both buds sit in the case, so the tray shows the case's battery.
+    pub buds_in_case: bool,
     pub ear_detection: Option<bool>,
     pub conversation_awareness: Option<bool>,
     pub personalized_volume: Option<bool>,
@@ -316,6 +320,10 @@ impl Core {
                 right: b.right_battery(),
                 case: b.case_battery(),
                 headphone: b.headphone_battery(),
+                buds_in_case: {
+                    let ear = st.ear_source();
+                    ear.primary_ear == Some(EarStatus::InCase) && ear.secondary_ear == Some(EarStatus::InCase)
+                },
                 ear_detection: st.ear_detection(),
                 conversation_awareness: st.conversation_awareness(),
                 personalized_volume: st.personalized_volume(),
@@ -341,6 +349,7 @@ impl Core {
                 language: ui.language.clone(),
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
+                last_used: store.settings.last_used,
             }
         };
 

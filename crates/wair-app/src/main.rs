@@ -20,6 +20,7 @@ mod i18n;
 mod logging;
 mod pages;
 mod popup;
+mod tray_glyph;
 mod ui;
 
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,7 +30,7 @@ use rune::tok::motion;
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, Icon, Image, ImageCache, ImageLimits, KeyPolicy,
     OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScrollSpec, Shadow, SurfaceFit, TextStyle, Titlebar, Tray, TrayEvent,
-    TrayIcon, TrayItem, TraySpec, Tx, Waker, col, el, icon, oklch, row, text,
+    TrayItem, TraySpec, Tx, Waker, col, el, icon, oklch, row, text,
 };
 
 use backend::{Conn, Core, Pair, Snapshot, Toast};
@@ -40,7 +41,6 @@ use wair_core::device::{Battery, BatteryStatus, ListeningMode};
 use wair_core::settings::Capabilities;
 
 const APP_ID: &str = "org.wair-pods.app";
-const TRAY_PNG: &[u8] = include_bytes!("../assets/tray-32.png");
 const TOAST_FOR: Duration = Duration::from_secs(5);
 /// Height of the titlebar the window draws itself, in points.
 const TITLEBAR: f32 = 48.0;
@@ -53,6 +53,9 @@ static MARK: Icon = Icon {
 
 /// Kept alive for the whole run: dropping the tray removes the icon.
 static TRAY: OnceLock<Mutex<Option<Tray>>> = OnceLock::new();
+/// The tray's icon and tooltip for the last snapshot, and the ones it shows.
+static TRAY_WANT: Mutex<Option<(tray_glyph::Glyph, String)>> = Mutex::new(None);
+static TRAY_SHOWN: Mutex<Option<(tray_glyph::Glyph, String)>> = Mutex::new(None);
 
 /// The window's pages; each one below home has a back button and its title in the titlebar.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -364,7 +367,7 @@ fn demo_state() -> State {
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
         pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
-        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false, first_run: false },
+        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false, first_run: false, last_used: Some(address) },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -373,6 +376,7 @@ fn demo_state() -> State {
             right: bat(90, false),
             case: bat(65, true),
             headphone: Battery::default(),
+            buds_in_case: false,
             ear_detection: Some(true),
             conversation_awareness: Some(true),
             personalized_volume: Some(false),
@@ -465,6 +469,42 @@ pub(crate) fn refresh_tray() {
     }
 }
 
+/// The glyph with no pair attached, for the tray's first frame.
+fn idle_glyph() -> tray_glyph::Glyph {
+    tray_glyph::Glyph {
+        light: wair_win::theme::taskbar_uses_light(),
+        connected: false,
+        device: tray_glyph::Device::Buds,
+        level: None,
+        charging: false,
+    }
+}
+
+/// The battery in the tray follows each snapshot.
+fn tray_follow(snap: &backend::Snapshot) {
+    let look = tray_glyph::for_snapshot(snap, wair_win::theme::taskbar_uses_light());
+    *TRAY_WANT.lock().unwrap_or_else(|e| e.into_inner()) = Some(look);
+    show_tray_look();
+}
+
+/// Draws the icon again only when its glyph changed.
+fn show_tray_look() {
+    let Some(tray) = TRAY.get() else { return };
+    let tray = tray.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(tray) = tray.as_ref() else { return };
+    let Some(want) = TRAY_WANT.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    let mut shown = TRAY_SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if shown.as_ref().map(|s| s.0) != Some(want.0)
+        && let Err(e) = tray.set_icon(tray_glyph::icon(want.0))
+    {
+        log::warn!("tray icon not updated: {e:?}");
+    }
+    if shown.as_ref().map(|s| &s.1) != Some(&want.1) {
+        tray.set_tooltip(want.1.clone());
+    }
+    *shown = Some(want);
+}
+
 fn show_demo(demo: Demo) {
     if let Some(h) = popup::HANDLE.get() {
         h.update(move |s, tx| popup::start(s, demo, tx));
@@ -495,6 +535,7 @@ fn start_backend(main: AppHandle<State>) {
         m.update(move |s, _| apply(s, snap));
     });
     core.subscribe(popup::live);
+    core.subscribe(tray_follow);
     core.on_toast(move |t, _| {
         main.update(move |s, tx| {
             s.toast = Some((t, Instant::now()));
@@ -543,7 +584,7 @@ fn main() {
         if TRAY.get().is_some() {
             return;
         }
-        let icon = TrayIcon::from_png(TRAY_PNG).expect("tray icon");
+        let icon = tray_glyph::icon(idle_glyph());
         let app = handle.clone();
         let tray = Tray::new(TraySpec::new(APP_ID, "wair-pods", icon).tooltip("wair-pods").menu(tray_menu()), move |event| match event {
             TrayEvent::Activate { .. } => app.open(),
@@ -573,6 +614,10 @@ fn main() {
             log::warn!("tray icon not created: {e:?}");
         }
         TRAY.set(Mutex::new(tray.ok())).ok();
+        if demo {
+            tray_follow(&demo_state().snap);
+        }
+        show_tray_look();
         // WAIR_DEMO=demo-nearby (a tray item's id) starts that popup flow at launch.
         if let Some((_, _, demo)) = std::env::var("WAIR_DEMO").ok().and_then(|id| DEMOS.iter().find(|(d, _, _)| *d == id)) {
             show_demo(*demo);
