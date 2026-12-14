@@ -11,6 +11,8 @@ path = "src/main.rs"
 
 [dependencies]
 rune = { workspace = true }
+rune-fx = { workspace = true }
+wgpu = { workspace = true }
 wair-core = { path = "../wair-core" }
 wair-win = { path = "../wair-win" }
 log = "0.4"

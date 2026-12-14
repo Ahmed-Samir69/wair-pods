@@ -16,6 +16,7 @@
 
 mod backend;
 mod case_popup;
+mod glass;
 mod hotkeys;
 mod i18n;
 mod logging;
@@ -567,7 +568,7 @@ fn main() {
     let demo = std::env::args().any(|a| a == "--demo");
     let make: fn() -> State = if demo { demo_state } else { state };
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
-    let mut app = App::new(spec).titlebar(Titlebar::new(TITLEBAR)).keep_running();
+    let mut app = App::new(spec).titlebar(Titlebar::new(TITLEBAR)).compositor(glass::Gfx::default()).keep_running();
     let overlay = app.overlay(
         OverlaySpec::new("wair-pods popup", popup::WINDOW, popup::view)
             .options(OverlayOptions {

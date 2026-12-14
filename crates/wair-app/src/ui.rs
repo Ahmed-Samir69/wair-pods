@@ -53,6 +53,7 @@ pub fn red() -> Color { oklch(0.63, 0.2, 25.0) }
 /// Colours that change between the light and dark theme.
 #[derive(Clone, Copy)]
 pub struct Pal {
+    pub dark: bool,
     pub ink: Color,
     /// Translucent card surface.
     pub card: Color,
@@ -69,6 +70,7 @@ pub fn pal(dark: bool) -> Pal {
     if dark {
         let card = oklch(0.25, 0.012, 260.0);
         Pal {
+            dark: true,
             ink: Color::WHITE,
             card: card.alpha(0.88),
             card_solid: card,
@@ -79,6 +81,7 @@ pub fn pal(dark: bool) -> Pal {
         }
     } else {
         Pal {
+            dark: false,
             ink: INK,
             card: Color::WHITE.alpha(0.86),
             card_solid: Color::WHITE,
@@ -142,12 +145,12 @@ icon_svg!(PAIR, r#"<circle cx="7" cy="7" r="4" fill="currentColor"/><rect x="8" 
 /// The liquid-glass surface: a blur of what lies behind, a pale tint, a bright hairline rim and a
 /// soft two-layer shadow.
 pub fn glass(e: El, radius: f32, p: &Pal) -> El {
+    // A liquid glass slot behind the card's content (`glass::Gfx`); without a GPU compositor it
+    // falls back to the card colour.
     e.radius(radius).continuous_corners()
-        .backdrop_blur(22.0)
-        .fill(p.card.alpha(p.card.a * 0.55))
-        .border(1.0, p.rim)
-        .box_shadow(rune::Shadow::core_animation(0.0, 1.0, 2.0, shade(0.08)))
-        .box_shadow(rune::Shadow::core_animation(0.0, 12.0, 32.0, p.shadow))
+        .child(rune::effect(crate::glass::LENS).effect_data([if p.dark { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0])
+            .effect_backdrop(true).effect_bleed(28.0).effect_fallback(p.card)
+            .absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners())
 }
 
 // ---- battery ring -----------------------------------------------------------------------------
