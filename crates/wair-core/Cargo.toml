@@ -6,4 +6,5 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+log = "0.4"
 serde_json = { version = "1", features = ["preserve_order"] }

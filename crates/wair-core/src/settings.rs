@@ -264,6 +264,11 @@ impl Capabilities {
     pub fn has(self, flag: u32) -> bool { self.0 & flag == flag }
 }
 
+impl std::ops::BitOr for Capabilities {
+    type Output = Capabilities;
+    fn bitor(self, rhs: Capabilities) -> Capabilities { Capabilities(self.0 | rhs.0) }
+}
+
 /// Listening modes the stem's press and hold cycles through (`[Flags] StemModes`, setting 0x1A).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StemModes(pub u8);

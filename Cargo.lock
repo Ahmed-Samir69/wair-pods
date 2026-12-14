@@ -3209,6 +3209,7 @@ dependencies = [
 name = "wair-core"
 version = "0.5.0"
 dependencies = [
+ "log",
  "serde_json",
 ]
 
@@ -3220,6 +3221,7 @@ version = "0.5.0"
 name = "wair-win"
 version = "0.5.0"
 dependencies = [
+ "wair-core",
  "wair-ipc",
  "windows-sys 0.61.2",
 ]
