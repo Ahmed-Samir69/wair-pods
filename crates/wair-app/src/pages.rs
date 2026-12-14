@@ -9,7 +9,7 @@ use rune::{Align, Color, El, Shadow, TextStyle, col, el, icon, row, text};
 
 use crate::backend::{Live, Pair, Prefs};
 use crate::i18n::{self, t, tf};
-use crate::ui::{self, INK, Pal, blue, glass, label};
+use crate::ui::{self, Pal, blue, glass, label};
 use crate::{Page, State, command, switch};
 use wair_core::session::Session;
 use wair_core::settings::{Capabilities, MicSide, StemModes};
@@ -39,7 +39,7 @@ fn group(key: &str, title: Option<&str>, rows: Vec<El>, p: &Pal) -> Option<El> {
     }
     let mut g = col().key(key.to_string()).w_full().gap(8.0);
     if let Some(title) = title {
-        g = g.child(label(&t(title), 13.0, 600.0, INK.alpha(0.6)).px(6.0));
+        g = g.child(label(&t(title), 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0));
     }
     Some(g.child(glass(col().w_full().py(4.0), 20.0, p).children(rows)))
 }
@@ -48,9 +48,9 @@ fn group(key: &str, title: Option<&str>, rows: Vec<El>, p: &Pal) -> Option<El> {
 fn texts(title: &str, desc: Option<&str>) -> El {
     // Both wrap: translated titles can be longer than the row.
     let mut c = col().grow(1.0).min_w(0.0).gap(2.0)
-        .child(text(title).font(TextStyle::new(14.0, 560.0)).color(INK.alpha(0.88)).wrap());
+        .child(text(title).font(TextStyle::new(14.0, 560.0)).color(ui::ink().alpha(0.88)).wrap());
     if let Some(desc) = desc {
-        c = c.child(text(desc).font(TextStyle::new(12.0, 500.0)).color(INK.alpha(0.55)).wrap());
+        c = c.child(text(desc).font(TextStyle::new(12.0, 500.0)).color(ui::ink().alpha(0.55)).wrap());
     }
     c
 }
@@ -77,14 +77,14 @@ fn segmented(key: &str, names: &[String], at: Option<usize>, pick: fn(&mut State
             .role("radio").label(name.as_str()).checked(on)
             .on_press(move |s: &mut State| pick(s, i))
             .motion(motion::SNAPPY)
-            .child(label(name, 12.5, if on { 640.0 } else { 520.0 }, INK.alpha(if on { 0.9 } else { 0.62 })));
+            .child(label(name, 12.5, if on { 640.0 } else { 520.0 }, ui::ink().alpha(if on { 0.9 } else { 0.62 })));
         if on {
-            o = o.fill(Color::WHITE.alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, INK.alpha(0.14)));
+            o = o.fill(ui::knob().alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, ui::shade(0.14)));
         }
         o
     });
     row().key(key.to_string()).w_full().padding(3.0).gap(3.0).radius(13.0).continuous_corners()
-        .fill(INK.alpha(0.06)).role("radiogroup").children(options)
+        .fill(ui::ink().alpha(0.06)).role("radiogroup").children(options)
 }
 
 /// A row with a title and description over a segmented choice.
@@ -97,10 +97,10 @@ fn choice_row(key: &str, title: &str, desc: &str, names: &[String], at: Option<u
 /// A row that opens a page.
 fn nav_row(key: &str, title: &str, desc: Option<&str>, to: Page) -> El {
     row().key(key.to_string()).w_full().min_h(52.0).px(16.0).py(10.0).gap(12.0).center_y()
-        .hover_fill(INK.alpha(0.04)).role("link").label(title)
+        .hover_fill(ui::ink().alpha(0.04)).role("link").label(title)
         .on_press(move |s: &mut State| s.page = to)
         .child(texts(title, desc))
-        .child(icon(&ui::CHEVRON, 16.0).color(INK.alpha(0.35)))
+        .child(icon(&ui::CHEVRON, 16.0).color(ui::ink().alpha(0.35)))
 }
 
 fn names(keys: &[&str]) -> Vec<String> { keys.iter().map(|k| t(k)).collect() }
@@ -283,7 +283,7 @@ pub fn hearing(live: &Live, p: &Pal) -> Vec<El> {
         out.extend(group("media-assist", Some("hearing.mediaAssist"), rows, p));
     }
     let note = t(if set_up { "features.hearingAidDesc" } else { "hearing.setup" });
-    out.push(text(note).key("hearing-note").font(TextStyle::new(12.0, 500.0)).color(INK.alpha(0.55)).wrap().px(6.0));
+    out.push(text(note).key("hearing-note").font(TextStyle::new(12.0, 500.0)).color(ui::ink().alpha(0.55)).wrap().px(6.0));
     out
 }
 
@@ -362,9 +362,9 @@ fn stem(live: &Live, p: &Pal) -> Option<El> {
         row().key(format!("stem-{bit}")).w_full().h(48.0).px(16.0).gap(12.0).center_y()
             .role("checkbox").label(name.as_str()).checked(on)
             .on_press(move |s: &mut State| pick_stem(s, bit))
-            .child(label(&name, 14.0, 560.0, INK.alpha(0.88)))
+            .child(label(&name, 14.0, 560.0, ui::ink().alpha(0.88)))
             .child(el().grow(1.0))
-            .child(el().size(22.0, 22.0).center().radius(11.0).fill(if on { blue() } else { INK.alpha(0.08) }).motion(motion::SNAPPY)
+            .child(el().size(22.0, 22.0).center().radius(11.0).fill(if on { blue() } else { ui::ink().alpha(0.08) }).motion(motion::SNAPPY)
                 .children(on.then(|| icon(&ui::CHECK, 14.0).color(Color::WHITE))))
     })
     .collect();
@@ -388,10 +388,10 @@ fn pick_stem(s: &mut State, bit: u8) {
 /// The tone volume, in steps of 5 between 15 and 100.
 fn tone_row(volume: u8) -> El {
     let step = |key: &str, glyph: &'static rune::Icon, a11y: String, delta: i16| {
-        row().key(key.to_string()).size(32.0, 32.0).center().radius(16.0).fill(INK.alpha(0.07)).hover_brightness(1.04)
+        row().key(key.to_string()).size(32.0, 32.0).center().radius(16.0).fill(ui::ink().alpha(0.07)).hover_brightness(1.04)
             .role("button").label(a11y)
             .on_press(move |s: &mut State| tone(s, delta))
-            .child(icon(glyph, 16.0).color(INK.alpha(0.75)))
+            .child(icon(glyph, 16.0).color(ui::ink().alpha(0.75)))
     };
     let share = f32::from(volume - TONE_MIN.min(volume)) / f32::from(TONE_MAX - TONE_MIN);
     let pct = volume.to_string();
@@ -400,11 +400,11 @@ fn tone_row(volume: u8) -> El {
         .child(texts(&t("controls.tone"), Some(&t("controls.toneDesc"))))
         .child(row().w_full().gap(12.0).center_y()
             .child(step("tone-down", &ui::MINUS, format!("{} −", t("controls.tone")), -i16::from(TONE_STEP)))
-            .child(el().key("tone-track").grow(1.0).h(6.0).radius(3.0).fill(INK.alpha(0.1))
+            .child(el().key("tone-track").grow(1.0).h(6.0).radius(3.0).fill(ui::ink().alpha(0.1))
                 .role("meter").label(words.as_str())
                 .child(el().h(6.0).w_frac(share).radius(3.0).fill(blue()).motion(motion::SNAPPY)))
             .child(step("tone-up", &ui::PLUS, format!("{} +", t("controls.tone")), i16::from(TONE_STEP)))
-            .child(label(&words, 13.0, 600.0, INK.alpha(0.7)).w(44.0).align(Align::End)))
+            .child(label(&words, 13.0, 600.0, ui::ink().alpha(0.7)).w(44.0).align(Align::End)))
 }
 
 fn tone(s: &mut State, delta: i16) {
@@ -434,7 +434,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
             command(move |c| c.set_hands_free_off(address, !off));
         });
         out.extend(group("pair-settings", None, vec![row], p).map(|g| {
-            col().key("pair-group").w_full().gap(8.0).child(label(&d.name, 13.0, 600.0, INK.alpha(0.6)).px(6.0)).child(g)
+            col().key("pair-group").w_full().gap(8.0).child(label(&d.name, 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0)).child(g)
         }));
     }
 
@@ -454,10 +454,21 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
             s.snap.prefs.case_popup = !case_popup;
             command(move |c| c.set_case_popup(!case_popup));
         }),
+        choice_row("theme", &t("windows.theme"), &t("windows.themeDesc"), &names(&["windows.themeLight", "windows.themeDark", "windows.themeAuto"]),
+            THEMES.iter().position(|&th| th == prefs.theme).or(Some(2)), pick_theme),
         nav_row("to-language", &t("lang.title"), Some(&language), Page::Language),
     ];
     out.extend(group("app-settings", Some("app.name"), rows, p));
     out
+}
+
+const THEMES: [&str; 3] = ["light", "dark", "auto"];
+
+fn pick_theme(s: &mut State, i: usize) {
+    let theme = THEMES[i];
+    s.snap.prefs.theme = theme.to_string();
+    ui::set_theme(theme);
+    command(move |c| c.set_theme(theme));
 }
 
 // ---- language ---------------------------------------------------------------------------------
@@ -465,7 +476,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
 /// A row with a check mark on the picked one.
 fn pick_row(key: &str, title: &str, desc: Option<&str>, on: bool, press: impl Fn(&mut State) + 'static) -> El {
     row().key(key.to_string()).w_full().min_h(48.0).px(16.0).py(8.0).gap(12.0).center_y()
-        .hover_fill(INK.alpha(0.04)).role("radio").label(title).checked(on)
+        .hover_fill(ui::ink().alpha(0.04)).role("radio").label(title).checked(on)
         .on_press(press)
         .child(texts(title, desc))
         .children(on.then(|| icon(&ui::CHECK, 18.0).color(blue())))
@@ -495,7 +506,7 @@ pub fn language(prefs: &Prefs, p: &Pal) -> Vec<El> {
     [
         group("lang-same", None, vec![same], p),
         group("lang-all", Some("lang.all"), all, p),
-        Some(text(t("lang.foot")).key("lang-foot").font(TextStyle::new(12.0, 500.0)).color(INK.alpha(0.55)).wrap().px(6.0)),
+        Some(text(t("lang.foot")).key("lang-foot").font(TextStyle::new(12.0, 500.0)).color(ui::ink().alpha(0.55)).wrap().px(6.0)),
     ]
     .into_iter()
     .flatten()
@@ -507,8 +518,8 @@ pub fn language(prefs: &Prefs, p: &Pal) -> Vec<El> {
 /// Home's last line: not affiliated with Apple, and a link to the legal page.
 pub fn legal_foot() -> El {
     col().key("legal-foot").w_full().gap(4.0).px(6.0).pb(8.0).items_center()
-        .child(text(t("legal.footer")).font(TextStyle::new(11.5, 500.0)).color(INK.alpha(0.5)).wrap().align(Align::Center))
-        .child(row().key("legal-link").px(8.0).py(4.0).radius(8.0).hover_fill(INK.alpha(0.05))
+        .child(text(t("legal.footer")).font(TextStyle::new(11.5, 500.0)).color(ui::ink().alpha(0.5)).wrap().align(Align::Center))
+        .child(row().key("legal-link").px(8.0).py(4.0).radius(8.0).hover_fill(ui::ink().alpha(0.05))
             .role("link").label(t("legal.link"))
             .on_press(|s: &mut State| s.page = Page::Legal)
             .child(label(&t("legal.link"), 12.0, 600.0, blue())))
@@ -534,15 +545,15 @@ type OpenRow<'a> = (&'a str, fn(&mut State));
 fn legal_section(key: &str, title: &str, body: &str, open: Option<OpenRow>, p: &Pal) -> Option<El> {
     // A column, so the body wraps at the card's width.
     let mut rows = vec![col().key(format!("{key}-body")).w_full().px(16.0).py(12.0)
-        .child(text(t(body)).font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.75)).wrap())];
+        .child(text(t(body)).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.75)).wrap())];
     if let Some((name, press)) = open {
         let name = t(name);
         rows.push(row().key(format!("{key}-open")).w_full().h(46.0).px(16.0).gap(12.0).center_y()
-            .hover_fill(INK.alpha(0.04)).role("link").label(name.as_str())
+            .hover_fill(ui::ink().alpha(0.04)).role("link").label(name.as_str())
             .on_press(press)
-            .child(label(&name, 14.0, 560.0, INK.alpha(0.88)))
+            .child(label(&name, 14.0, 560.0, ui::ink().alpha(0.88)))
             .child(el().grow(1.0))
-            .child(icon(&ui::EXTERNAL, 16.0).color(INK.alpha(0.4))));
+            .child(icon(&ui::EXTERNAL, 16.0).color(ui::ink().alpha(0.4))));
     }
     group(key, Some(title), rows, p)
 }
@@ -550,8 +561,8 @@ fn legal_section(key: &str, title: &str, body: &str, open: Option<OpenRow>, p: &
 /// The adapter note, then who owns what, the licence, the warranty and where to ask.
 pub fn legal(p: &Pal) -> Vec<El> {
     let adapter = glass(col().key("legal-adapter").w_full().padding(18.0).gap(6.0), 20.0, p)
-        .child(label(&t("legal.adapterTitle"), 15.0, 650.0, INK.alpha(0.9)))
-        .child(text(t("legal.adapterBody")).font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.7)).wrap());
+        .child(label(&t("legal.adapterTitle"), 15.0, 650.0, ui::ink().alpha(0.9)))
+        .child(text(t("legal.adapterBody")).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.7)).wrap());
     let sections = [
         legal_section("legal-apple", "legal.notAppleTitle", "legal.notAppleBody", None, p),
         legal_section("legal-marks", "legal.trademarksTitle", "legal.trademarksBody", None, p),
@@ -589,8 +600,8 @@ fn fact(key: &str, glyph: &'static rune::Icon, title: &str, desc: &str, end: Opt
 pub fn first_run(prefs: &Prefs, p: &Pal) -> Vec<El> {
     let startup = prefs.startup;
     let welcome = col().key("welcome").w_full().gap(10.0).px(6.0).pt(12.0)
-        .child(text(t("firstRun.title")).font(TextStyle::new(26.0, 700.0)).color(INK.alpha(0.92)).wrap())
-        .child(text(t("firstRun.body")).font(TextStyle::new(14.0, 500.0)).color(INK.alpha(0.65)).wrap());
+        .child(text(t("firstRun.title")).font(TextStyle::new(26.0, 700.0)).color(ui::ink().alpha(0.92)).wrap())
+        .child(text(t("firstRun.body")).font(TextStyle::new(14.0, 500.0)).color(ui::ink().alpha(0.65)).wrap());
     let facts = glass(col().key("facts").w_full().padding(18.0).gap(18.0), 20.0, p)
         .child(fact("fact-tray", &ui::TRAY, &t("firstRun.trayTitle"), &t("firstRun.trayDesc"), None))
         .child(fact("fact-startup", &ui::POWER, &t("windows.startup"), &t("firstRun.startupDesc"),
@@ -602,8 +613,8 @@ pub fn first_run(prefs: &Prefs, p: &Pal) -> Vec<El> {
                 })
                 .child(switch(startup)))));
     let terms = glass(col().key("terms").w_full().padding(18.0).gap(8.0), 20.0, p)
-        .child(label(&t("legal.firstRunTitle"), 15.0, 650.0, INK.alpha(0.9)))
-        .child(text(t("legal.firstRunBody")).font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.7)).wrap())
+        .child(label(&t("legal.firstRunTitle"), 15.0, 650.0, ui::ink().alpha(0.9)))
+        .child(text(t("legal.firstRunBody")).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.7)).wrap())
         .child(row().key("read-terms").pt(4.0)
             .child(ui::subtle("read-terms-button", &t("legal.readTerms"), p).w(220.0)
                 .on_press(|s: &mut State| s.page = Page::Legal)));
@@ -644,11 +655,11 @@ pub fn pair_picker(pairs: &[Pair], shown: u64, p: &Pal) -> Option<El> {
         let mut c = row().key(format!("pick-{address:x}")).h(32.0).px(14.0).center().radius(16.0).continuous_corners()
             .role("radio").label(d.name.as_str()).checked(on)
             .on_press(move |s: &mut State| s.selected = Some(address))
-            .child(label(&d.name, 12.5, if on { 640.0 } else { 540.0 }, INK.alpha(if on { 0.9 } else { 0.65 })));
-        c = if on { c.fill(Color::WHITE.alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, INK.alpha(0.12))) } else { c.hover_fill(INK.alpha(0.05)) };
+            .child(label(&d.name, 12.5, if on { 640.0 } else { 540.0 }, ui::ink().alpha(if on { 0.9 } else { 0.65 })));
+        c = if on { c.fill(ui::knob().alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, ui::shade(0.12))) } else { c.hover_fill(ui::ink().alpha(0.05)) };
         c
     });
-    let add = row().key("pick-new").h(32.0).px(12.0).center().radius(16.0).hover_fill(INK.alpha(0.05))
+    let add = row().key("pick-new").h(32.0).px(12.0).center().radius(16.0).hover_fill(ui::ink().alpha(0.05))
         .role("link").label(t("menu.pairNew"))
         .on_press(|s: &mut State| s.page = Page::Pair)
         .child(icon(&ui::PLUS, 14.0).color(blue()));

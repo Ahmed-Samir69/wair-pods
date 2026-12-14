@@ -127,7 +127,7 @@ fn badge(item: &Item, spin: bool, p: &Pal) -> El {
 }
 
 pub fn view(s: &OsdState, cx: &mut Cx<OsdState>) -> El {
-    let p = ui::pal(cx.system_dark());
+    let p = ui::pal(ui::dark(cx.system_dark()));
     let spin = s.since.is_some_and(|t| t.elapsed() >= SPIN_AFTER);
     let lines = s.items.iter().enumerate().map(|(i, item)| {
         row().key(format!("line-{i}")).gap(12.0).center_y()

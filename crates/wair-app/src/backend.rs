@@ -62,6 +62,8 @@ pub struct Prefs {
     pub first_run: bool,
     /// The last pair that attached.
     pub last_used: Option<u64>,
+    /// "auto", "light" or "dark".
+    pub theme: String,
 }
 
 /// The attached pair's state.
@@ -350,6 +352,7 @@ impl Core {
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
                 last_used: store.settings.last_used,
+                theme: ui.theme.clone(),
             }
         };
 
@@ -489,6 +492,15 @@ impl Core {
         self.save_ui("first run", |ui| {
             let changed = !ui.first_run_done;
             ui.first_run_done = true;
+            changed
+        });
+    }
+
+    /// "auto", "light" or "dark".
+    pub fn set_theme(&self, theme: &str) {
+        self.save_ui("theme", |ui| {
+            let changed = ui.theme != theme;
+            ui.theme = theme.to_string();
             changed
         });
     }

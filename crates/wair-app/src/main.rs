@@ -38,7 +38,7 @@ use rune::{
 use backend::{Conn, Core, Pair, Snapshot, Toast};
 use i18n::t;
 use popup::Demo;
-use ui::{INK, blue, glass, label, sky};
+use ui::{blue, glass, label, sky};
 use wair_core::device::{Battery, BatteryStatus, ListeningMode};
 use wair_core::settings::Capabilities;
 
@@ -124,6 +124,7 @@ fn apply(s: &mut State, snap: Snapshot) {
     if !s.selected.is_some_and(|a| snap.pair(a).is_some()) {
         s.selected = snap.attached.or_else(|| snap.pairs.first().map(|p| p.address));
     }
+    ui::set_theme(&snap.prefs.theme);
     s.snap = snap;
 }
 
@@ -139,13 +140,15 @@ fn command(f: impl FnOnce(&Arc<Core>)) {
 // ---- main window ------------------------------------------------------------------------------
 
 /// Soft colour blobs behind everything, so the glass has something to bend.
-fn backdrop(w: f32, h: f32) -> El {
+fn backdrop(w: f32, h: f32, dark: bool) -> El {
     let blob = |x: f32, y: f32, d: f32, c: Color| el().absolute(x, y).size(d, d).radius(d / 2.0).fill(c).blur(60.0);
-    el().key("backdrop").absolute(0.0, 0.0).size(w, h).fill(oklch(0.97, 0.01, 240.0)).clip_rounded(0.0)
-        .child(blob(-80.0, -60.0, 320.0, sky().alpha(0.9)))
-        .child(blob(w - 220.0, 120.0, 300.0, blue().alpha(0.55)))
-        .child(blob(-40.0, h - 300.0, 340.0, oklch(0.8, 0.13, 300.0).alpha(0.5)))
-        .child(blob(w - 260.0, h - 200.0, 280.0, oklch(0.86, 0.12, 190.0).alpha(0.7)))
+    // The same colour field, dimmed and deeper on dark.
+    let (base, k) = if dark { (oklch(0.19, 0.02, 262.0), 0.45) } else { (oklch(0.97, 0.01, 240.0), 1.0) };
+    el().key("backdrop").absolute(0.0, 0.0).size(w, h).fill(base).clip_rounded(0.0)
+        .child(blob(-80.0, -60.0, 320.0, sky().alpha(0.9 * k)))
+        .child(blob(w - 220.0, 120.0, 300.0, blue().alpha(0.55 * k)))
+        .child(blob(-40.0, h - 300.0, 340.0, oklch(0.8, 0.13, 300.0).alpha(0.5 * k)))
+        .child(blob(w - 260.0, h - 200.0, 280.0, oklch(0.86, 0.12, 190.0).alpha(0.7 * k)))
 }
 
 fn animation(s: &State, art: &str, w: f32, h: f32) -> El {
@@ -165,13 +168,13 @@ fn header(trailing: f32, page: Page) -> El {
     match page.title() {
         None => bar.pl(18.0)
             .child(icon(&MARK, 22.0).color(blue()))
-            .child(label("wair-pods", 15.0, 620.0, INK.alpha(0.85))),
+            .child(label("wair-pods", 15.0, 620.0, ui::ink().alpha(0.85))),
         Some(title) => bar.pl(8.0)
-            .child(row().key("back").size(36.0, 36.0).center().radius(18.0).hover_fill(INK.alpha(0.06))
+            .child(row().key("back").size(36.0, 36.0).center().radius(18.0).hover_fill(ui::ink().alpha(0.06))
                 .role("button").label(t("common.back"))
                 .on_press(move |s: &mut State| s.page = page.parent())
-                .child(icon(&ui::BACK, 20.0).color(INK.alpha(0.75))))
-            .child(label(&t(title), 15.0, 620.0, INK.alpha(0.85))),
+                .child(icon(&ui::BACK, 20.0).color(ui::ink().alpha(0.75))))
+            .child(label(&t(title), 15.0, 620.0, ui::ink().alpha(0.85))),
     }
 }
 
@@ -180,7 +183,7 @@ fn status_text(conn: Conn) -> (String, Color) {
         Conn::Connected => ("status.connected", ui::green()),
         Conn::Connecting => ("status.connecting", ui::amber()),
         Conn::Reconnecting => ("status.reconnecting", ui::amber()),
-        Conn::NotConnected => ("status.notConnected", INK.alpha(0.3)),
+        Conn::NotConnected => ("status.notConnected", ui::ink().alpha(0.3)),
         Conn::Elsewhere => ("status.elsewhere", blue()),
         Conn::AttachFailed => ("status.attachFailed", ui::red()),
     };
@@ -206,24 +209,24 @@ fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
     let address = d.address;
     let button = match d.conn {
         Conn::Connected => row().key("connect").h(36.0).px(22.0).center().radius(18.0).continuous_corners()
-            .fill(INK.alpha(0.07)).border(1.0, Color::WHITE.alpha(0.6)).hover_brightness(1.04)
+            .fill(ui::ink().alpha(0.07)).border(1.0, ui::ink().alpha(0.08)).hover_brightness(1.04)
             .role("button").label(t("home.disconnect"))
             .on_press(move |_: &mut State| command(|c| c.disconnect(address)))
-            .child(label(&t("home.disconnect"), 14.0, 600.0, INK.alpha(0.85))),
+            .child(label(&t("home.disconnect"), 14.0, 600.0, ui::ink().alpha(0.85))),
         Conn::Connecting => row().key("connect").h(36.0).px(22.0).gap(8.0).center().radius(18.0).continuous_corners()
-            .fill(INK.alpha(0.07)).role("button").label(t("popup.cancel"))
+            .fill(ui::ink().alpha(0.07)).role("button").label(t("popup.cancel"))
             .on_press(move |_: &mut State| command(|c| c.cancel_connect(address)))
-            .child(ui::spinner(INK.alpha(0.6)))
-            .child(label(&t("popup.cancel"), 14.0, 600.0, INK.alpha(0.85))),
+            .child(ui::spinner(ui::ink().alpha(0.6)))
+            .child(label(&t("popup.cancel"), 14.0, 600.0, ui::ink().alpha(0.85))),
         _ => ui::primary("connect", &t("home.connect"), false).w(160.0)
             .on_press(move |_: &mut State| command(|c| c.connect(address))),
     };
     let mut card = glass(col().key("device").w_full().padding(18.0).gap(12.0).items_center(), 28.0, p)
         .child(animation(s, d.model.art, 336.0, 168.0))
-        .child(label(&d.name, 22.0, 680.0, INK.alpha(0.92)))
+        .child(label(&d.name, 22.0, 680.0, ui::ink().alpha(0.92)))
         .child(row().gap(6.0).center_y()
             .child(el().size(8.0, 8.0).radius(4.0).fill(dot))
-            .child(label(&status, 13.0, 500.0, INK.alpha(0.6))));
+            .child(label(&status, 13.0, 500.0, ui::ink().alpha(0.6))));
     if d.conn == Conn::Connected {
         card = card.children(batteries(s, p));
     }
@@ -255,7 +258,7 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
     let mut track = glass(el().key("modes").size(W, 60.0), 20.0, p);
     if let Some(i) = at {
         track = track.child(el().key("mode-knob").absolute(4.0 + seg * i as f32, 4.0).size(seg, 52.0).radius(16.0).continuous_corners()
-            .fill(Color::WHITE.alpha(0.92)).box_shadow(Shadow::core_animation(0.0, 2.0, 8.0, INK.alpha(0.14)))
+            .fill(ui::knob().alpha(0.92)).box_shadow(Shadow::core_animation(0.0, 2.0, 8.0, ui::shade(0.14)))
             .motion(motion::SNAPPY));
     }
     let options = modes.iter().enumerate().map(|(i, &(mode, key))| {
@@ -270,29 +273,29 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
                 }
                 command(move |c| c.command("listening mode", move |session| session.set_listening_mode(mode)));
             })
-            .child(label(&name, 11.5, if on { 650.0 } else { 520.0 }, INK.alpha(if on { 0.9 } else { 0.62 }))
+            .child(label(&name, 11.5, if on { 650.0 } else { 520.0 }, ui::ink().alpha(if on { 0.9 } else { 0.62 }))
                 .wrap().align(Align::Center).w(seg - 6.0))
     });
     Some(col().key("noise").w_full().gap(8.0)
-        .child(label(&t("nc.title"), 13.0, 600.0, INK.alpha(0.6)).px(6.0))
+        .child(label(&t("nc.title"), 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0))
         .child(track.children(options)))
 }
 
 pub(crate) fn switch(on: bool) -> El {
-    el().size(40.0, 24.0).radius(12.0).fill(if on { blue() } else { INK.alpha(0.16) })
+    el().size(40.0, 24.0).radius(12.0).fill(if on { blue() } else { ui::ink().alpha(0.16) })
         .motion(motion::SNAPPY)
         .child(el().size(20.0, 20.0).radius(10.0).fill(Color::WHITE).absolute(if on { 18.0 } else { 2.0 }, 2.0)
-            .box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, INK.alpha(0.2))).motion(motion::SNAPPY))
+            .box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, ui::shade(0.2))).motion(motion::SNAPPY))
 }
 
 fn no_pairs(p: &ui::Pal) -> El {
     glass(col().key("empty").w_full().padding(24.0).gap(12.0).items_center(), 28.0, p)
-        .child(label(&t("empty.title"), 18.0, 660.0, INK.alpha(0.9)))
+        .child(label(&t("empty.title"), 18.0, 660.0, ui::ink().alpha(0.9)))
         .child(text(t("empty.body"))
-            .font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.6)).wrap().align(Align::Center).w(300.0))
+            .font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.6)).wrap().align(Align::Center).w(300.0))
         .child(ui::primary("open-bluetooth", &t("empty.openBluetooth"), false).w(260.0)
             .on_press(|_: &mut State| pages::launch("ms-settings:bluetooth")))
-        .child(row().key("to-pair").px(10.0).py(6.0).radius(8.0).hover_fill(INK.alpha(0.05))
+        .child(row().key("to-pair").px(10.0).py(6.0).radius(8.0).hover_fill(ui::ink().alpha(0.05))
             .role("link").label(t("menu.pairNew"))
             .on_press(|s: &mut State| s.page = Page::Pair)
             .child(label(&t("menu.pairNew"), 13.0, 600.0, blue())))
@@ -306,17 +309,17 @@ fn toast_bar(s: &State) -> Option<El> {
         Toast::DisconnectFailed => "toast.disconnectFailed",
         Toast::NoResponse => "toast.noResponse",
     });
-    Some(row().key("toast").w_full().padding(12.0).radius(14.0).continuous_corners().fill(INK.alpha(0.82))
+    Some(row().key("toast").w_full().padding(12.0).radius(14.0).continuous_corners().fill(ui::toast_fill())
         .role("status").label(words.clone())
         .child(text(words).font(TextStyle::new(13.0, 560.0)).color(Color::WHITE).wrap().w(330.0)))
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
-    // The main window stays light for now: its colour field is drawn for a light theme.
-    let p = ui::pal(false);
+    let dark = ui::begin_frame(cx.system_dark());
+    let p = ui::pal(dark);
     let (w, h) = cx.window_size();
-    // The caption buttons follow the system theme; the window is light whatever it is.
-    cx.caption_color(INK.alpha(0.8));
+    // The caption buttons follow the window's theme, which may differ from Windows'.
+    cx.caption_color(ui::ink().alpha(0.8));
     // Controls and Hearing need the pair's live settings; without them the window goes home.
     let live = shown(s).filter(|d| d.conn == Conn::Connected).and(s.snap.live.as_ref());
     let page = if s.page.needs_live() && live.is_none() { Page::Home } else { s.page };
@@ -349,7 +352,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         content = content.child(pages::legal_foot());
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
-    el().key("root").w_full().h_full().child(backdrop(w, h))
+    el().key("root").w_full().h_full().child(backdrop(w, h, dark))
         .child(col().w_full().h_full()
             .child(header(cx.chrome_insets().trailing, if welcome { Page::Home } else { page }))
             .child(scroller)
@@ -369,7 +372,7 @@ fn demo_state() -> State {
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
         pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
-        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false, first_run: false, last_used: Some(address) },
+        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false, first_run: false, last_used: Some(address), theme: theme_arg() },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -521,6 +524,14 @@ fn show_demo(demo: Demo) {
 fn lang_arg() -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1).cloned())
+}
+
+/// `--theme light|dark|auto` for the demo.
+fn theme_arg() -> String {
+    let args: Vec<String> = std::env::args().collect();
+    let theme = args.iter().position(|a| a == "--theme").and_then(|i| args.get(i + 1).cloned()).unwrap_or_else(|| "auto".into());
+    ui::set_theme(&theme);
+    theme
 }
 
 fn start_backend(main: AppHandle<State>) {

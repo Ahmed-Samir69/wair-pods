@@ -441,7 +441,7 @@ pub fn poll(s: &mut PopupState, _: f64, tx: &mut Tx) -> bool {
 // ---- view -------------------------------------------------------------------------------------
 
 pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
-    let p = ui::pal(cx.system_dark());
+    let p = ui::pal(ui::dark(cx.system_dark()));
     let body = match s.view {
         View::Several => several(s, &p),
         View::Failed => failed(&p),

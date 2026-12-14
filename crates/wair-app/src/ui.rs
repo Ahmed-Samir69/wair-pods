@@ -1,10 +1,48 @@
 //! The shared look: palette, glass surfaces, icons, battery rings and buttons.
 
 use std::f32::consts::{PI, TAU};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use rune::{Color, El, Icon, LineCap, LoopSpec, Shape, TextStyle, col, el, icon, oklch, row, text};
 
 pub const INK: Color = Color { r: 0.07, g: 0.08, b: 0.1, a: 1.0 };
+
+/// "auto" (0), "light" (1) or "dark" (2), from the settings; the main window's dark flag.
+static THEME: AtomicU8 = AtomicU8::new(0);
+static DARK: AtomicBool = AtomicBool::new(false);
+
+/// Follows the Theme setting ("auto", "light" or "dark").
+pub fn set_theme(pref: &str) {
+    THEME.store(match pref { "light" => 1, "dark" => 2, _ => 0 }, Ordering::Relaxed);
+}
+
+/// Dark for this frame: the setting, or Windows' app mode with "auto".
+pub fn dark(system: bool) -> bool {
+    match THEME.load(Ordering::Relaxed) {
+        1 => false,
+        2 => true,
+        _ => system,
+    }
+}
+
+/// Sets the main window's theme for the frame it is drawing.
+pub fn begin_frame(system: bool) -> bool {
+    let d = dark(system);
+    DARK.store(d, Ordering::Relaxed);
+    d
+}
+
+/// Text and line colour of the main window's theme.
+pub fn ink() -> Color { if DARK.load(Ordering::Relaxed) { Color::WHITE } else { INK } }
+
+/// Shadows: near-black on light, deeper on dark.
+pub fn shade(a: f32) -> Color { if DARK.load(Ordering::Relaxed) { Color::BLACK.alpha((a * 2.2).min(1.0)) } else { INK.alpha(a) } }
+
+/// The raised knob of a segmented control or a chosen chip.
+pub fn knob() -> Color { if DARK.load(Ordering::Relaxed) { oklch(0.44, 0.012, 260.0) } else { Color::WHITE } }
+
+/// The toast's dark pill, which stays dark on both themes.
+pub fn toast_fill() -> Color { if DARK.load(Ordering::Relaxed) { oklch(0.36, 0.012, 260.0).alpha(0.95) } else { INK.alpha(0.82) } }
 
 pub fn blue() -> Color { oklch(0.62, 0.19, 255.0) }
 pub fn sky() -> Color { oklch(0.82, 0.12, 225.0) }
@@ -108,7 +146,7 @@ pub fn glass(e: El, radius: f32, p: &Pal) -> El {
         .backdrop_blur(22.0)
         .fill(p.card.alpha(p.card.a * 0.55))
         .border(1.0, p.rim)
-        .box_shadow(rune::Shadow::core_animation(0.0, 1.0, 2.0, INK.alpha(0.08)))
+        .box_shadow(rune::Shadow::core_animation(0.0, 1.0, 2.0, shade(0.08)))
         .box_shadow(rune::Shadow::core_animation(0.0, 12.0, 32.0, p.shadow))
 }
 
