@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} están cerca. ¿Conectar?",
     "popup.metaLeft": "I {pct}%",
     "popup.metaRight": "D {pct}%",
-    "popup.metaCase": "Estuche {pct}%"
+    "popup.metaCase": "Estuche {pct}%",
+    "popup.caseOpen": "Estuche abierto",
+    "popup.caseA11y": "{name}. Estuche abierto. Información de la batería.",
+    "popup.connectedA11y": "{name} conectados. Información de la batería.",
+    "popup.openMain": "Abrir WPods",
+    "popup.openMainHint": "Abrir WPods (Ctrl+O)",
+    "popup.preview": "Vista previa · baterías simuladas",
+    "popup.previewAction": "Vista previa de la ventana de AirPods",
+    "windows.casePopup": "Ventana del estuche de AirPods",
+    "windows.casePopupDesc": "Muestra información de la batería al abrir el estuche de unos AirPods que ya están conectados a esta computadora."
   }
 }

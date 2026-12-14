@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} بالقرب منك. هل تريد الاتصال؟",
     "popup.metaLeft": "يسار {pct}%",
     "popup.metaRight": "يمين {pct}%",
-    "popup.metaCase": "العلبة {pct}%"
+    "popup.metaCase": "العلبة {pct}%",
+    "popup.caseOpen": "العلبة مفتوحة",
+    "popup.caseA11y": "{name}. العلبة مفتوحة. معلومات البطارية.",
+    "popup.connectedA11y": "{name} متصل. معلومات البطارية.",
+    "popup.openMain": "فتح WPods",
+    "popup.openMainHint": "فتح WPods (Ctrl+O)",
+    "popup.preview": "معاينة · بطاريات محاكاة",
+    "popup.previewAction": "معاينة نافذة AirPods المنبثقة",
+    "windows.casePopup": "نافذة علبة AirPods المنبثقة",
+    "windows.casePopupDesc": "عرض معلومات البطارية عند فتح علبة AirPods المتصلة بالفعل بهذا الكمبيوتر."
   }
 }

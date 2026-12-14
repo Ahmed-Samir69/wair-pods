@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} อยู่ใกล้ๆ ต้องการเชื่อมต่อหรือไม่",
     "popup.metaLeft": "ซ้าย {pct}%",
     "popup.metaRight": "ขวา {pct}%",
-    "popup.metaCase": "เคส {pct}%"
+    "popup.metaCase": "เคส {pct}%",
+    "popup.caseOpen": "เคสเปิดอยู่",
+    "popup.caseA11y": "{name} เคสเปิดอยู่ ข้อมูลแบตเตอรี่",
+    "popup.connectedA11y": "{name} เชื่อมต่อแล้ว ข้อมูลแบตเตอรี่",
+    "popup.openMain": "เปิด WPods",
+    "popup.openMainHint": "เปิด WPods (Ctrl+O)",
+    "popup.preview": "ดูตัวอย่าง · แบตเตอรี่จำลอง",
+    "popup.previewAction": "ดูตัวอย่างป๊อปอัป AirPods",
+    "windows.casePopup": "ป๊อปอัปเคส AirPods",
+    "windows.casePopupDesc": "แสดงข้อมูลแบตเตอรี่เมื่อเปิดเคส AirPods ที่เชื่อมต่อกับพีซีเครื่องนี้อยู่แล้ว"
   }
 }

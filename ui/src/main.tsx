@@ -60,6 +60,7 @@ const ROUTES: Record<PageName, Route> = {
 const built = new Map<PageName, Built>();
 let requested: PageName = 'home';
 let shown: PageName | null = null;
+let visible = false;
 let navDir = 0;
 
 const schedule = createFrame(() => {
@@ -239,6 +240,7 @@ const renderPage = (): void => {
     run();
     dirty.delete(section);
   }
+  b.page.setVisible?.(visible);
   if (navDir > 0 && ROUTES[top].title) {
     backBtn.focus();
   } else if (navDir < 0 && left) {
@@ -316,6 +318,12 @@ const render = (): void => {
 };
 
 const onMessage = (msg: HostToMain): void => {
+  if (msg.type === 'init' || msg.type === 'visibility') {
+    visible = msg.visible;
+    if (shown) {
+      built.get(shown)?.page.setVisible?.(visible);
+    }
+  }
   applyCommon(msg, onMessage);
   apply(msg);
   schedule();

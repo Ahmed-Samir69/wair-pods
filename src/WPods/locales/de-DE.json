@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} sind in der Nähe. Verbinden?",
     "popup.metaLeft": "L {pct} %",
     "popup.metaRight": "R {pct} %",
-    "popup.metaCase": "Case {pct} %"
+    "popup.metaCase": "Case {pct} %",
+    "popup.caseOpen": "Case geöffnet",
+    "popup.caseA11y": "{name}. Case geöffnet. Batterieinformationen.",
+    "popup.connectedA11y": "{name} verbunden. Batterieinformationen.",
+    "popup.openMain": "WPods öffnen",
+    "popup.openMainHint": "WPods öffnen (Ctrl+O)",
+    "popup.preview": "Vorschau · simulierte Batterien",
+    "popup.previewAction": "AirPods-Popup ansehen",
+    "windows.casePopup": "Popup für das AirPods-Case",
+    "windows.casePopupDesc": "Zeigt Batterieinformationen an, wenn Sie das Case von AirPods öffnen, die bereits mit diesem PC verbunden sind."
   }
 }

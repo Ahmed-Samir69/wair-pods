@@ -13,6 +13,26 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+#if POPUP_PREVIEW_ONLY
+        // A preview-only distribution also works on double-click; never start the incomplete audio app.
+        args = ["--popup-preview"];
+#endif
+        // Before the normal instance mutex, settings, service and native Bluetooth initialization.
+        if (args.Any(arg => arg.Equals("--popup-preview", StringComparison.OrdinalIgnoreCase)))
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if (Localization.Load(Path.Combine(AppContext.BaseDirectory, "locales")) is { } previewLocales)
+            {
+                Application.Run(new PopupPreview(previewLocales));
+            }
+            else
+            {
+                MessageBox.Show("No locales found", "WPods popup preview", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            return;
+        }
         bool startup = false;
         foreach (string arg in args)
         {
@@ -32,8 +52,12 @@ internal static class Program
         using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\WPods.Activate");
         if (!firstInstance)
         {
-            NativeUi.AllowSetForegroundWindow(-1);
-            activation.Set();
+            // Background launches must never surface the main window of an already-running installation.
+            if (!startup)
+            {
+                NativeUi.AllowSetForegroundWindow(-1);
+                activation.Set();
+            }
             return;
         }
         RegisteredWaitHandle activationWait = ThreadPool.RegisterWaitForSingleObject(

@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} are nearby. Connect?",
     "popup.metaLeft": "L {pct}%",
     "popup.metaRight": "R {pct}%",
-    "popup.metaCase": "Case {pct}%"
+    "popup.metaCase": "Case {pct}%",
+    "popup.caseOpen": "Case open",
+    "popup.caseA11y": "{name}. Case open. Battery information.",
+    "popup.connectedA11y": "{name} connected. Battery information.",
+    "popup.openMain": "Open WPods",
+    "popup.openMainHint": "Open WPods (Ctrl+O)",
+    "popup.preview": "Preview · simulated batteries",
+    "popup.previewAction": "Preview AirPods popup",
+    "windows.casePopup": "AirPods case popup",
+    "windows.casePopupDesc": "Show battery information when you open the case of AirPods already connected to this PC."
   }
 }

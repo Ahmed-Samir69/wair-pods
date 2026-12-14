@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} đang ở gần. Kết nối?",
     "popup.metaLeft": "T {pct}%",
     "popup.metaRight": "P {pct}%",
-    "popup.metaCase": "Hộp {pct}%"
+    "popup.metaCase": "Hộp {pct}%",
+    "popup.caseOpen": "Hộp sạc đang mở",
+    "popup.caseA11y": "{name}. Hộp sạc đang mở. Thông tin pin.",
+    "popup.connectedA11y": "{name} đã kết nối. Thông tin pin.",
+    "popup.openMain": "Mở WPods",
+    "popup.openMainHint": "Mở WPods (Ctrl+O)",
+    "popup.preview": "Xem trước · pin mô phỏng",
+    "popup.previewAction": "Xem trước cửa sổ bật lên AirPods",
+    "windows.casePopup": "Cửa sổ bật lên của hộp sạc AirPods",
+    "windows.casePopupDesc": "Hiển thị thông tin pin khi bạn mở hộp sạc của AirPods đã kết nối với PC này."
   }
 }

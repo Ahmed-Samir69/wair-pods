@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} സമീപത്തുണ്ട്. കണക്റ്റ് ചെയ്യണോ?",
     "popup.metaLeft": "ഇടത് {pct}%",
     "popup.metaRight": "വലത് {pct}%",
-    "popup.metaCase": "കെയ്സ് {pct}%"
+    "popup.metaCase": "കെയ്സ് {pct}%",
+    "popup.caseOpen": "കെയ്സ് തുറന്നിരിക്കുന്നു",
+    "popup.caseA11y": "{name}. കെയ്സ് തുറന്നിരിക്കുന്നു. ബാറ്ററി വിവരങ്ങൾ.",
+    "popup.connectedA11y": "{name} കണക്റ്റ് ചെയ്തു. ബാറ്ററി വിവരങ്ങൾ.",
+    "popup.openMain": "WPods തുറക്കുക",
+    "popup.openMainHint": "WPods തുറക്കുക (Ctrl+O)",
+    "popup.preview": "പ്രിവ്യൂ · അനുകരിച്ച ബാറ്ററികൾ",
+    "popup.previewAction": "AirPods പോപ്പ്അപ്പിന്റെ പ്രിവ്യൂ കാണുക",
+    "windows.casePopup": "AirPods കെയ്സ് പോപ്പ്അപ്പ്",
+    "windows.casePopupDesc": "ഈ PC-യിലേക്ക് ഇതിനകം കണക്റ്റ് ചെയ്ത AirPods-ന്റെ കെയ്സ് തുറക്കുമ്പോൾ ബാറ്ററി വിവരങ്ങൾ കാണിക്കുക."
   }
 }

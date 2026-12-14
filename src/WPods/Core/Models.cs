@@ -6,7 +6,22 @@ namespace WPods.Core;
 /// Art is the illustration key; SingleBattery means one battery (AirPods Max) instead of left, right and case.
 /// StereoMic: the AAP 0x58 mic stream (Apple's studio-quality recording, H2 chip), which keeps audio in stereo.
 /// </summary>
-public sealed record AirPodsModel(string Name, string Art, DeviceCapabilities Capabilities, bool SingleBattery, bool StereoMic);
+public sealed record AirPodsModel(string Name, string Art, DeviceCapabilities Capabilities, bool SingleBattery, bool StereoMic)
+{
+    public string? Animation => Name switch
+    {
+        "AirPods 1" => "airpods-1",
+        "AirPods 2" => "airpods-2",
+        "AirPods 3" => "airpods-3",
+        "AirPods 4" => "airpods-4",
+        "AirPods 4 (ANC)" or "AirPods 5" => "airpods-4-anc",
+        "AirPods Pro 1" => "airpods-pro",
+        "AirPods Pro 2" => "airpods-pro-2",
+        "AirPods Pro 3" => "airpods-pro-3",
+        "AirPods Max 1" or "AirPods Max 2" => "airpods-max",
+        _ => null,
+    };
+}
 
 /// <summary>
 /// Model table keyed by AAP 0x1D model number (per Apple support 109525) and by Bluetooth product ID

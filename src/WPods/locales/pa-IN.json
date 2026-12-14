@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} ਨੇੜੇ ਹਨ। ਕਨੈਕਟ ਕਰਨਾ ਹੈ?",
     "popup.metaLeft": "ਖੱਬਾ {pct}%",
     "popup.metaRight": "ਸੱਜਾ {pct}%",
-    "popup.metaCase": "ਕੇਸ {pct}%"
+    "popup.metaCase": "ਕੇਸ {pct}%",
+    "popup.caseOpen": "ਕੇਸ ਖੁੱਲ੍ਹਾ ਹੈ",
+    "popup.caseA11y": "{name}। ਕੇਸ ਖੁੱਲ੍ਹਾ ਹੈ। ਬੈਟਰੀ ਦੀ ਜਾਣਕਾਰੀ।",
+    "popup.connectedA11y": "{name} ਕਨੈਕਟ ਹੋ ਗਿਆ। ਬੈਟਰੀ ਦੀ ਜਾਣਕਾਰੀ।",
+    "popup.openMain": "WPods ਖੋਲ੍ਹੋ",
+    "popup.openMainHint": "WPods ਖੋਲ੍ਹੋ (Ctrl+O)",
+    "popup.preview": "ਪੂਰਵਦਰਸ਼ਨ · ਸਿਮੂਲੇਟ ਕੀਤੀਆਂ ਬੈਟਰੀਆਂ",
+    "popup.previewAction": "AirPods ਪੌਪਅੱਪ ਦਾ ਪੂਰਵਦਰਸ਼ਨ ਵੇਖੋ",
+    "windows.casePopup": "AirPods ਕੇਸ ਪੌਪਅੱਪ",
+    "windows.casePopupDesc": "ਇਸ ਕੰਪਿਊਟਰ ਨਾਲ ਪਹਿਲਾਂ ਹੀ ਕਨੈਕਟ ਕੀਤੇ AirPods ਦਾ ਕੇਸ ਖੋਲ੍ਹਣ ਵੇਲੇ ਬੈਟਰੀ ਦੀ ਜਾਣਕਾਰੀ ਦਿਖਾਓ।"
   }
 }

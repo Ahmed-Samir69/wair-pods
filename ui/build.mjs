@@ -1,7 +1,7 @@
 /* Type-checks and bundles the UI into src/WPods/web (generated, not committed).
    .tsx files go through the JSX-to-DOM transform in tools/jsx-dom.mjs, so no JSX runtime is bundled. */
 import { spawnSync } from 'node:child_process';
-import { copyFile, readFile, rm } from 'node:fs/promises';
+import { copyFile, cp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -49,6 +49,7 @@ const result = await build({
 for (const page of ['index.html', 'popup.html', 'osd.html']) {
   await copyFile(path.join(src, 'shell', page), path.join(out, page));
 }
+await cp(path.join(here, 'assets/device-animations'), path.join(out, 'assets/device-animations'), { recursive: true });
 
 // The UI keeps element references instead of searching the DOM or parsing markup.
 for (const [file, info] of Object.entries(result.metafile.outputs)) {

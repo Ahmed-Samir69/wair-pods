@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} berada berdekatan. Sambung?",
     "popup.metaLeft": "Kiri {pct}%",
     "popup.metaRight": "Kanan {pct}%",
-    "popup.metaCase": "Bekas {pct}%"
+    "popup.metaCase": "Bekas {pct}%",
+    "popup.caseOpen": "Bekas terbuka",
+    "popup.caseA11y": "{name}. Bekas terbuka. Maklumat bateri.",
+    "popup.connectedA11y": "{name} disambungkan. Maklumat bateri.",
+    "popup.openMain": "Buka WPods",
+    "popup.openMainHint": "Buka WPods (Ctrl+O)",
+    "popup.preview": "Pratonton · simulasi bateri",
+    "popup.previewAction": "Pratonton tetingkap timbul AirPods",
+    "windows.casePopup": "Tetingkap timbul bekas AirPods",
+    "windows.casePopupDesc": "Tunjukkan maklumat bateri apabila anda membuka bekas AirPods yang sudah disambungkan ke PC ini."
   }
 }

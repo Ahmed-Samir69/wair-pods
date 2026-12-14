@@ -31,6 +31,20 @@ internal sealed class MainWindow : Form
 
     public WebPane Pane { get; }
 
+    /// <summary>Explicit opening must survive a launcher that supplied STARTUPINFO.SW_HIDE.</summary>
+    public void ShowAndActivate()
+    {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Show();
+        // The first ShowWindow call can be overridden by process startup flags, leaving managed Visible=true
+        // but the HWND hidden. A second explicit SW_SHOW also repairs that state on subsequent requests.
+        NativeUi.ShowWindow(Handle, 5);
+        BringToFront();
+        NativeUi.SetForegroundWindow(Handle);
+        Activate();
+        Pane.Focus();
+    }
+
     /// <summary>Close button, Alt+F4, the taskbar's Close or an outside WM_CLOSE: the app hides the window instead.</summary>
     public event Action? CloseRequested;
 

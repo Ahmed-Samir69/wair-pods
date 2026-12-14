@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} netoliese. Prijungti?",
     "popup.metaLeft": "K {pct}%",
     "popup.metaRight": "D {pct}%",
-    "popup.metaCase": "Dėklas {pct}%"
+    "popup.metaCase": "Dėklas {pct}%",
+    "popup.caseOpen": "Dėklas atidarytas",
+    "popup.caseA11y": "{name}. Dėklas atidarytas. Akumuliatoriaus informacija.",
+    "popup.connectedA11y": "{name} prijungta. Akumuliatoriaus informacija.",
+    "popup.openMain": "Atidaryti „WPods“",
+    "popup.openMainHint": "Atidaryti „WPods“ (Ctrl+O)",
+    "popup.preview": "Peržiūra · imituojami akumuliatoriai",
+    "popup.previewAction": "Peržiūrėti „AirPods“ iškylantįjį langą",
+    "windows.casePopup": "„AirPods“ dėklo iškylantysis langas",
+    "windows.casePopupDesc": "Rodyti akumuliatoriaus informaciją atidarius prie šio kompiuterio jau prijungtų „AirPods“ dėklą."
   }
 }

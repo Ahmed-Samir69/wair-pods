@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} sú nablízku. Pripojiť?",
     "popup.metaLeft": "Ľ {pct} %",
     "popup.metaRight": "P {pct} %",
-    "popup.metaCase": "Puzdro {pct} %"
+    "popup.metaCase": "Puzdro {pct} %",
+    "popup.caseOpen": "Puzdro otvorené",
+    "popup.caseA11y": "{name}. Puzdro otvorené. Informácie o batérii.",
+    "popup.connectedA11y": "{name} pripojené. Informácie o batérii.",
+    "popup.openMain": "Otvoriť WPods",
+    "popup.openMainHint": "Otvoriť WPods (Ctrl+O)",
+    "popup.preview": "Ukážka · simulované batérie",
+    "popup.previewAction": "Ukážka vyskakovacieho okna AirPods",
+    "windows.casePopup": "Vyskakovacie okno puzdra AirPods",
+    "windows.casePopupDesc": "Zobrazí informácie o batérii pri otvorení puzdra slúchadiel AirPods, ktoré sú už pripojené k tomuto počítaču."
   }
 }

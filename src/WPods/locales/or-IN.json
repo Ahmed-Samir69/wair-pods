@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} ନିକଟରେ ଅଛି। ସଂଯୋଗ କରିବେ?",
     "popup.metaLeft": "ବାମ {pct}%",
     "popup.metaRight": "ଡାହାଣ {pct}%",
-    "popup.metaCase": "କେସ୍ {pct}%"
+    "popup.metaCase": "କେସ୍ {pct}%",
+    "popup.caseOpen": "କେସ୍ ଖୋଲା ଅଛି",
+    "popup.caseA11y": "{name}। କେସ୍ ଖୋଲା ଅଛି। ବ୍ୟାଟେରୀ ସୂଚନା।",
+    "popup.connectedA11y": "{name} ସଂଯୁକ୍ତ। ବ୍ୟାଟେରୀ ସୂଚନା।",
+    "popup.openMain": "WPods ଖୋଲନ୍ତୁ",
+    "popup.openMainHint": "WPods ଖୋଲନ୍ତୁ (Ctrl+O)",
+    "popup.preview": "ପୂର୍ବାବଲୋକନ · ଅନୁକରଣ କରାଯାଇଥିବା ବ୍ୟାଟେରୀ",
+    "popup.previewAction": "AirPods ପପ୍‌ଅପ୍‌ର ପୂର୍ବାବଲୋକନ ଦେଖନ୍ତୁ",
+    "windows.casePopup": "AirPods କେସ୍ ପପ୍‌ଅପ୍",
+    "windows.casePopupDesc": "ଏହି କମ୍ପ୍ୟୁଟର ସହ ପୂର୍ବରୁ ସଂଯୁକ୍ତ AirPodsର କେସ୍ ଖୋଲିଲେ ବ୍ୟାଟେରୀ ସୂଚନା ଦେଖାନ୍ତୁ।"
   }
 }

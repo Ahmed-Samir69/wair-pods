@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} কাছাকাছি আছে। সংযোগ করবেন?",
     "popup.metaLeft": "বাম {pct}%",
     "popup.metaRight": "ডান {pct}%",
-    "popup.metaCase": "কেস {pct}%"
+    "popup.metaCase": "কেস {pct}%",
+    "popup.caseOpen": "কেস খোলা আছে",
+    "popup.caseA11y": "{name}। কেস খোলা আছে। ব্যাটারির তথ্য।",
+    "popup.connectedA11y": "{name} সংযুক্ত। ব্যাটারির তথ্য।",
+    "popup.openMain": "WPods খুলুন",
+    "popup.openMainHint": "WPods খুলুন (Ctrl+O)",
+    "popup.preview": "প্রিভিউ · সিমুলেট করা ব্যাটারি",
+    "popup.previewAction": "AirPods পপআপের প্রিভিউ দেখুন",
+    "windows.casePopup": "AirPods কেস পপআপ",
+    "windows.casePopupDesc": "এই পিসির সঙ্গে আগে থেকেই সংযুক্ত AirPods-এর কেস খুললে ব্যাটারির তথ্য দেখান।"
   }
 }

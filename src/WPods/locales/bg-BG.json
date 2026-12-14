@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} са наблизо. Да се свържат ли?",
     "popup.metaLeft": "Л {pct}%",
     "popup.metaRight": "Д {pct}%",
-    "popup.metaCase": "Кутия {pct}%"
+    "popup.metaCase": "Кутия {pct}%",
+    "popup.caseOpen": "Кутията е отворена",
+    "popup.caseA11y": "{name}. Кутията е отворена. Информация за батерията.",
+    "popup.connectedA11y": "{name} са свързани. Информация за батерията.",
+    "popup.openMain": "Отвори WPods",
+    "popup.openMainHint": "Отвори WPods (Ctrl+O)",
+    "popup.preview": "Преглед · симулирани батерии",
+    "popup.previewAction": "Преглед на изскачащия прозорец за AirPods",
+    "windows.casePopup": "Изскачащ прозорец за кутията на AirPods",
+    "windows.casePopupDesc": "Показва информация за батерията, когато отворите кутията на AirPods, които вече са свързани с този компютър."
   }
 }

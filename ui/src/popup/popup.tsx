@@ -5,7 +5,6 @@ import {
   createFrame,
   setAttr,
   setHidden,
-  setText,
 } from '../dom';
 import { listen, post } from '../host';
 import { t } from '../i18n';
@@ -14,15 +13,19 @@ import type { HostToPopup, Offer } from '../protocol';
 import { createOfferView } from './offer';
 import { createOfferList } from './offerList';
 
-type View = 'none' | 'offer' | 'connecting' | 'connected' | 'failed' | 'multi';
+type View = 'none' | 'offer' | 'connecting' | 'connected' | 'failed' | 'multi' | 'information';
+// This is a presentation lifetime, not an animation duration. CSS minifiers may convert ms to seconds.
+const CONNECTED_DISPLAY_MS = 12_000;
 
 let ready = false;
+let visible = false;
 let offers: Offer[] = [];
 let view: View = 'none';
 let dev: Offer | null = null;
 let seen = new Set<string>();
 let announceText = '';
 let confirmFor: string | null = null;
+let confirmTimer: ReturnType<typeof setTimeout> | undefined;
 let lastHeight = 0;
 
 const dismiss = (): void => {
@@ -57,26 +60,17 @@ const list = createOfferList({
 });
 
 let card!: HTMLDivElement;
-let done!: HTMLDivElement;
-let doneName!: HTMLParagraphElement;
 let failed!: HTMLDivElement;
 let retry!: HTMLButtonElement;
 let close!: HTMLButtonElement;
 let announce!: HTMLDivElement;
+let openMain!: HTMLButtonElement;
+let mainAvailable = false;
+const canOpenMain = (): boolean => mainAvailable && offers.length > 0;
 const root = (
   <div class="wp-popup" role="dialog" hidden ref={card}>
     {offerView.el}
     {list.el}
-    <div class="wp-popup__view" hidden ref={done}>
-      <span class="wp-popup__done wp-popup__mark">
-        <Icon name="check" />
-      </span>
-      <div role="status">
-        <p class="wp-popup__name" l:text="popup.connected" />
-        <p class="wp-popup__sub" ref={doneName} />
-      </div>
-      <div class="wp-popup__spacer" />
-    </div>
     <div class="wp-popup__view" hidden ref={failed}>
       <span class="wp-popup__fail wp-popup__mark">
         <Icon name="warning" class="wp-icon--lg" />
@@ -107,6 +101,17 @@ const root = (
     </div>
     <button
       type="button"
+      class="wp-btn wp-btn--subtle wp-btn--block"
+      aria-keyshortcuts="Control+O"
+      l:text="popup.openMain"
+      hidden
+      ref={openMain}
+      onclick={() => {
+        post({ type: 'popupOpenMain' });
+      }}
+    />
+    <button
+      type="button"
       class="wp-iconbtn wp-popup__close"
       l:aria-label="popup.close"
       ref={close}
@@ -120,6 +125,12 @@ const root = (
 document.body.append(root);
 const announcer = createAnnouncer(announce);
 
+const describeOffer = (offer: Offer): string => {
+  const description = t(offer.state === 'connected' ? 'popup.connectedA11y' : offer.information ? 'popup.caseA11y' : 'popup.nearbyA11y', { name: offer.name });
+
+  return offer.preview ? `${description} ${t('popup.preview')}` : description;
+};
+
 const setOffers = (next: Offer[]): void => {
   offers = next;
   let active: Offer | null = null;
@@ -130,12 +141,12 @@ const setOffers = (next: Offer[]): void => {
     }
     now.add(o.id);
     if (!seen.has(o.id)) {
-      announceText = t('popup.nearbyA11y', { name: o.name });
+      announceText = describeOffer(o);
     }
   }
   seen = now;
   dev = active ?? (next.length === 1 ? next[0] : null);
-  view = active
+  view = dev?.information ? 'information' : active
     ? active.state
     : next.length === 1
       ? 'offer'
@@ -143,6 +154,7 @@ const setOffers = (next: Offer[]): void => {
         ? 'multi'
         : 'none';
   if (view !== 'connected') {
+    clearTimeout(confirmTimer);
     confirmFor = null;
   }
 };
@@ -152,9 +164,11 @@ const render = (): void => {
     return;
   }
   setHidden(card, view === 'none');
-  setHidden(offerView.el, view !== 'offer' && view !== 'connecting');
+  offerView.setActive(visible && (view === 'offer' || view === 'connecting' || view === 'information' || view === 'connected'));
+  setHidden(offerView.el, view !== 'offer' && view !== 'connecting' && view !== 'information' && view !== 'connected');
+  setHidden(openMain, !canOpenMain());
+  setAttr(openMain, 'title', t('popup.openMainHint'));
   setHidden(list.el, view !== 'multi');
-  setHidden(done, view !== 'connected');
   setHidden(failed, view !== 'failed');
   if (announceText) {
     const text = announceText;
@@ -170,22 +184,17 @@ const render = (): void => {
   if (!dev) {
     return;
   }
-  setAttr(card, 'aria-label', t('popup.nearbyA11y', { name: dev.name }));
-  if (view === 'offer' || view === 'connecting') {
+  setAttr(card, 'aria-label', describeOffer(dev));
+  if (view === 'offer' || view === 'connecting' || view === 'information' || view === 'connected') {
     offerView.render(dev, view === 'connecting');
-  } else if (view === 'connected') {
-    setText(doneName, dev.name);
-    if (confirmFor !== dev.id) {
+  }
+  if (view === 'connected' && confirmFor !== dev.id) {
       confirmFor = dev.id;
       const id = dev.id;
-      const ms =
-        parseFloat(
-          getComputedStyle(card).getPropertyValue('--dur-popup-confirm'),
-        ) || 2500;
-      setTimeout(() => {
+      clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(() => {
         post({ type: 'popupDismiss', ids: [id] });
-      }, ms);
-    }
+      }, CONNECTED_DISPLAY_MS);
   }
 };
 const schedule = createFrame(render);
@@ -194,11 +203,16 @@ const onMessage = (msg: HostToPopup): void => {
   applyCommon(msg, onMessage);
   switch (msg.type) {
     case 'init':
+      visible = msg.visible;
+      mainAvailable = msg.canOpenMain;
       setOffers(msg.offers);
       ready = true;
       break;
     case 'offers':
       setOffers(msg.offers);
+      break;
+    case 'visibility':
+      visible = msg.visible;
       break;
     case 'focus':
       requestAnimationFrame(() => {
@@ -207,7 +221,7 @@ const onMessage = (msg: HostToPopup): void => {
             ? list.first()
             : view === 'failed'
               ? retry
-              : view === 'connected'
+              : view === 'connected' || view === 'information'
                 ? close
                 : offerView.connect;
         target?.focus();
@@ -223,6 +237,9 @@ listen<HostToPopup>(onMessage);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     dismiss();
+  } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'o' && canOpenMain()) {
+    e.preventDefault();
+    post({ type: 'popupOpenMain' });
   }
 });
 

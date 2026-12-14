@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} 就在附近。要连接吗？",
     "popup.metaLeft": "左 {pct}%",
     "popup.metaRight": "右 {pct}%",
-    "popup.metaCase": "充电盒 {pct}%"
+    "popup.metaCase": "充电盒 {pct}%",
+    "popup.caseOpen": "充电盒已打开",
+    "popup.caseA11y": "{name}。充电盒已打开。电量信息。",
+    "popup.connectedA11y": "{name} 已连接。电量信息。",
+    "popup.openMain": "打开 WPods",
+    "popup.openMainHint": "打开 WPods (Ctrl+O)",
+    "popup.preview": "预览 · 模拟电量",
+    "popup.previewAction": "预览 AirPods 弹窗",
+    "windows.casePopup": "AirPods 充电盒弹窗",
+    "windows.casePopupDesc": "打开已连接到这台电脑的 AirPods 充电盒时，显示电量信息。"
   }
 }

@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} поруч. Під'єднати?",
     "popup.metaLeft": "Л {pct}%",
     "popup.metaRight": "П {pct}%",
-    "popup.metaCase": "Футляр {pct}%"
+    "popup.metaCase": "Футляр {pct}%",
+    "popup.caseOpen": "Футляр відкрито",
+    "popup.caseA11y": "{name}. Футляр відкрито. Інформація про акумулятор.",
+    "popup.connectedA11y": "{name} під’єднано. Інформація про акумулятор.",
+    "popup.openMain": "Відкрити WPods",
+    "popup.openMainHint": "Відкрити WPods (Ctrl+O)",
+    "popup.preview": "Попередній перегляд · імітація заряду акумуляторів",
+    "popup.previewAction": "Переглянути спливне вікно AirPods",
+    "windows.casePopup": "Спливне вікно футляра AirPods",
+    "windows.casePopupDesc": "Показувати інформацію про акумулятор, коли ви відкриваєте футляр AirPods, уже під’єднаних до цього ПК."
   }
 }

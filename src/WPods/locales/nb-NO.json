@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} er i nærheten. Vil du koble til?",
     "popup.metaLeft": "V {pct}%",
     "popup.metaRight": "H {pct}%",
-    "popup.metaCase": "Etui {pct}%"
+    "popup.metaCase": "Etui {pct}%",
+    "popup.caseOpen": "Etui åpent",
+    "popup.caseA11y": "{name}. Etui åpent. Batteriinformasjon.",
+    "popup.connectedA11y": "{name} er tilkoblet. Batteriinformasjon.",
+    "popup.openMain": "Åpne WPods",
+    "popup.openMainHint": "Åpne WPods (Ctrl+O)",
+    "popup.preview": "Forhåndsvisning · simulerte batterier",
+    "popup.previewAction": "Forhåndsvis AirPods-popup",
+    "windows.casePopup": "Popup for AirPods-etui",
+    "windows.casePopupDesc": "Vis batteriinformasjon når du åpner etuiet til AirPods som allerede er tilkoblet denne PC-en."
   }
 }

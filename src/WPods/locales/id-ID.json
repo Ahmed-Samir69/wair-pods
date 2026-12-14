@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} ada di dekat sini. Sambungkan?",
     "popup.metaLeft": "Kiri {pct}%",
     "popup.metaRight": "Kanan {pct}%",
-    "popup.metaCase": "Casing {pct}%"
+    "popup.metaCase": "Casing {pct}%",
+    "popup.caseOpen": "Casing terbuka",
+    "popup.caseA11y": "{name}. Casing terbuka. Informasi baterai.",
+    "popup.connectedA11y": "{name} tersambung. Informasi baterai.",
+    "popup.openMain": "Buka WPods",
+    "popup.openMainHint": "Buka WPods (Ctrl+O)",
+    "popup.preview": "Pratinjau · simulasi baterai",
+    "popup.previewAction": "Pratinjau popup AirPods",
+    "windows.casePopup": "Popup casing AirPods",
+    "windows.casePopupDesc": "Tampilkan informasi baterai saat Anda membuka casing AirPods yang sudah tersambung ke PC ini."
   }
 }

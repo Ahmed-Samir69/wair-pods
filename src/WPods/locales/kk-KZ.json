@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} жақын жерде. Қосылсын ба?",
     "popup.metaLeft": "Сол {pct}%",
     "popup.metaRight": "Оң {pct}%",
-    "popup.metaCase": "Қорап {pct}%"
+    "popup.metaCase": "Қорап {pct}%",
+    "popup.caseOpen": "Қорап ашық",
+    "popup.caseA11y": "{name}. Қорап ашық. Батарея туралы ақпарат.",
+    "popup.connectedA11y": "{name} қосылды. Батарея туралы ақпарат.",
+    "popup.openMain": "WPods қолданбасын ашу",
+    "popup.openMainHint": "WPods қолданбасын ашу (Ctrl+O)",
+    "popup.preview": "Алдын ала қарау · батареялар имитациясы",
+    "popup.previewAction": "AirPods қалқымалы терезесін алдын ала қарау",
+    "windows.casePopup": "AirPods қорабының қалқымалы терезесі",
+    "windows.casePopupDesc": "Осы компьютерге қосылған AirPods қорабын ашқанда батарея туралы ақпаратты көрсету."
   }
 }

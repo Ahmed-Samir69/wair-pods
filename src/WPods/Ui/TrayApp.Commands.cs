@@ -173,6 +173,15 @@ internal sealed partial class TrayApp
                 SavePrefs(_prefs with { UseAccent = m.Value.GetBoolean() });
                 SendPrefsToPopup();
                 break;
+            case "setCasePopup" when m.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                SavePrefs(_prefs with { ShowCasePopup = m.Value.GetBoolean() });
+                if (_prefs.ShowCasePopup == false && _casePopupState.Address is { } caseAddress)
+                {
+                    _casePopupState.Dismiss(caseAddress);
+                    _caseOffer = null;
+                }
+                UpdatePopup();
+                break;
             case "setStartup" when m.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                 if (!SetStartup(m.Value.GetBoolean()))
                 {
@@ -250,18 +259,22 @@ internal sealed partial class TrayApp
             case "ready":
                 SendPopupInit();
                 break;
-            case "popupConnect" when Mac.TryParse(m.Id, out ulong address):
+            case "popupConnect" when Mac.TryParse(m.Id, out ulong address) && _previewOffer is null
+                && _offers.Any(o => o.Address == address && o.State is OfferState.Offer or OfferState.Failed):
                 _ = _nearby.ConnectAsync(address);
                 break;
             case "popupCancel":
                 _nearby.CancelConnect();
+                break;
+            case "popupOpenMain":
+                ShowMain();
                 break;
             case "popupDismiss" when m.Ids is not null:
                 foreach (string id in m.Ids)
                 {
                     if (Mac.TryParse(id, out ulong address))
                     {
-                        _nearby.Dismiss(address);
+                        DismissPopup(address);
                     }
                 }
                 break;

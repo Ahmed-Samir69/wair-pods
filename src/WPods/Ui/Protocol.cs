@@ -358,6 +358,7 @@ internal sealed class MessageWriter
         w.WriteString("name", d.Name);
         w.WriteString("model", model.Name);
         w.WriteString("art", model.Art);
+        w.WriteString("animation", model.Animation);
         WriteCaps(w, d.Capabilities, d.ModelNumber);
         w.WriteString("conn", conn);
         w.WriteBoolean("hasKeys", d.HasKeys);
@@ -426,15 +427,19 @@ internal sealed class MessageWriter
         w.WriteEndArray();
     }
 
-    public static void WriteOffer(Utf8JsonWriter w, NearbyOffer offer)
+    public static void WriteOffer(Utf8JsonWriter w, NearbyOffer offer, bool information = false, bool preview = false, long presentation = 0)
     {
         w.WriteStartObject();
         w.WriteString("id", Mac.Format(offer.Address));
         w.WriteString("name", offer.Name);
         w.WriteString("art", offer.Model.Art);
+        w.WriteString("animation", offer.Model.Animation);
         PodBatteries b = offer.Batteries;
         WriteBatteries(w, "batteries", b.Left, b.Right, b.Case, b.Headphone);
         w.WriteString("state", Camel(offer.State));
+        w.WriteBoolean("information", information);
+        w.WriteBoolean("preview", preview);
+        w.WriteNumber("presentation", presentation);
         w.WriteEndObject();
     }
 

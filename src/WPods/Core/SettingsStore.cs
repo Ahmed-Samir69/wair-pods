@@ -47,6 +47,8 @@ public sealed record UiPrefs
     /// <summary>"light", "dark" or "auto".</summary>
     public string Theme { get; init; } = "auto";
     public bool UseAccent { get; init; }
+    /// <summary>Null (older settings) means enabled; nullable preserves absence with source-generated JSON.</summary>
+    public bool? ShowCasePopup { get; init; }
     /// <summary>"system" (Windows UI language) or a locale file's ISO code.</summary>
     public string Language { get; init; } = "system";
     /// <summary>Main window height in DIPs.</summary>

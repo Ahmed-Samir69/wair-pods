@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} a közelben van. Csatlakoztatja?",
     "popup.metaLeft": "B {pct}%",
     "popup.metaRight": "J {pct}%",
-    "popup.metaCase": "Tok {pct}%"
+    "popup.metaCase": "Tok {pct}%",
+    "popup.caseOpen": "Tok nyitva",
+    "popup.caseA11y": "{name}. Tok nyitva. Akkumulátorinformációk.",
+    "popup.connectedA11y": "{name} csatlakoztatva. Akkumulátorinformációk.",
+    "popup.openMain": "A WPods megnyitása",
+    "popup.openMainHint": "A WPods megnyitása (Ctrl+O)",
+    "popup.preview": "Előnézet · szimulált akkumulátorok",
+    "popup.previewAction": "Az AirPods felugró ablakának előnézete",
+    "windows.casePopup": "Az AirPods tokjának felugró ablaka",
+    "windows.casePopupDesc": "Akkumulátorinformációk megjelenítése az ehhez a számítógéphez már csatlakoztatott AirPods tokjának felnyitásakor."
   }
 }

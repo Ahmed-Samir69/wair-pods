@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} அருகில் உள்ளன. இணைக்கவா?",
     "popup.metaLeft": "இ {pct}%",
     "popup.metaRight": "வ {pct}%",
-    "popup.metaCase": "கேஸ் {pct}%"
+    "popup.metaCase": "கேஸ் {pct}%",
+    "popup.caseOpen": "கேஸ் திறந்துள்ளது",
+    "popup.caseA11y": "{name}. கேஸ் திறந்துள்ளது. பேட்டரி தகவல்.",
+    "popup.connectedA11y": "{name} இணைக்கப்பட்டது. பேட்டரி தகவல்.",
+    "popup.openMain": "WPodsஐத் திற",
+    "popup.openMainHint": "WPodsஐத் திற (Ctrl+O)",
+    "popup.preview": "முன்னோட்டம் · உருவகப்படுத்தப்பட்ட பேட்டரிகள்",
+    "popup.previewAction": "AirPods பாப்அப்பின் முன்னோட்டத்தைக் காட்டு",
+    "windows.casePopup": "AirPods கேஸ் பாப்அப்",
+    "windows.casePopupDesc": "இந்த PCயுடன் ஏற்கெனவே இணைக்கப்பட்ட AirPodsஇன் கேஸைத் திறக்கும்போது பேட்டரி தகவலைக் காட்டு."
   }
 }

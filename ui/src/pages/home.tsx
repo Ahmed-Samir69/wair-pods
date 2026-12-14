@@ -14,7 +14,8 @@ import {
 } from '../dom';
 import { post } from '../host';
 import { t, type LabelKey } from '../i18n';
-import { Art, Icon, Spinner } from '../icons';
+import { Icon, Spinner } from '../icons';
+import { createDeviceArt } from '../popup/deviceArt';
 import type {
   Capability,
   Conn,
@@ -187,8 +188,11 @@ export const createHome = (ctx: Ctx): Page => {
   let keysHint!: HTMLParagraphElement;
   let actions!: HTMLDivElement;
   let action!: HTMLButtonElement;
-  let art = Art({ model: 'pro', class: 'wp-hero__art' });
-  let artModel = 'pro';
+  const art = document.createElement('div');
+  art.className = 'wp-hero__art';
+  let player: ReturnType<typeof createDeviceArt> | null = null;
+  let artKey = '';
+  let visible = false;
 
   const menu = createDeviceMenu({
     onPick: (id) => {
@@ -598,13 +602,14 @@ export const createHome = (ctx: Ctx): Page => {
     }
     const conn = d.conn;
     const st = live(d);
-    if (d.art !== artModel) {
-      artModel = d.art;
-      const next = Art({ model: d.art, class: 'wp-hero__art' });
-      art.replaceWith(next);
-      art = next;
+    const nextKey = `${d.id}|${d.art}|${d.animation ?? ''}`;
+    if (nextKey !== artKey) {
+      player?.dispose();
+      player = createDeviceArt(d.art, d.animation);
+      art.replaceChildren(player.el);
+      artKey = nextKey;
     }
-    setAttr(art, 'aria-label', t(`art.${d.art}`));
+    player?.setActive(visible);
 
     setAttr(status, 'class', `wp-status wp-status--${STATUS_KIND[conn]}`);
     setText(
@@ -839,6 +844,14 @@ export const createHome = (ctx: Ctx): Page => {
 
   return {
     el,
+    setVisible: (next) => {
+      visible = next;
+      player?.setActive(next);
+    },
+    leave: () => {
+      visible = false;
+      player?.setActive(false);
+    },
     sections: {
       hero: renderHero,
       update: () => {

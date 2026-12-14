@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} בקרבת מקום. לחבר?",
     "popup.metaLeft": "שמאל {pct}%",
     "popup.metaRight": "ימין {pct}%",
-    "popup.metaCase": "מארז {pct}%"
+    "popup.metaCase": "מארז {pct}%",
+    "popup.caseOpen": "המארז פתוח",
+    "popup.caseA11y": "{name}. המארז פתוח. מידע על הסוללה.",
+    "popup.connectedA11y": "{name} מחובר. מידע על הסוללה.",
+    "popup.openMain": "פתיחת WPods",
+    "popup.openMainHint": "פתיחת WPods (Ctrl+O)",
+    "popup.preview": "תצוגה מקדימה · סוללות מדומות",
+    "popup.previewAction": "תצוגה מקדימה של החלונית הקופצת של AirPods",
+    "windows.casePopup": "חלונית קופצת למארז AirPods",
+    "windows.casePopupDesc": "הצגת מידע על הסוללה בעת פתיחת המארז של AirPods שכבר מחוברות למחשב זה."
   }
 }

@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} sono nelle vicinanze. Connetterli?",
     "popup.metaLeft": "S {pct}%",
     "popup.metaRight": "D {pct}%",
-    "popup.metaCase": "Custodia {pct}%"
+    "popup.metaCase": "Custodia {pct}%",
+    "popup.previewAction": "Anteprima popup AirPods",
+    "popup.preview": "Anteprima · batterie simulate",
+    "popup.caseOpen": "Custodia aperta",
+    "popup.caseA11y": "{name}. Custodia aperta. Informazioni sulla batteria.",
+    "windows.casePopup": "Popup custodia AirPods",
+    "windows.casePopupDesc": "Mostra le batterie quando apri la custodia degli AirPods già collegati a questo PC.",
+    "popup.openMain": "Apri wpods",
+    "popup.openMainHint": "Apri wpods (Ctrl+O)",
+    "popup.connectedA11y": "{name} connessi. Informazioni sulla batteria."
   }
 }

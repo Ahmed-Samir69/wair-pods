@@ -22,6 +22,7 @@ export type Page = {
   sections: Partial<Record<Section, () => void>>;
   returnFocus?: (from: PageName) => HTMLElement | null;
   leave?: () => void;
+  setVisible?: (visible: boolean) => void;
 };
 
 export type Ctx = {

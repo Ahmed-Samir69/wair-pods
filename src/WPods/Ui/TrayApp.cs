@@ -154,6 +154,8 @@ internal sealed partial class TrayApp : ApplicationContext
         keepAlive.Failed += OnLowLatencyFailed;
         mixer.Changed += () => MarkDirty(Dirty.Mixer);
         nearby.OffersChanged += () => MarkDirty(Dirty.Offers);
+        nearby.CaseUpdated += OnCaseUpdated;
+        _casePopupTimer.Tick += OnCasePopupTimer;
         nearby.NearbyChanged += () => MarkDirty(Dirty.Devices);
         Program.ActivationRequested += () => _ui.Post(static s => ((TrayApp)s!).ShowMain(), this);
         _service.Changed += state => _ui.Post(_ => OnServiceState(state), null);
@@ -449,8 +451,13 @@ internal sealed partial class TrayApp : ApplicationContext
         {
             SendMainDeltas(dirty, state);
         }
-        if ((dirty & Dirty.Offers) != 0)
+        if ((dirty & (Dirty.Offers | Dirty.Devices | Dirty.Session | Dirty.Battery)) != 0)
         {
+            if (_caseOffer is { } info && !_devices.Exists(d => d.Address == info.Address && d.LinkUp))
+            {
+                _casePopupState.Dismiss(info.Address);
+                _caseOffer = null;
+            }
             UpdatePopup();
         }
         if ((dirty & Dirty.Toast) != 0)
@@ -823,7 +830,7 @@ internal sealed partial class TrayApp : ApplicationContext
     // Native menu, rebuilt on each open so labels and the startup check are current.
     private void ShowTrayMenu()
     {
-        int choice = TrayMenu.Show(_host.Handle, Text("tray.open"), Text("tray.startup"), StartupRegistration.IsEnabled(), Text("tray.quit"));
+        int choice = TrayMenu.Show(_host.Handle, Text("tray.open"), Text("tray.startup"), StartupRegistration.IsEnabled(), Text("tray.quit"), Text("popup.previewAction"));
         Log.Info("ui", $"tray menu choice {choice}");
         switch (choice)
         {
@@ -832,6 +839,9 @@ internal sealed partial class TrayApp : ApplicationContext
                 break;
             case TrayMenu.Startup:
                 ToggleStartupFromTray();
+                break;
+            case TrayMenu.Preview:
+                PreviewPopup();
                 break;
             case TrayMenu.Quit:
                 Exit();
@@ -905,6 +915,8 @@ internal sealed partial class TrayApp : ApplicationContext
         }
         Log.Info("ui", "exit requested");
         _exiting = true;
+        _nearby.CaseUpdated -= OnCaseUpdated;
+        _casePopupTimer.Dispose();
         DestroyPopup();
         DestroyOsd();
         DestroyMain();

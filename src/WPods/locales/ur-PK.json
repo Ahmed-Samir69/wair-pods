@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} قریب ہیں۔ منسلک کریں؟",
     "popup.metaLeft": "بایاں {pct}%",
     "popup.metaRight": "دایاں {pct}%",
-    "popup.metaCase": "کیس {pct}%"
+    "popup.metaCase": "کیس {pct}%",
+    "popup.caseOpen": "کیس کھلا ہے",
+    "popup.caseA11y": "{name}۔ کیس کھلا ہے۔ بیٹری کی معلومات۔",
+    "popup.connectedA11y": "{name} منسلک ہے۔ بیٹری کی معلومات۔",
+    "popup.openMain": "WPods کھولیں",
+    "popup.openMainHint": "WPods کھولیں (Ctrl+O)",
+    "popup.preview": "پیش منظر · فرضی بیٹریاں",
+    "popup.previewAction": "AirPods پاپ اپ کا پیش منظر دیکھیں",
+    "windows.casePopup": "AirPods کیس پاپ اپ",
+    "windows.casePopupDesc": "اس پی سی سے پہلے سے منسلک AirPods کا کیس کھولنے پر بیٹری کی معلومات دکھائیں۔"
   }
 }

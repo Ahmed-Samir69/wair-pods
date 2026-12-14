@@ -15,7 +15,24 @@ public enum OfferState
 }
 
 /// <summary>One nearby pair offered for connecting.</summary>
-public sealed record NearbyOffer(ulong Address, string Name, AirPodsModel Model, PodBatteries Batteries, OfferState State);
+public sealed record NearbyOffer(ulong Address, string Name, AirPodsModel Model, PodBatteries Batteries, OfferState State)
+{
+    internal NearbyOffer OnWindowsConnected() => State is OfferState.Offer or OfferState.Failed
+        ? this with { State = OfferState.Connected } : this;
+
+    internal bool ShouldHideForLid(bool lidOpen, bool budInCase) =>
+        !Model.SingleBattery && !lidOpen && budInCase && State != OfferState.Connecting;
+
+    internal NearbyOffer? CompleteConnection(OfferState result, bool linkUp, bool lidOpen, bool budInCase)
+    {
+        if (result == OfferState.Connected && !linkUp) result = OfferState.Failed;
+        NearbyOffer completed = this with { State = result };
+        return completed.ShouldHideForLid(lidOpen, budInCase) ? null : completed;
+    }
+}
+
+/// <summary>Validated paired-device advert; published after releasing the scan lock, on the BLE thread.</summary>
+public sealed record CaseAdvertisement(ulong Address, string Name, AirPodsModel Model, PodBatteries Batteries, bool LidOpen, bool BudInCase);
 
 /// <summary>
 /// Mac-like nearby popup logic. Always scans passively; an advert counts only when its address resolves with the IRK
@@ -79,6 +96,8 @@ public sealed class NearbyService : IDisposable
     /// the BLE thread on the edge only; handlers must not block. Not raised for single-battery models (no case signal).
     /// </summary>
     public event Action<ulong>? CaseOpened;
+
+    public event Action<CaseAdvertisement>? CaseUpdated;
 
     /// <summary>
     /// "Connected to another device": the pair's proximity adverts are seen (resolved with its keys, last one less
@@ -170,7 +189,7 @@ public sealed class NearbyService : IDisposable
             if (changed)
             {
                 pair.Link = null;
-                pair.Offer = pair.Offer! with { State = result };
+                pair.Offer = pair.Offer!.CompleteConnection(result, pair.LinkUp, pair.LidOpen, pair.BudInCase);
                 Publish();
             }
             Log.Info("nearby", $"connect {Mac.Format(address)}: result {result}{(changed ? "" : " (offer already changed, not applied)")}");
@@ -347,6 +366,7 @@ public sealed class NearbyService : IDisposable
         bool changed;
         bool nearbyChanged;
         ulong caseOpened = 0;
+        CaseAdvertisement? caseUpdate = null;
         lock (_lock)
         {
             if (!_resolved.TryGetValue(address, out Pair? pair))
@@ -375,6 +395,10 @@ public sealed class NearbyService : IDisposable
             bool wasOpen = pair.LidOpen;
             bool wasBudInCase = pair.BudInCase;
             changed = Update(pair, data, model, batteries);
+            if (!model.SingleBattery)
+            {
+                caseUpdate = new CaseAdvertisement(pair.Address, pair.Name, model, batteries, pair.LidOpen, pair.BudInCase);
+            }
             nearbyChanged = pair.Nearby != wasNearby;
             if (((!wasOpen && pair.LidOpen) || (wasBudInCase && !pair.BudInCase)) && Models.FromModelNumber(pair.ModelNumber)?.SingleBattery != true)
             {
@@ -386,6 +410,10 @@ public sealed class NearbyService : IDisposable
             }
         }
         Raise(changed, nearbyChanged);
+        if (caseUpdate is not null)
+        {
+            CaseUpdated?.Invoke(caseUpdate);
+        }
         if (caseOpened != 0)
         {
             CaseOpened?.Invoke(caseOpened);
@@ -446,13 +474,13 @@ public sealed class NearbyService : IDisposable
         pair.InClosedCase = !pair.LidOpen && Proximity.AreBothInCase(data);
         if (pair.Offer is { } offer)
         {
-            if (!offer.Model.SingleBattery && !pair.LidOpen && offer.State != OfferState.Connecting)
+            if (offer.ShouldHideForLid(pair.LidOpen, budInCase))
             {
                 Log.Info("nearby", $"offer {Mac.Format(pair.Address)} removed: lid closed (was {offer.State})");
                 pair.Offer = null;
                 return true;
             }
-            if (pair.LinkUp || batteries == offer.Batteries)
+            if (batteries == offer.Batteries)
             {
                 return false;
             }
@@ -542,7 +570,8 @@ public sealed class NearbyService : IDisposable
         }
     }
 
-    // Under _lock. A link that comes up ends a connect wait; an idle or failed offer disappears (connected to Windows).
+    // Under _lock. Keep the same popup when Windows connects automatically; only explicit UI dismissal or
+    // a reliable case close should end the presentation. An explicit connect still waits for its attach result.
     private static bool SetLinkUp(Pair pair, bool up)
     {
         if (pair.LinkUp != up)
@@ -552,13 +581,18 @@ public sealed class NearbyService : IDisposable
         pair.LinkUp = up;
         if (!up)
         {
+            if (pair.Offer is { State: OfferState.Connected })
+            {
+                pair.Offer = null;
+                return true;
+            }
             return false;
         }
         pair.Link?.TrySetResult();
         if (pair.Offer is { State: OfferState.Offer or OfferState.Failed } offer)
         {
-            Log.Info("nearby", $"offer {Mac.Format(pair.Address)} removed: link up (was {offer.State})");
-            pair.Offer = null;
+            Log.Info("nearby", $"offer {Mac.Format(pair.Address)} kept connected: link up (was {offer.State})");
+            pair.Offer = offer.OnWindowsConnected();
             return true;
         }
         return false;

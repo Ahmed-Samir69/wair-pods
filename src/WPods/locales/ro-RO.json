@@ -342,6 +342,15 @@
     "popup.nearbyA11y": "{name} sunt în apropiere. Le conectați?",
     "popup.metaLeft": "S {pct}%",
     "popup.metaRight": "D {pct}%",
-    "popup.metaCase": "Casetă {pct}%"
+    "popup.metaCase": "Casetă {pct}%",
+    "popup.caseOpen": "Casetă deschisă",
+    "popup.caseA11y": "{name}. Casetă deschisă. Informații despre baterie.",
+    "popup.connectedA11y": "{name} sunt conectate. Informații despre baterie.",
+    "popup.openMain": "Deschideți WPods",
+    "popup.openMainHint": "Deschideți WPods (Ctrl+O)",
+    "popup.preview": "Previzualizare · baterii simulate",
+    "popup.previewAction": "Previzualizați fereastra pop-up AirPods",
+    "windows.casePopup": "Fereastra pop-up a casetei AirPods",
+    "windows.casePopupDesc": "Afișează informații despre baterie când deschideți caseta căștilor AirPods deja conectate la acest PC."
   }
 }
