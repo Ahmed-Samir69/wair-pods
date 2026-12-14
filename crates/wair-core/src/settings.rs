@@ -347,6 +347,8 @@ pub struct Settings {
     pub ear_detection: BTreeMap<u64, bool>,
     /// Missing means off.
     pub allow_off: BTreeMap<u64, bool>,
+    /// The heart-rate switch (issue #34). Missing means off.
+    pub heart_rate: BTreeMap<u64, bool>,
     pub mic_side: BTreeMap<u64, MicSide>,
     pub pod_settings: BTreeMap<u64, PodSettings>,
     /// Install date (UTC, ISO 8601 as .NET writes it) of each pair's Windows device entry.
@@ -633,7 +635,7 @@ impl Settings {
                 _ => r.warn(format!("stemModes.{}: {v} invalid (needs 2+ of Off, NC, Transparency, Adaptive), using the default", mac::format(a))),
             }
         }
-        for (key, map) in [("earDetection", &mut s.ear_detection), ("allowOff", &mut s.allow_off)] {
+        for (key, map) in [("earDetection", &mut s.ear_detection), ("allowOff", &mut s.allow_off), ("heartRate", &mut s.heart_rate)] {
             for (a, v) in r.per_pair(&root, key) {
                 match v.as_bool() {
                     Some(b) => {
@@ -714,6 +716,10 @@ impl Settings {
         root.insert("stemModes".into(), per_pair_json(&self.stem_modes, |m| dotnet::write_flags(m.0.into(), StemModes::NAMES)));
         root.insert("earDetection".into(), per_pair_json(&self.ear_detection, |b| Value::from(*b)));
         root.insert("allowOff".into(), per_pair_json(&self.allow_off, |b| Value::from(*b)));
+        // Ours only (the C# app has no such field): written once set, so its files round-trip.
+        if !self.heart_rate.is_empty() {
+            root.insert("heartRate".into(), per_pair_json(&self.heart_rate, |b| Value::from(*b)));
+        }
         root.insert("micSide".into(), per_pair_json(&self.mic_side, |m| dotnet::write_enum(*m as u32, MIC_SIDE_NAMES)));
         root.insert("podSettings".into(), per_pair_json(&self.pod_settings, pod_json));
         root.insert("pairingDates".into(), per_pair_json(&self.pairing_dates, |d| Value::from(d.clone())));

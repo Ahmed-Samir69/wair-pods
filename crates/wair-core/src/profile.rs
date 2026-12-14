@@ -111,6 +111,9 @@ impl Persist for Profile {
     fn mic_side(&self, a: u64) -> MicSide { self.lock().settings.mic_side.get(&a).copied().unwrap_or_default() }
     fn allow_off(&self, a: u64) -> bool { self.lock().settings.allow_off.get(&a).copied().unwrap_or(false) }
     fn stem_modes(&self, a: u64) -> StemModes { self.lock().settings.stem_modes.get(&a).copied().unwrap_or(StemModes::DEFAULT) }
+    fn heart_rate(&self, a: u64) -> bool { self.lock().settings.heart_rate.get(&a).copied().unwrap_or(false) }
+
+    fn set_heart_rate(&self, a: u64, on: bool) -> io::Result<()> { self.update(|s| s.settings.heart_rate.insert(a, on) != Some(on)).map(drop) }
 
     fn set_ear_detection(&self, a: u64, on: bool) -> io::Result<()> {
         self.update(|s| s.settings.ear_detection.insert(a, on) != Some(on)).map(drop)

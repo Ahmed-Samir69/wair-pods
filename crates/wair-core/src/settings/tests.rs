@@ -56,6 +56,16 @@ fn fixture_values() {
 }
 
 #[test]
+fn the_heart_rate_switch_round_trips() {
+    let (mut s, _) = parse("{}");
+    assert!(!s.to_json().contains("heartRate"), "absent until set, as in the C# app's files");
+    s.heart_rate.insert(0x00AA_0000_0001, true);
+    let (back, warnings) = parse(&s.to_json());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(back.heart_rate[&0x00AA_0000_0001]);
+}
+
+#[test]
 fn empty_file_is_all_defaults() {
     let (s, warnings) = parse("{}");
     assert!(warnings.is_empty(), "{warnings:?}");

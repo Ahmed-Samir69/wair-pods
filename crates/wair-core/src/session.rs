@@ -41,6 +41,9 @@ pub trait Persist: Send + Sync + 'static {
     /// Missing means off.
     fn allow_off(&self, address: u64) -> bool;
     fn stem_modes(&self, address: u64) -> StemModes;
+    /// The heart-rate switch; missing means off.
+    fn heart_rate(&self, address: u64) -> bool;
+    fn set_heart_rate(&self, address: u64, on: bool) -> io::Result<()>;
     fn set_ear_detection(&self, address: u64, on: bool) -> io::Result<()>;
     fn set_mic_side(&self, address: u64, side: MicSide) -> io::Result<()>;
     fn set_allow_off(&self, address: u64, on: bool) -> io::Result<()>;
@@ -218,7 +221,8 @@ impl Session {
         state.set_setting(setting::EAR_DETECTION, aap::bool_byte(persist.ear_detection(a)));
         state.set_setting(setting::MIC_SIDE, persist.mic_side(a) as u8);
         state.set_setting(setting::ALLOW_OFF, aap::bool_byte(persist.allow_off(a)));
-        let resume = options.carry_over.as_ref().is_some_and(|p| p.heart_rate != HeartRateStatus::Off);
+        // Heart rate ran in the session this one replaces, or was left on (issue #34).
+        let resume = options.carry_over.as_ref().map_or_else(|| persist.heart_rate(a), |p| p.heart_rate != HeartRateStatus::Off);
         if let Some(previous) = options.carry_over {
             state.carry_over(previous);
         }
@@ -410,7 +414,16 @@ impl Session {
 
     /// Starts (3 attempts of 12 s each for a first reading) or stops the heart-rate stream. A stop
     /// waits for a running start, so the last call wins.
-    pub fn set_heart_rate(&self, on: bool) -> Result<bool, CommandError> { self.inner.set_heart_rate(on) }
+    /// Also remembered for the next attach.
+    pub fn set_heart_rate(&self, on: bool) -> Result<bool, CommandError> {
+        let result = self.inner.set_heart_rate(on);
+        if (matches!(result, Ok(true)) || (!on && result.is_ok()))
+            && let Err(e) = self.inner.persist.set_heart_rate(self.inner.address, on)
+        {
+            log::warn!("heart rate switch not saved: {e}");
+        }
+        result
+    }
 }
 
 impl Drop for Session {
@@ -632,7 +645,7 @@ impl Inner {
             let _ = i.finish_initial_report();
         });
         if resume_heart_rate {
-            log::info!("init: starting heart rate again (it ran in the session this one replaced)");
+            log::info!("init: starting heart rate again (it was on)");
             if let Err(e) = self.set_heart_rate(true) {
                 log::warn!("init: heart rate not started: {e:?}");
             }

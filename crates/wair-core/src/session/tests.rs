@@ -19,6 +19,7 @@ struct Stored {
     mic_side: MicSide,
     allow_off: Option<bool>,
     stem_modes: Option<StemModes>,
+    heart_rate: bool,
     keys: Option<ProximityKeys>,
     saves: Vec<&'static str>,
 }
@@ -46,6 +47,14 @@ impl Persist for FakeStore {
     fn mic_side(&self, _: u64) -> MicSide { self.get().mic_side }
     fn allow_off(&self, _: u64) -> bool { self.get().allow_off.unwrap_or(false) }
     fn stem_modes(&self, _: u64) -> StemModes { self.get().stem_modes.unwrap_or(StemModes::DEFAULT) }
+    fn heart_rate(&self, _: u64) -> bool { self.get().heart_rate }
+
+    fn set_heart_rate(&self, _: u64, on: bool) -> io::Result<()> {
+        let mut s = self.get();
+        s.heart_rate = on;
+        s.saves.push("heart rate");
+        Ok(())
+    }
 
     fn set_ear_detection(&self, _: u64, on: bool) -> io::Result<()> {
         let mut s = self.get();
@@ -397,6 +406,22 @@ fn a_stream_that_goes_quiet_is_requested_again() {
     eventually("streaming again", || rig.session.state().heart_rate_bpm == Some(68));
     assert_eq!(rig.session.state().heart_rate, HeartRateStatus::Streaming);
     assert_eq!(rig.session.set_heart_rate(false), Ok(true));
+}
+
+/// Issue #34: the switch is remembered and heart rate starts again on the next attach.
+#[test]
+fn the_heart_rate_switch_is_remembered() {
+    let store = FakeStore::with("A3063", |_| {});
+    let rig = Rig::start(airpods(), store.clone());
+    rig.attached();
+    assert_eq!(rig.session.set_heart_rate(true), Ok(true));
+    assert!(store.get().heart_rate);
+    rig.session.close();
+
+    let rig = Rig::start(airpods(), store.clone());
+    eventually("resumed", || rig.pair.written().contains(&aap::HEART_RATE_POWER_ON.to_vec()));
+    assert_eq!(rig.session.set_heart_rate(false), Ok(true));
+    assert!(!store.get().heart_rate);
 }
 
 #[test]
