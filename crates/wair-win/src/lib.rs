@@ -2,24 +2,33 @@
 //!
 //! - [`aap`]: opening an AAP channel through the service; the pipe as a session transport.
 //! - [`aes`]: AES-128 blocks through CNG, for nearby pairs' proximity adverts.
+//! - [`audio`]: a pair's audio: default output, the driver's one-shot connect and disconnect.
+//! - [`ble`]: the passive BLE scan for nearby pairs' proximity adverts.
 //! - [`bluetooth`]: paired devices without paging, their Hands-Free service, device lists and install dates.
+//! - [`default_output`]: changes of Windows' default sound output.
 //! - [`dpapi`]: encrypting `keys.bin` for the current user, as the C# app does.
 //! - [`pipe`]: the client end of the service's named pipes (`WPods.Aap`, `WPods.Mic`,
 //!   `WPods.Service`), in message mode, refusing a pipe the service does not own.
 //! - [`link`]: the paired AirPods and their link state, from Windows' device notifications.
 //! - [`platform`]: Windows for the connection manager.
+//! - [`runtime`]: link, connection manager, nearby logic and BLE scan wired together for the app.
 //! - [`language`]: the user's Windows display language, to pick a translation.
 
 #![cfg(windows)]
 
 pub mod aap;
 pub mod aes;
+pub mod audio;
+pub mod ble;
 pub mod bluetooth;
+mod com;
+pub mod default_output;
 pub mod dpapi;
 pub mod language;
 pub mod link;
 pub mod pipe;
 pub mod platform;
+pub mod runtime;
 
 /// A wide, NUL-terminated copy of `s`.
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() }

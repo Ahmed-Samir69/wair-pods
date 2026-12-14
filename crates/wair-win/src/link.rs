@@ -33,6 +33,8 @@ pub enum LinkEvent {
     Changed(u64, bool),
     /// A pair was paired or unpaired (its first AAP service devnode appeared or its last one went).
     DevicesChanged,
+    /// A radio arrived (plugged in or switched back on): the BLE scan needs a restart.
+    RadioArrived,
 }
 
 // CM_NOTIFY_EVENT_DATA (x64): EventGuid/ClassGuid @8, SymbolicLink @24 (interface), NameOffset @24,
@@ -111,7 +113,10 @@ impl BluetoothLink {
                 .spawn(move || {
                     for w in rx {
                         match w {
-                            Work::AddRadio(path) => inner.add_radio(path),
+                            Work::AddRadio(path) => {
+                                inner.add_radio(path);
+                                inner.emit(LinkEvent::RadioArrived);
+                            }
                             Work::RemoveRadio(n) => inner.remove_radio(n),
                             Work::AddDevice(id) => inner.add_device(&id, true),
                             Work::RemoveDevice(id) => inner.remove_device(&id),

@@ -1,5 +1,6 @@
-//! Runs the Bluetooth link and the connection manager without an interface, against the
-//! installed service, and logs what happens.
+//! Runs the app's core (Bluetooth link, connection manager, nearby logic, BLE scan) without an
+//! interface, against the installed service, and logs what happens. Opening an AirPods case nearby
+//! shows its adverts and, with the link down, an offer.
 //!
 //!   cargo run -p wair-win --example headless -- [--seconds N] [--real-profile] [--apply-hands-free]
 //!
@@ -9,16 +10,17 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use wair_core::connection::{ConnectionManager, LinkDevice, ManagerEvent, Platform};
+use wair_core::connection::{LinkDevice, ManagerEvent, Platform};
+use wair_core::nearby::NearbyEvent;
 use wair_core::device::Change;
 use wair_core::profile::Profile;
 use wair_core::session::{Event, Timings, Transport};
 use wair_core::settings::SettingsStore;
-use wair_win::link::LinkEvent;
 use wair_win::platform::WinPlatform;
+use wair_win::runtime::{AppEvent, Runtime};
 
 struct Logger(Instant);
 
@@ -88,25 +90,24 @@ fn main() {
     }
     let profile = Arc::new(Profile::new(store, |b| wair_win::dpapi::protect(b).ok()));
 
-    let manager: Arc<OnceLock<Weak<ConnectionManager>>> = Arc::new(OnceLock::new());
-    let m = manager.clone();
-    let windows = WinPlatform::start(move |e| {
-        let Some(m) = m.get().and_then(Weak::upgrade) else { return };
-        match e {
-            LinkEvent::Changed(a, up) => m.link_changed(a, up),
-            LinkEvent::DevicesChanged => m.link_devices_changed(),
-        }
-    });
-    let platform: Arc<dyn Platform> = Arc::new(Guarded { windows, hands_free });
-    let conn = Arc::new(ConnectionManager::start(profile, platform, Timings::default(), |e| match e {
-        ManagerEvent::Session(a, Event::Changed(c)) if c != Change::BATTERY => {
+    let mut runtime = Runtime::start(profile, |windows| Arc::new(Guarded { windows, hands_free }), Timings::default(), |e| match e {
+        AppEvent::Manager(ManagerEvent::Session(a, Event::Changed(c))) if c != Change::BATTERY => {
             log::info!("session {}: changed {:#06X}", wair_core::mac::format(a), c.0)
         }
-        ManagerEvent::Session(_, Event::Packet(_) | Event::Changed(_) | Event::VoiceData(_)) => {}
-        ManagerEvent::DevicesChanged => {}
+        AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::Changed(_) | Event::VoiceData(_))) => {}
+        AppEvent::Manager(ManagerEvent::DevicesChanged) => {}
+        AppEvent::Nearby(NearbyEvent::CaseUpdated(c)) => log::info!(
+            "case {}: lid {}, bud in case {}, L {:?} R {:?} case {:?}",
+            wair_core::mac::format(c.address),
+            if c.lid_open { "open" } else { "closed" },
+            c.bud_in_case,
+            c.batteries.left.percent,
+            c.batteries.right.percent,
+            c.batteries.case.percent
+        ),
         e => log::info!("event: {e:?}"),
-    }));
-    manager.set(Arc::downgrade(&conn)).ok();
+    });
+    let conn = runtime.manager.clone();
 
     std::thread::sleep(Duration::from_secs(seconds));
     for d in conn.devices() {
@@ -124,6 +125,9 @@ fn main() {
         let st = s.state();
         log::info!("session: status {:?}, listening mode {:?}, left {:?}, right {:?}", st.status, st.listening_mode(), st.left_battery(), st.right_battery());
     }
-    conn.stop();
+    for o in runtime.nearby.offers() {
+        log::info!("offer {}: {} {:?}", wair_core::mac::format(o.address), o.model.name, o.state);
+    }
+    runtime.stop();
     log::info!("stopped");
 }

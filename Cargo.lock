@@ -3225,6 +3225,8 @@ dependencies = [
  "log",
  "wair-core",
  "wair-ipc",
+ "windows",
+ "windows-core",
  "windows-sys 0.61.2",
 ]
 

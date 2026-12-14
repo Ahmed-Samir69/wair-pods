@@ -7,7 +7,7 @@ use wair_core::connection::{LinkDevice, Platform};
 use wair_core::session::Transport;
 
 use crate::link::{BluetoothLink, LinkEvent};
-use crate::{aap, bluetooth};
+use crate::{aap, audio, bluetooth};
 
 /// ERROR_GEN_FAILURE, for a pipe error without a Win32 code.
 const ERROR_GEN_FAILURE: u32 = 31;
@@ -38,15 +38,9 @@ impl Platform for WinPlatform {
         }
     }
 
-    /// Needs the Core Audio part of the audio phase; until then the session never follows the
-    /// default output on its own (as when the C# helper cannot tell).
-    fn is_default_output(&self, _: u64) -> Option<bool> { None }
+    fn is_default_output(&self, address: u64) -> Option<bool> { audio::is_default_output(address).ok() }
 
-    /// Needs the audio-link disconnect of the audio phase; until then a Disconnect is refused by
-    /// Windows' side and the pair is attached again.
-    fn disconnect_audio(&self, _: u64) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "disconnecting the audio link comes with the audio phase"))
-    }
+    fn disconnect_audio(&self, address: u64) -> io::Result<()> { audio::disconnect(address) }
 
     fn set_hands_free(&self, address: u64, enabled: bool, changing: &mut dyn FnMut()) -> io::Result<()> {
         bluetooth::set_hands_free(address, enabled, changing)

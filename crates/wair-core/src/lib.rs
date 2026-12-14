@@ -9,6 +9,7 @@
 //! - [`session`]: one open AAP channel: the attach sequence, the read loop and the commands.
 //! - [`profile`]: the settings store shared between threads, saved on every change.
 //! - [`proximity`]: reading the batteries of nearby pairs from their BLE adverts.
+//! - [`nearby`]: the nearby popup: which pairs to offer for connecting, from their adverts.
 //! - [`mac`]: Bluetooth addresses as the settings write them.
 
 #![forbid(unsafe_code)]
@@ -19,6 +20,7 @@ pub mod device;
 pub mod locale;
 pub mod mac;
 pub mod models;
+pub mod nearby;
 pub mod profile;
 pub mod proximity;
 pub mod session;

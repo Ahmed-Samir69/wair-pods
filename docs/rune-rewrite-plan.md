@@ -116,7 +116,7 @@ type) falls back alone, where the C# reader resets the whole file. `wair-win` us
 (already in the tree through Rune) rather than `windows`; the Bluetooth, SetupAPI, BLE and media
 wrappers come with the phases that use them.
 
-## Phase 2 progress (2026-12-14)
+## Phase 2 results (2026-12-14)
 
 | Piece | Where | Checked by |
 | --- | --- | --- |
@@ -127,6 +127,11 @@ wrappers come with the phases that use them.
 | Settings shared between threads, pairing dates as .NET writes them | `wair-core::profile` | 2 tests; this PC's install date formats exactly as the C# app stored it |
 | Connection manager (`ConnectionManager.cs`): attach order, retries, give-up and slow retries, re-attach after no report, follow the default output, user connect and disconnect, re-pair detection, Hands-Free on attach, HD voice | `wair-core::connection`, one worker thread with a command queue, Windows behind a `Platform` trait | 15 tests against fake Windows and fake pairs |
 | Bluetooth link (`BluetoothLink.cs`), Hands-Free, install dates | `wair-win::link`, `bluetooth`, `platform` | 2 ignored live tests listing this PC's pairs |
+| Nearby popup logic (`NearbyService.cs`): offers on lid opening, dismissal, gone after 45 s, connect with a 10 s budget, case-opened edge | `wair-core::nearby`, behind a `NearbyHost` trait | 14 tests with a XOR stand-in for AES and scaled timings |
+| BLE watcher (`wpn_ble_start`) | `wair-win::ble`, the `windows` crate's `BluetoothLEAdvertisementWatcher`, passive, filtered to Apple type 0x07 | ignored live test `live_ble_hears_proximity_adverts` |
+| Default output, audio one-shot connect and disconnect (`wpn_audio_is_default_output`, `wpn_bt_connect_audio`, `wpn_bt_disconnect_audio`) | `wair-win::audio` (Core Audio, device topology, `IKsControl`), container ID from `bluetooth::container_id` | ignored live test: finds this PC's pair's container and its A2DP filter |
+| Following the default output (`DefaultOutputWatcher.cs`) | `wair-win::default_output` (`IMMNotificationClient`), decision in `runtime` | build only; needs two linked pairs |
+| Everything wired together | `wair-win::runtime`: one `AppEvent` stream for the app | the headless example |
 
 Live, read-only: the `WPods.Aap` pipe connects, passes the owner check and answers the hello; with
 the pair away the service answered 1167. A live session needs the pair connected and the C# app
@@ -135,15 +140,12 @@ not holding the channel (it answers 170 while it does), so it waits for the conn
 The session adds `Event::Ended` (the C# owner learns of the end from its read task) and a pipe
 cancel that also fails calls started after it.
 
-`cargo run -p wair-win --example headless` runs the real link and manager against the installed
-service on a copy of the profile, logging Hands-Free changes instead of making them. On this PC it
-finds the paired pair with its link down and opens nothing (no paging).
+`cargo run -p wair-win --example headless` runs the whole core (link, manager, nearby logic, BLE
+scan) against the installed service on a copy of the profile, logging Hands-Free changes instead
+of making them. On this PC it finds the paired pair with its link down and opens nothing (no paging).
 
-Two platform calls wait for the audio phase, because the C# app gets them from the C++ helper:
-whether a pair is the default output (until then the session does not follow it on its own) and
-dropping the audio link on Disconnect (until then Windows' side refuses and the pair is attached
-again). Still to come in this phase: the BLE `NearbyService`, through the `windows` crate's
-advertisement watcher (already in the tree through Rune).
+The helper DLL calls the core needed are now Rust; `wpods_native.dll` keeps only the media pause
+and resume, the Hands-Free mic check and FTZ/DAZ, which belong to the audio phase.
 
 ## Risks
 

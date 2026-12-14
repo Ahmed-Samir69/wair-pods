@@ -16,7 +16,8 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_Parent, CM_LOCATE_DEVNODE_NORMAL, CM_LOCATE_DEVNODE_PHANTOM, CM_Locate_DevNodeW, CR_BUFFER_SMALL, CR_SUCCESS,
 };
 use windows_sys::Win32::Devices::Properties::{
-    DEVPKEY_Device_FirstInstallDate, DEVPKEY_Device_InstallDate, DEVPKEY_Device_InstanceId, DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_STRING,
+    DEVPKEY_Device_ContainerId, DEVPKEY_Device_FirstInstallDate, DEVPKEY_Device_InstallDate, DEVPKEY_Device_InstanceId, DEVPROP_TYPE_FILETIME,
+    DEVPROP_TYPE_GUID, DEVPROP_TYPE_STRING,
 };
 use windows_sys::Win32::Foundation::{CloseHandle, DEVPROPKEY, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
@@ -275,6 +276,20 @@ pub fn install_date(address: u64) -> Option<u64> {
         _ => connected_entry(address, &entries)?,
     };
     install_date_of(entry)
+}
+
+/// The container ID of the pair's present `BTHENUM\DEV_<address>` devnode, shared by its audio
+/// endpoints. Non-present entries from earlier pairings carry the same address and are skipped.
+pub fn container_id(address: u64) -> Option<GUID> {
+    device_ids(&entry_prefix(address), true).iter().find_map(|id| {
+        let node = locate(id, false)?;
+        let mut value = GUID::from_u128(0);
+        let mut kind = 0u32;
+        let mut size = size_of::<GUID>() as u32;
+        // SAFETY: the buffer is one GUID and `size` says so.
+        let r = unsafe { CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_ContainerId, &mut kind, (&raw mut value).cast(), &mut size, 0) };
+        (r == CR_SUCCESS && kind == DEVPROP_TYPE_GUID).then_some(value)
+    })
 }
 
 /// Whether any of the device's entries, present or not (one per radio used), has install date `date`.

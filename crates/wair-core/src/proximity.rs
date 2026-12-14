@@ -54,7 +54,7 @@ pub fn irk_cipher_key(irk: &[u8; 16]) -> [u8; 16] {
 
 /// Bluetooth Core Vol 3 Part H 2.2.2: the low 24 bits (hash) equal ah(IRK, prand = the next 24 bits).
 /// `irk` is a cipher keyed with [`irk_cipher_key`].
-pub fn resolves(irk: &impl BlockCipher, address: u64) -> bool {
+pub fn resolves(irk: &(impl BlockCipher + ?Sized), address: u64) -> bool {
     let mut block = [0u8; 16];
     block[13] = (address >> 40) as u8;
     block[14] = (address >> 32) as u8;
@@ -68,7 +68,7 @@ pub fn resolves(irk: &impl BlockCipher, address: u64) -> bool {
 /// 10 %): no level disagrees and at least one agrees. Otherwise `None` (tampered, or not this
 /// pair). A decrypted level that is neither valid nor 0xFF (absent) keeps `previous`'s value.
 /// `enc_key` is a cipher keyed with the ENC_KEY as received.
-pub fn read_batteries(data: &[u8], enc_key: &impl BlockCipher, single: bool, previous: &PodBatteries) -> Option<PodBatteries> {
+pub fn read_batteries(data: &[u8], enc_key: &(impl BlockCipher + ?Sized), single: bool, previous: &PodBatteries) -> Option<PodBatteries> {
     let left_first = data[5] & 0x20 != 0;
     let low = data[6] & 0x0F;
     let high = data[6] >> 4;
