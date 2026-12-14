@@ -374,7 +374,7 @@ fn demo_state() -> State {
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
         pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
-        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false, first_run: false, last_used: Some(address), theme: theme_arg() },
+        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), language: "system".into(), startup: false, first_run: false, last_used: Some(address), theme: theme_arg() },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -484,6 +484,7 @@ fn idle_glyph() -> tray_glyph::Glyph {
         device: tray_glyph::Device::Buds,
         level: None,
         charging: false,
+        percent: false,
     }
 }
 

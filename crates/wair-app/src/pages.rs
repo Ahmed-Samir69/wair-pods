@@ -440,6 +440,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
 
     let startup = prefs.startup;
     let case_popup = prefs.case_popup;
+    let tray_percent = prefs.tray_percent;
     let language = i18n::languages()
         .into_iter()
         .find(|l| l.code == prefs.language)
@@ -453,6 +454,10 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
         switch_row("case-popup", &t("windows.casePopup"), Some(&t("windows.casePopupDesc")), case_popup, move |s| {
             s.snap.prefs.case_popup = !case_popup;
             command(move |c| c.set_case_popup(!case_popup));
+        }),
+        switch_row("tray-percent", &t("windows.trayPercent"), Some(&t("windows.trayPercentDesc")), tray_percent, move |s| {
+            s.snap.prefs.tray_percent = !tray_percent;
+            command(move |c| c.set_tray_percent(!tray_percent));
         }),
         choice_row("theme", &t("windows.theme"), &t("windows.themeDesc"), &names(&["windows.themeLight", "windows.themeDark", "windows.themeAuto"]),
             THEMES.iter().position(|&th| th == prefs.theme).or(Some(2)), pick_theme),

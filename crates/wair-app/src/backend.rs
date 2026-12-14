@@ -54,6 +54,8 @@ pub struct Pair {
 pub struct Prefs {
     /// The case card for a pair connected here.
     pub case_popup: bool,
+    /// The battery percentage in the tray icon.
+    pub tray_percent: bool,
     /// "system" or a locale code.
     pub language: String,
     /// "Start with Windows".
@@ -350,6 +352,7 @@ impl Core {
             let ui = &store.settings.ui;
             Prefs {
                 case_popup: ui.show_case_popup != Some(false),
+                tray_percent: ui.tray_percent == Some(true),
                 language: ui.language.clone(),
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
@@ -477,6 +480,14 @@ impl Core {
         self.save_ui("case popup", |ui| {
             let changed = ui.show_case_popup != Some(on);
             ui.show_case_popup = Some(on);
+            changed
+        });
+    }
+
+    pub fn set_tray_percent(&self, on: bool) {
+        self.save_ui("tray percent", |ui| {
+            let changed = ui.tray_percent != Some(on);
+            ui.tray_percent = Some(on);
             changed
         });
     }

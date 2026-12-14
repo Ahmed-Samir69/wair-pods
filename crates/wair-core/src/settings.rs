@@ -131,6 +131,8 @@ pub struct UiPrefs {
     pub dismissed_update: Option<String>,
     pub mixer_hide_disconnected: bool,
     pub mixer_hide_disabled: bool,
+    /// The battery percentage in the tray icon (issue #15); ours only, `None` means off.
+    pub tray_percent: Option<bool>,
 }
 
 impl Default for UiPrefs {
@@ -145,6 +147,7 @@ impl Default for UiPrefs {
             dismissed_update: None,
             mixer_hide_disconnected: false,
             mixer_hide_disabled: false,
+            tray_percent: None,
         }
     }
 }
@@ -492,6 +495,7 @@ impl Reader {
             dismissed_update: Self::opt_string(o, "dismissedUpdate"),
             mixer_hide_disconnected: self.bool(o, "mixerHideDisconnected", false, "ui"),
             mixer_hide_disabled: self.bool(o, "mixerHideDisabled", false, "ui"),
+            tray_percent: self.opt_bool(o, "trayPercent", "ui"),
         }
     }
 
@@ -758,7 +762,7 @@ fn number(n: f64) -> Value {
 fn opt<T: Into<Value>>(v: Option<T>) -> Value { v.map_or(Value::Null, Into::into) }
 
 fn ui_json(u: &UiPrefs) -> Value {
-    Value::Object(Map::from_iter([
+    let mut map = Map::from_iter([
         ("theme".into(), u.theme.clone().into()),
         ("useAccent".into(), u.use_accent.into()),
         ("showCasePopup".into(), opt(u.show_case_popup)),
@@ -768,7 +772,12 @@ fn ui_json(u: &UiPrefs) -> Value {
         ("dismissedUpdate".into(), opt(u.dismissed_update.clone())),
         ("mixerHideDisconnected".into(), u.mixer_hide_disconnected.into()),
         ("mixerHideDisabled".into(), u.mixer_hide_disabled.into()),
-    ]))
+    ]);
+    // Ours only: written once set, so the C# app's files round-trip.
+    if let Some(on) = u.tray_percent {
+        map.insert("trayPercent".into(), on.into());
+    }
+    Value::Object(map)
 }
 
 fn mic_json(m: &MicConfig) -> Value {

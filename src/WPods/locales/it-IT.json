@@ -350,6 +350,8 @@
     "popup.caseA11y": "{name}. Custodia aperta. Informazioni sulla batteria.",
     "windows.casePopup": "Popup custodia AirPods",
     "windows.casePopupDesc": "Mostra le batterie quando apri la custodia degli AirPods già collegati a questo PC.",
+    "windows.trayPercent": "Percentuale batteria nell'area di notifica",
+    "windows.trayPercentDesc": "Mostra il numero dentro l'anello della batteria nell'icona, quando l'icona è abbastanza grande.",
     "popup.openMain": "Apri wpods",
     "popup.openMainHint": "Apri wpods (Ctrl+O)",
     "popup.connectedA11y": "{name} connessi. Informazioni sulla batteria."
