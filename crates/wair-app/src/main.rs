@@ -63,6 +63,7 @@ enum Page {
     Windows,
     Language,
     Legal,
+    Pair,
 }
 
 impl Page {
@@ -74,6 +75,7 @@ impl Page {
             Page::Windows => Some("windows.title"),
             Page::Language => Some("lang.title"),
             Page::Legal => Some("legal.title"),
+            Page::Pair => Some("pair.title"),
         }
     }
 
@@ -279,10 +281,16 @@ pub(crate) fn switch(on: bool) -> El {
 }
 
 fn no_pairs(p: &ui::Pal) -> El {
-    glass(col().key("empty").w_full().padding(24.0).gap(8.0).items_center(), 28.0, p)
+    glass(col().key("empty").w_full().padding(24.0).gap(12.0).items_center(), 28.0, p)
         .child(label(&t("empty.title"), 18.0, 660.0, INK.alpha(0.9)))
         .child(text(t("empty.body"))
             .font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.6)).wrap().align(Align::Center).w(300.0))
+        .child(ui::primary("open-bluetooth", &t("empty.openBluetooth"), false).w(260.0)
+            .on_press(|_: &mut State| pages::launch("ms-settings:bluetooth")))
+        .child(row().key("to-pair").px(10.0).py(6.0).radius(8.0).hover_fill(INK.alpha(0.05))
+            .role("link").label(t("menu.pairNew"))
+            .on_press(|s: &mut State| s.page = Page::Pair)
+            .child(label(&t("menu.pairNew"), 13.0, 600.0, blue())))
 }
 
 fn toast_bar(s: &State) -> Option<El> {
@@ -307,16 +315,20 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     // Controls and Hearing need the pair's live settings; without them the window goes home.
     let live = shown(s).filter(|d| d.conn == Conn::Connected).and(s.snap.live.as_ref());
     let page = if s.page.needs_live() && live.is_none() { Page::Home } else { s.page };
+    // The welcome page comes first; only the terms it links to show over it.
+    let welcome = s.snap.prefs.first_run && page != Page::Legal;
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
     let mut content = col().key(format!("content-{page:?}")).w_full().gap(16.0).padding(18.0).pt(0.0);
     match (page, shown(s), live) {
+        _ if welcome => content = content.children(pages::first_run(&s.snap.prefs, &p)),
+        (Page::Pair, ..) => content = content.children(pages::pair_guide(&p)),
         (Page::Controls, _, Some(live)) => content = content.children(pages::controls(live, &p)),
         (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
         (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &p)),
         (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
         (Page::Legal, ..) => content = content.children(pages::legal(&p)),
         (_, Some(d), _) => {
-            content = content.child(device_card(s, d, &p));
+            content = content.children(pages::pair_picker(&s.snap.pairs, d.address, &p)).child(device_card(s, d, &p));
             if let Some(live) = live {
                 let max = popup::art_of(d.model.art) == "max";
                 content = content
@@ -328,13 +340,13 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
         (_, None, _) => content = content.child(no_pairs(&p)).children(pages::more(None, &p)),
     }
-    if page == Page::Home {
+    if page == Page::Home && !welcome {
         content = content.child(pages::legal_foot());
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
     el().key("root").w_full().h_full().child(backdrop(w, h))
         .child(col().w_full().h_full()
-            .child(header(cx.chrome_insets().trailing, page))
+            .child(header(cx.chrome_insets().trailing, if welcome { Page::Home } else { page }))
             .child(scroller)
             .children(toast_bar(s).map(|t| row().w_full().px(18.0).pb(18.0).child(t))))
 }
@@ -352,7 +364,7 @@ fn demo_state() -> State {
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
         pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
-        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false },
+        prefs: backend::Prefs { case_popup: true, language: "system".into(), startup: false, first_run: false },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -385,9 +397,21 @@ fn demo_state() -> State {
         Some("windows") => Page::Windows,
         Some("language") => Page::Language,
         Some("legal") => Page::Legal,
+        Some("pair") => Page::Pair,
         _ => Page::Home,
     };
-    State { page, ..state_from(snap) }
+    let mut s = State { page, ..state_from(snap) };
+    s.snap.prefs.first_run = args.iter().any(|a| a == "--first-run");
+    if args.iter().any(|a| a == "--two-pairs") {
+        let max = wair_core::models::from_proximity_id(0x200A).unwrap_or(&wair_core::models::UNKNOWN);
+        s.snap.pairs.push(Pair { address: 0x0066_7788_99AA, name: "AirPods Max".into(), model: max, conn: Conn::NotConnected, hands_free_off: false, stereo_mic: false });
+    }
+    if args.iter().any(|a| a == "--no-pairs") {
+        s.snap.pairs.clear();
+        s.snap.live = None;
+        s.selected = None;
+    }
+    s
 }
 
 fn state_from(snap: Snapshot) -> State {

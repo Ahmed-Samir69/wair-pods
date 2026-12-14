@@ -71,6 +71,8 @@ icon_svg!(CHECK, r#"<path d="M5.5 12.5l4.2 4.2L18.5 8" fill="none" stroke="curre
 icon_svg!(MINUS, r#"<path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
 icon_svg!(PLUS, r#"<path d="M6 12h12M12 6v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
 icon_svg!(EXTERNAL, r#"<path d="M13.5 5.5H18.5V10.5M18.5 5.5L11 13M16.5 13.5v4a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V9.5A1.5 1.5 0 0 1 7 8h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon_svg!(TRAY, r#"<rect x="3" y="4.5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 20h7M12 16.5V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#);
+icon_svg!(POWER, r#"<path d="M12 3.5v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.2 6.6a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
 icon_svg!(BOLT, r#"<path d="M13.5 2L5 13.5h6L10 22l9-12h-6z" fill="currentColor"/>"#);
 icon_svg!(WARNING, r#"<path d="M12 3.8l9 15.7H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.8v4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.25" fill="currentColor"/>"#);
 icon_svg!(BUD_LEFT, r#"<circle cx="9.5" cy="7.5" r="5" fill="currentColor"/><rect x="10.6" y="8.5" width="3.8" height="13" rx="1.9" fill="currentColor"/>"#);

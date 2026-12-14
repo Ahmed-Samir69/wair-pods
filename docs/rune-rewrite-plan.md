@@ -175,8 +175,15 @@ Until this app replaces the C# one it works on a copy of the profile (`--real-pr
 one). `--demo` shows a connected pair with simulated settings. Dependencies build at opt-level 2 in
 dev, since unoptimized the popup lagged.
 
-Still to port: Hearing Assistance, Windows settings (mic modes, mixer, hotkeys, language), legal,
-first run, pair guide, unsupported adapter and restart pages; OSD; the tray's live glyph; dark theme.
+| Hearing Assistance: Hearing Aid, Media Assist (music, calls); off and dimmed until hearing is set up on an iPhone | `wair-app::pages::hearing` | `--demo --page hearing`; live shows them off (not set up) |
+| Windows settings: Hands-Free per pair, Start with Windows (HKCU Run `wair-pods`, also a tray check item), case popup, language | `wair-app::pages::windows`, `wair-win::startup` | `--demo --page windows` |
+| Language: every locale by its own name; picking one redraws the window and tray at once | `wair-app::pages::language` | `--demo --page language` |
+| Legal page and home's footer; notices and licence open in the default viewer | `wair-app::pages::legal` | `--demo --page legal` |
+| First run (Start with Windows, terms), empty state (Bluetooth settings, pairing), pair guide, pair picker | `wair-app::pages` | `--demo --first-run`, `--no-pairs`, `--page pair`, `--two-pairs` |
+
+Still to port: with phase 4, the mic modes, mixer, HD voice, latency, hotkeys, enhancement and the
+first run's microphone line; with the service, the unsupported adapter and restart pages; the OSD,
+the tray's live glyph and the dark theme.
 
 ## Risks
 

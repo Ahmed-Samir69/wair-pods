@@ -67,7 +67,7 @@ fn switch_base(key: &str, title: &str, desc: Option<&str>, on: bool) -> El {
 }
 
 /// A switch that can't change now: dimmed, and presses do nothing.
-fn switch_disabled(key: &str, title: &str, desc: Option<&str>, on: bool) -> El { switch_base(key, title, desc, on).opacity(0.45) }
+fn switch_disabled(key: &str, title: &str, desc: Option<&str>, on: bool) -> El { switch_base(key, title, desc, on).opacity(0.45).disabled(true) }
 
 /// Equal options side by side, the picked one raised.
 fn segmented(key: &str, names: &[String], at: Option<usize>, pick: fn(&mut State, usize)) -> El {
@@ -564,4 +564,93 @@ pub fn legal(p: &Pal) -> Vec<El> {
         legal_section("legal-contact", "legal.contactTitle", "legal.contactBody", None, p),
     ];
     std::iter::once(adapter).chain(sections.into_iter().flatten()).collect()
+}
+
+// ---- first run, pairing, the pair picker ------------------------------------------------------
+
+/// Opens a Windows settings page (`ms-settings:` and the like) the way the shell does.
+pub fn launch(uri: &str) {
+    if let Err(e) = std::process::Command::new("explorer.exe").arg(uri).spawn() {
+        log::warn!("{uri} not opened: {e}");
+    }
+}
+
+/// An icon in a soft tile, a title and a line under it.
+fn fact(key: &str, glyph: &'static rune::Icon, title: &str, desc: &str, end: Option<El>) -> El {
+    row().key(key.to_string()).w_full().gap(14.0).center_y()
+        .child(row().size(40.0, 40.0).center().radius(12.0).continuous_corners().fill(blue().alpha(0.12))
+            .child(icon(glyph, 20.0).color(blue())))
+        .child(texts(title, Some(desc)))
+        .children(end)
+}
+
+/// The welcome page: what the app does, Start with Windows, and the terms to accept. The
+/// microphone line comes with the virtual mic in phase 4.
+pub fn first_run(prefs: &Prefs, p: &Pal) -> Vec<El> {
+    let startup = prefs.startup;
+    let welcome = col().key("welcome").w_full().gap(10.0).px(6.0).pt(12.0)
+        .child(text(t("firstRun.title")).font(TextStyle::new(26.0, 700.0)).color(INK.alpha(0.92)).wrap())
+        .child(text(t("firstRun.body")).font(TextStyle::new(14.0, 500.0)).color(INK.alpha(0.65)).wrap());
+    let facts = glass(col().key("facts").w_full().padding(18.0).gap(18.0), 20.0, p)
+        .child(fact("fact-tray", &ui::TRAY, &t("firstRun.trayTitle"), &t("firstRun.trayDesc"), None))
+        .child(fact("fact-startup", &ui::POWER, &t("windows.startup"), &t("firstRun.startupDesc"),
+            Some(row().key("startup-switch").role("switch").label(t("windows.startup")).checked(startup)
+                .on_press(move |s: &mut State| {
+                    s.snap.prefs.startup = !startup;
+                    command(move |c| c.set_startup(!startup));
+                    crate::refresh_tray();
+                })
+                .child(switch(startup)))));
+    let terms = glass(col().key("terms").w_full().padding(18.0).gap(8.0), 20.0, p)
+        .child(label(&t("legal.firstRunTitle"), 15.0, 650.0, INK.alpha(0.9)))
+        .child(text(t("legal.firstRunBody")).font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.7)).wrap())
+        .child(row().key("read-terms").pt(4.0)
+            .child(ui::subtle("read-terms-button", &t("legal.readTerms"), p).w(220.0)
+                .on_press(|s: &mut State| s.page = Page::Legal)));
+    let agree = ui::primary("agree", &t("firstRun.agree"), false)
+        .on_press(|s: &mut State| {
+            s.snap.prefs.first_run = false;
+            s.page = Page::Home;
+            command(|c| c.finish_first_run());
+        });
+    vec![welcome, facts, terms, agree]
+}
+
+/// How to pair new AirPods, and Windows' "Add a device".
+pub fn pair_guide(p: &Pal) -> Vec<El> {
+    let step = |n: u8, title: &str, desc: &str| {
+        row().key(format!("pair-step-{n}")).w_full().gap(14.0).center_y()
+            .child(row().size(32.0, 32.0).center().radius(16.0).fill(blue().alpha(0.12))
+                .child(label(&n.to_string(), 14.0, 700.0, blue())))
+            .child(texts(&t(title), Some(&t(desc))))
+    };
+    let steps = glass(col().key("pair-steps").w_full().padding(18.0).gap(18.0), 20.0, p)
+        .child(step(1, "pair.step1Title", "pair.step1Desc"))
+        .child(step(2, "pair.step2Title", "pair.step2Desc"))
+        .child(step(3, "pair.step3Title", "pair.step3Desc"));
+    let add = ui::primary("add-device", &t("pair.addDevice"), false)
+        .on_press(|_: &mut State| launch("ms-settings-connectabledevices:devicediscovery"));
+    vec![steps, add]
+}
+
+/// With several pairs, one chip each to pick which the window shows, and pairing a new one.
+pub fn pair_picker(pairs: &[Pair], shown: u64, p: &Pal) -> Option<El> {
+    if pairs.len() < 2 {
+        return None;
+    }
+    let chips = pairs.iter().map(|d| {
+        let on = d.address == shown;
+        let address = d.address;
+        let mut c = row().key(format!("pick-{address:x}")).h(32.0).px(14.0).center().radius(16.0).continuous_corners()
+            .role("radio").label(d.name.as_str()).checked(on)
+            .on_press(move |s: &mut State| s.selected = Some(address))
+            .child(label(&d.name, 12.5, if on { 640.0 } else { 540.0 }, INK.alpha(if on { 0.9 } else { 0.65 })));
+        c = if on { c.fill(Color::WHITE.alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, INK.alpha(0.12))) } else { c.hover_fill(INK.alpha(0.05)) };
+        c
+    });
+    let add = row().key("pick-new").h(32.0).px(12.0).center().radius(16.0).hover_fill(INK.alpha(0.05))
+        .role("link").label(t("menu.pairNew"))
+        .on_press(|s: &mut State| s.page = Page::Pair)
+        .child(icon(&ui::PLUS, 14.0).color(blue()));
+    Some(glass(row().key("pair-picker").w_full().padding(4.0).gap(4.0).center_y().wrap(), 18.0, p).children(chips).child(add))
 }

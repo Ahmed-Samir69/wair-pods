@@ -58,6 +58,8 @@ pub struct Prefs {
     pub language: String,
     /// "Start with Windows".
     pub startup: bool,
+    /// The welcome page shows until its terms are accepted.
+    pub first_run: bool,
 }
 
 /// The attached pair's state.
@@ -334,7 +336,12 @@ impl Core {
         let prefs = {
             let store = self.profile.lock();
             let ui = &store.settings.ui;
-            Prefs { case_popup: ui.show_case_popup != Some(false), language: ui.language.clone(), startup: wair_win::startup::is_enabled() }
+            Prefs {
+                case_popup: ui.show_case_popup != Some(false),
+                language: ui.language.clone(),
+                startup: wair_win::startup::is_enabled(),
+                first_run: !ui.first_run_done,
+            }
         };
 
         let mut case = lock(&self.case);
@@ -462,6 +469,15 @@ impl Core {
         self.save_ui("language", |ui| {
             let changed = ui.language != code;
             ui.language = code.to_string();
+            changed
+        });
+    }
+
+    /// "Agree and get started" on the welcome page.
+    pub fn finish_first_run(&self) {
+        self.save_ui("first run", |ui| {
+            let changed = !ui.first_run_done;
+            ui.first_run_done = true;
             changed
         });
     }
