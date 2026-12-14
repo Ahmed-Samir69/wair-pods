@@ -501,3 +501,67 @@ pub fn language(prefs: &Prefs, p: &Pal) -> Vec<El> {
     .flatten()
     .collect()
 }
+
+// ---- legal ------------------------------------------------------------------------------------
+
+/// Home's last line: not affiliated with Apple, and a link to the legal page.
+pub fn legal_foot() -> El {
+    col().key("legal-foot").w_full().gap(4.0).px(6.0).pb(8.0).items_center()
+        .child(text(t("legal.footer")).font(TextStyle::new(11.5, 500.0)).color(INK.alpha(0.5)).wrap().align(Align::Center))
+        .child(row().key("legal-link").px(8.0).py(4.0).radius(8.0).hover_fill(INK.alpha(0.05))
+            .role("link").label(t("legal.link"))
+            .on_press(|s: &mut State| s.page = Page::Legal)
+            .child(label(&t("legal.link"), 12.0, 600.0, blue())))
+}
+
+/// `file` next to the executable (installed), else the repository's `fallback` (development),
+/// opened in the default viewer.
+fn open_legal(file: &'static str, fallback: &'static str) {
+    let installed = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(file)));
+    let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(fallback);
+    let Some(path) = installed.filter(|p| p.is_file()).or_else(|| repo.is_file().then_some(repo)) else {
+        log::warn!("legal: {file} missing");
+        return;
+    };
+    if let Err(e) = std::process::Command::new("explorer.exe").arg(&path).spawn() {
+        log::warn!("legal: {} not opened: {e}", path.display());
+    }
+}
+
+/// A row that opens a file: its label and what pressing it does.
+type OpenRow<'a> = (&'a str, fn(&mut State));
+
+fn legal_section(key: &str, title: &str, body: &str, open: Option<OpenRow>, p: &Pal) -> Option<El> {
+    // A column, so the body wraps at the card's width.
+    let mut rows = vec![col().key(format!("{key}-body")).w_full().px(16.0).py(12.0)
+        .child(text(t(body)).font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.75)).wrap())];
+    if let Some((name, press)) = open {
+        let name = t(name);
+        rows.push(row().key(format!("{key}-open")).w_full().h(46.0).px(16.0).gap(12.0).center_y()
+            .hover_fill(INK.alpha(0.04)).role("link").label(name.as_str())
+            .on_press(press)
+            .child(label(&name, 14.0, 560.0, INK.alpha(0.88)))
+            .child(el().grow(1.0))
+            .child(icon(&ui::EXTERNAL, 16.0).color(INK.alpha(0.4))));
+    }
+    group(key, Some(title), rows, p)
+}
+
+/// The adapter note, then who owns what, the licence, the warranty and where to ask.
+pub fn legal(p: &Pal) -> Vec<El> {
+    let adapter = glass(col().key("legal-adapter").w_full().padding(18.0).gap(6.0), 20.0, p)
+        .child(label(&t("legal.adapterTitle"), 15.0, 650.0, INK.alpha(0.9)))
+        .child(text(t("legal.adapterBody")).font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.7)).wrap());
+    let sections = [
+        legal_section("legal-apple", "legal.notAppleTitle", "legal.notAppleBody", None, p),
+        legal_section("legal-marks", "legal.trademarksTitle", "legal.trademarksBody", None, p),
+        legal_section("legal-own", "legal.ownFeaturesTitle", "legal.ownFeaturesBody", None, p),
+        legal_section("legal-third", "legal.thirdPartyTitle", "legal.thirdPartyBody",
+            Some(("legal.openNotices", |_| open_legal("THIRD-PARTY-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"))), p),
+        legal_section("legal-license", "legal.licenseTitle", "legal.licenseBody",
+            Some(("legal.openLicense", |_| open_legal("LICENSE.txt", "LICENSE"))), p),
+        legal_section("legal-warranty", "legal.warrantyTitle", "legal.warrantyBody", None, p),
+        legal_section("legal-contact", "legal.contactTitle", "legal.contactBody", None, p),
+    ];
+    std::iter::once(adapter).chain(sections.into_iter().flatten()).collect()
+}

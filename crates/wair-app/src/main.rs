@@ -62,6 +62,7 @@ enum Page {
     Hearing,
     Windows,
     Language,
+    Legal,
 }
 
 impl Page {
@@ -72,6 +73,7 @@ impl Page {
             Page::Hearing => Some("hearing.title"),
             Page::Windows => Some("windows.title"),
             Page::Language => Some("lang.title"),
+            Page::Legal => Some("legal.title"),
         }
     }
 
@@ -312,6 +314,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
         (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &p)),
         (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
+        (Page::Legal, ..) => content = content.children(pages::legal(&p)),
         (_, Some(d), _) => {
             content = content.child(device_card(s, d, &p));
             if let Some(live) = live {
@@ -324,6 +327,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             content = content.children(pages::more(live, &p));
         }
         (_, None, _) => content = content.child(no_pairs(&p)).children(pages::more(None, &p)),
+    }
+    if page == Page::Home {
+        content = content.child(pages::legal_foot());
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
     el().key("root").w_full().h_full().child(backdrop(w, h))
@@ -378,6 +384,7 @@ fn demo_state() -> State {
         Some("hearing") => Page::Hearing,
         Some("windows") => Page::Windows,
         Some("language") => Page::Language,
+        Some("legal") => Page::Legal,
         _ => Page::Home,
     };
     State { page, ..state_from(snap) }
