@@ -1,4 +1,4 @@
-; WPods installer (Inno Setup 6). Built by ..\build.ps1, which passes /DAppVersion.
+; wair-pods installer (Inno Setup 6). Built by ..\build.ps1, which passes /DAppVersion.
 #ifndef AppVersion
   #error AppVersion is not defined: build with build.ps1
 #endif
@@ -7,15 +7,18 @@
 
 [Setup]
 AppId={{08E1B0A8-4D58-46F6-B9EC-006F5CC3A69F}
-AppName=WPods
+AppName=wair-pods
 AppVersion={#AppVersion}
-AppPublisher=WPods
-AppCopyright=Copyright (C) 2026 fpndev (rimjoeh) <rimjoeh@gmail.com>
+AppPublisher=wair-pods
+AppPublisherURL=https://github.com/Yurcek/wair-pods
+AppSupportURL=https://github.com/Yurcek/wair-pods/issues
+AppUpdatesURL=https://github.com/Yurcek/wair-pods/releases
+AppCopyright=Copyright (C) 2026 fpndev (rimjoeh) <rimjoeh@gmail.com>; modifications (C) 2026 Yurcek
 LicenseFile=TERMS.rtf
 VersionInfoVersion={#AppVersion}
-UninstallDisplayName=WPods
+UninstallDisplayName=wair-pods
 UninstallDisplayIcon={app}\WPods.exe
-DefaultDirName={autopf}\WPods
+DefaultDirName={autopf}\wair-pods
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
@@ -34,12 +37,12 @@ RestartApplications=no
 RestartIfNeededByRun=no
 SetupLogging=yes
 OutputDir=..\dist
-OutputBaseFilename=WPods-Setup
+OutputBaseFilename=wair-pods-Setup
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: startup; Description: "Start WPods when I sign in"; Check: IsFirstInstall
-Name: autoupdate; Description: "Keep WPods up to date automatically"
+Name: startup; Description: "Start wair-pods when I sign in"; Check: IsFirstInstall
+Name: autoupdate; Description: "Keep wair-pods up to date automatically"
 
 [InstallDelete]
 ; Service files the previous update moved aside while the service used them (see MoveServiceFilesAside).
@@ -493,7 +496,7 @@ begin
     // No desktop shortcut: usbip-win2 is a part of WPods, not an app the user opens.
     if not Exec(ExpandConstant('{tmp}\' + UsbipSetup), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS="!desktopicon" ' +
       '/LOG="' + LogFile + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-      Result := 'Setup could not install a part WPods needs for Bluetooth (usbip-win2): ' + SysErrorMessage(Code) +
+      Result := 'Setup could not install a part wair-pods needs for Bluetooth (usbip-win2): ' + SysErrorMessage(Code) +
         ' Nothing was installed.'
     else begin
       Log(Format('usbip-win2 installer exit code: %d', [Code]));
@@ -506,7 +509,7 @@ begin
         if LoadStringsFromFile(LogFile, Lines) then
           for I := 0 to GetArrayLength(Lines) - 1 do
             Log('usbip-win2: ' + Lines[I]);
-        Result := Format('Setup could not install a part WPods needs for Bluetooth (usbip-win2, error %d). ' +
+        Result := Format('Setup could not install a part wair-pods needs for Bluetooth (usbip-win2, error %d). ' +
           'Nothing was installed.', [Code]);
       end;
     end;
@@ -661,7 +664,7 @@ var
   Msg: String;
 begin
   Msg := 'Restart into your PC''s firmware settings now?' + #13#10#13#10 + 'Save your work first. Setup closes ' +
-    'without updating WPods; run it again after Windows starts.';
+    'without updating wair-pods; run it again after Windows starts.';
   if LeaveTestModeBox.Checked and not TestModeTurnedOff then
     Msg := Msg + ' Setup turns Test Mode off before the restart.';
   if RecoveryKeyBox <> nil then
@@ -699,9 +702,9 @@ var
   Top: Integer;
 begin
   LeavePage := CreateCustomPage(AfterID, 'Leave Test Mode',
-    'Windows Test Mode is on. This version of WPods no longer needs it.');
+    'Windows Test Mode is on. This version of wair-pods no longer needs it.');
   Text := AddText(LeavePage, 0, 'Older versions of WPods needed Windows Test Mode. If you tick the box, Setup ' +
-    'turns it off after it installs WPods; it takes effect when you restart Windows. Leave it on if other software ' +
+    'turns it off after it installs wair-pods; it takes effect when you restart Windows. Leave it on if other software ' +
     'you use needs it.');
   Top := Text.Top + Text.Height + ScaleY(6);
   LeaveTestModeBox := TNewCheckBox.Create(LeavePage);
@@ -776,12 +779,12 @@ begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
   BluetoothPage := CreateOutputMsgPage(wpLicense, 'Bluetooth', 'What happens to your Bluetooth.',
-    'WPods works through your PC''s Bluetooth. Your other Bluetooth devices (headphones, speakers, mice, ' +
+    'wair-pods works through your PC''s Bluetooth. Your other Bluetooth devices (headphones, speakers, mice, ' +
     'keyboards, controllers) keep working as before, and you don''t need to pair them again.' + #13#10#13#10 +
     'While Setup runs, Bluetooth turns off for a short while, and your USB devices (including keyboard and ' +
     'mouse) may disconnect for a moment. If Setup asks you to restart Windows, Bluetooth comes back after the ' +
     'restart.' + #13#10#13#10 +
-    'If something goes wrong, or when you uninstall WPods, your Bluetooth goes back to how it was before.' + #13#10#13#10 +
+    'If something goes wrong, or when you uninstall wair-pods, your Bluetooth goes back to how it was before.' + #13#10#13#10 +
     'Includes usbip-win2 (c) 2021-2026 Vadym Hrynchyshyn, BSD 2-Clause License');
   if NeedsLeavePage then begin
     BitLockerStatus := BitLocker('status', 0);
@@ -829,7 +832,7 @@ begin
     AdapterChecked := True;
     Problem := AdapterProblem;
     if Problem = 3 then
-      BluetoothPage.MsgLabel.Caption := 'Warning: your PC''s Bluetooth adapter isn''t connected over USB, so WPods ' +
+      BluetoothPage.MsgLabel.Caption := 'Warning: your PC''s Bluetooth adapter isn''t connected over USB, so wair-pods ' +
         'can''t work with it (error B3). A USB Bluetooth adapter, such as a small USB dongle, works.' + #13#10#13#10 +
         BluetoothPage.MsgLabel.Caption;
   end;
@@ -950,11 +953,11 @@ begin
     Params := '--install --no-start';
   if not ExecAndLogOutput(ExpandConstant('{app}\WPods.Service.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated,
     Code, nil) then
-    SuppressibleMsgBox('WPods was installed, but Setup could not start setting up its background service: ' +
+    SuppressibleMsgBox('wair-pods was installed, but Setup could not start setting up its background service: ' +
       SysErrorMessage(Code) + #13#10#13#10 + 'Run Setup again to retry.', mbError, MB_OK, IDOK)
   else if Code <> 0 then
-    SuppressibleMsgBox(Format('WPods was installed, but its background service could not be set up (error %d). ' +
-      'WPods cannot connect to your AirPods until it is.' + #13#10#13#10 +
+    SuppressibleMsgBox(Format('wair-pods was installed, but its background service could not be set up (error %d). ' +
+      'wair-pods cannot connect to your AirPods until it is.' + #13#10#13#10 +
       'Run Setup again to retry. Details are in the setup log:' + #13#10 + '%s', [Code, ExpandConstant('{log}')]),
       mbError, MB_OK, IDOK);
 end;
@@ -1053,8 +1056,8 @@ begin
     AdapterRestored := not ServiceRegistered;
     if not AdapterRestored then begin
       Log('WPods.Service.exe is missing but the service is registered: the adapter cannot be given back.');
-      SuppressibleMsgBox('Uninstall could not give your Bluetooth adapter back to Windows: a WPods file is missing. ' +
-        'It kept usbip-win2. Install WPods again, then uninstall it.', mbError, MB_OK, IDOK);
+      SuppressibleMsgBox('Uninstall could not give your Bluetooth adapter back to Windows: a wair-pods file is missing. ' +
+        'It kept usbip-win2. Install wair-pods again, then uninstall it.', mbError, MB_OK, IDOK);
     end;
     Exit;
   end;
@@ -1065,12 +1068,12 @@ begin
     RestoreCode := 1;
   AdapterRestored := RestoreCode = 0;
   if AdapterRestored then
-    SuppressibleMsgBox(Format('Uninstall could not remove the WPods background service (error %d), but it gave your ' +
+    SuppressibleMsgBox(Format('Uninstall could not remove the wair-pods background service (error %d), but it gave your ' +
       'Bluetooth adapter back to Windows.', [Code]), mbError, MB_OK, IDOK)
   else begin
     Log(Format('WPods.Service.exe --restore-native failed (code %d).', [RestoreCode]));
     SuppressibleMsgBox(Format('Uninstall could not give your Bluetooth adapter back to Windows (error %d), so it ' +
-      'kept usbip-win2. If Bluetooth does not work after you restart Windows, install WPods again.', [Code]),
+      'kept usbip-win2. If Bluetooth does not work after you restart Windows, install wair-pods again.', [Code]),
       mbError, MB_OK, IDOK);
   end;
 end;
@@ -1106,7 +1109,7 @@ var
   ReplugCode: Integer;
 begin
   if CurUninstallStep = usUninstall then begin
-    RemoveSettings := SuppressibleMsgBox('Also remove your WPods settings?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2,
+    RemoveSettings := SuppressibleMsgBox('Also remove your wair-pods settings?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2,
       IDNO) = IDYES;
     StopWPods;
     LogBluetoothDevices('uninstall: before');

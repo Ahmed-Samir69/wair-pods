@@ -1,11 +1,11 @@
 name: Bluetooth adapter report
-description: Tell us how WPods works with your Bluetooth adapter, good or bad.
+description: Tell us how wair-pods works with your Bluetooth adapter, good or bad.
 labels: ['adapter']
 body:
   - type: markdown
     attributes:
       value: |
-        WPods works with your PC's Bluetooth adapter directly, and every adapter model is a little different. So far it has been tested on an Intel AX211 only, so every report helps, including "it just works"!
+        wair-pods works with your PC's Bluetooth adapter directly, and every adapter model is a little different. So far it has been tested on an Intel AX211 only, so every report helps, including "it just works"!
   - type: input
     id: adapter
     attributes:
@@ -39,9 +39,9 @@ body:
   - type: input
     id: versions
     attributes:
-      label: WPods and Windows version
-      description: WPods version from its Windows settings page; Windows version from `winver`.
-      placeholder: 'WPods 0.3.0, Windows 11 24H2 (OS Build 26100.2605)'
+      label: wair-pods and Windows version
+      description: wair-pods version from its Windows settings page; Windows version from `winver`.
+      placeholder: 'wair-pods 0.3.0, Windows 11 24H2 (OS Build 26100.2605)'
     validations:
       required: true
   - type: input
@@ -54,4 +54,4 @@ body:
     attributes:
       label: Logs (if something doesn't work)
       description: |
-        Zip `C:\ProgramData\WPods\logs` and `%LOCALAPPDATA%\WPods\logs` and drag the zip here. If the zip is over 25 MB, upload it to a file-sharing service and paste the link.
+        Zip `C:\ProgramData\wair-pods\logs` and `%LOCALAPPDATA%\wair-pods\logs` and drag the zip here. If the zip is over 25 MB, upload it to a file-sharing service and paste the link.

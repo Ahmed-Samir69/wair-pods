@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report this! The details below help us find the cause quickly.
-        Not sure where to find something? See [Reporting a problem](https://github.com/FPNDev/wpods#reporting-a-problem) in the README.
+        Not sure where to find something? See [Reporting a problem](https://github.com/Yurcek/wair-pods#reporting-a-problem) in the README.
   - type: textarea
     id: what-happened
     attributes:
@@ -22,13 +22,13 @@ body:
       description: If you can make it happen again, how?
       placeholder: |
         1. Open the AirPods case next to the PC
-        2. Click Connect in WPods
+        2. Click Connect in wair-pods
         3. ...
   - type: input
     id: wpods-version
     attributes:
-      label: WPods version
-      description: In WPods, open the Windows settings page. The version is shown under Updates.
+      label: wair-pods version
+      description: In wair-pods, open the Windows settings page. The version is shown under Updates.
       placeholder: '0.3.0'
     validations:
       required: true
@@ -61,7 +61,7 @@ body:
     attributes:
       label: Logs
       description: |
-        Please attach the WPods logs: zip `C:\ProgramData\WPods\logs` and `%LOCALAPPDATA%\WPods\logs` and drag the zip here. If the zip is over 25 MB, upload it to a file-sharing service and paste the link. See "How do I get the WPods logs?" in the README.
+        Please attach the wair-pods logs: zip `C:\ProgramData\wair-pods\logs` and `%LOCALAPPDATA%\wair-pods\logs` and drag the zip here. If the zip is over 25 MB, upload it to a file-sharing service and paste the link. See "How do I get the wair-pods logs?" in the README.
       placeholder: 'Drag the zip with both logs folders here.'
   - type: textarea
     id: more

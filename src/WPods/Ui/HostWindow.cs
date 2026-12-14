@@ -25,7 +25,7 @@ internal sealed class HostWindow : NativeWindow, IDisposable
         _colorsChanged = colorsChanged;
         _displayChanged = displayChanged;
         _hotKey = hotKey;
-        CreateHandle(new CreateParams { Caption = "WPods", Style = NativeUi.WsPopup, ExStyle = NativeUi.WsExToolWindow });
+        CreateHandle(new CreateParams { Caption = "wair-pods", Style = NativeUi.WsPopup, ExStyle = NativeUi.WsExToolWindow });
     }
 
     /// <summary>Registers or unregisters Win+Shift+A; a shortcut already taken by another app is skipped silently.</summary>

@@ -31,8 +31,8 @@ internal sealed partial class TrayApp
     // Last micStage message per slot, replayed when the hidden main page shows again.
     private readonly string?[] _micStages = new string?[2];
 
-    private const string ReleasesUrl = "https://github.com/FPNDev/wpods/releases/";
-    private const string SupportUrl = "https://github.com/FPNDev/wpods#support-wpods";
+    private const string ReleasesUrl = "https://github.com/Yurcek/wair-pods/releases/";
+    private const string SupportUrl = "https://github.com/Yurcek/wair-pods#credits-and-support";
 
     private void OnMainMessage(WebPane pane, PageMessage m)
     {

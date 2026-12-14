@@ -116,12 +116,12 @@ internal static class ServiceSetup
     {
         string bin = $"\"{Exe}\"";
         bool exists = ServiceController.GetServices().Any(s => s.ServiceName == Name);
-        int r = Sc(exists ? "config" : "create", Name, "binPath=", bin, "start=", "auto", "obj=", "LocalSystem", "DisplayName=", "WPods Bluetooth Service");
+        int r = Sc(exists ? "config" : "create", Name, "binPath=", bin, "start=", "auto", "obj=", "LocalSystem", "DisplayName=", "wair-pods Bluetooth Service");
         if (r != 0)
         {
             return r;
         }
-        Sc("description", Name, "Runs the Bluetooth adapter for WPods: the AirPods control channel and the WPods microphone.");
+        Sc("description", Name, "Runs the Bluetooth adapter for wair-pods: the AirPods control channel and the wair-pods microphone.");
         // Restart after 1 s, then 5 s; the third failure within 10 minutes gives the adapter back (--guard).
         if (Sc("failure", Name, "reset=", "600", "actions=", "restart/1000/restart/5000/run/0", "command=", $"{bin} --guard") != 0
             || Sc("failureflag", Name, "1") != 0)

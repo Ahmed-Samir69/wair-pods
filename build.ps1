@@ -1,4 +1,4 @@
-# Builds the native DLLs, the web UI, the app and the service, and packs them into dist\WPods-Setup.exe.
+# Builds the native DLLs, the web UI, the app and the service, and packs them into dist\wair-pods-Setup.exe.
 param(
     [switch]$SkipNative # never build the native DLLs (use .build\native\bin as is)
 )
@@ -95,5 +95,5 @@ if (-not $iscc) {
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC failed ($LASTEXITCODE)"
 }
-$setup = Get-Item (Join-Path $root 'dist\WPods-Setup.exe')
+$setup = Get-Item (Join-Path $root 'dist\wair-pods-Setup.exe')
 Write-Host "Built $($setup.FullName) ($($setup.Length) bytes)"

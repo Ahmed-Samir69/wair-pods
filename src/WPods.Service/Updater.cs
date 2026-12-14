@@ -28,8 +28,8 @@ internal enum UpdateStatus : byte
 /// </summary>
 internal sealed class Updater : IDisposable
 {
-    private const string LatestRelease = "https://api.github.com/repos/FPNDev/wpods/releases/latest";
-    private const string AssetName = "WPods-Setup.exe";
+    private const string LatestRelease = "https://api.github.com/repos/Yurcek/wair-pods/releases/latest";
+    private const string AssetName = "wair-pods-Setup.exe";
     private const string StagedValue = "UpdateStaged";      // "version|file|sha256"
     private const string AttemptsValue = "UpdateAttempts";  // "version|count"
     private const string RelaunchValue = "RelaunchSessions"; // session ids where the app ran, "1,2"
@@ -57,7 +57,7 @@ internal sealed class Updater : IDisposable
     public Updater(Action changed)
     {
         _changed = changed;
-        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("WPods", Current.ToString(3)));
+        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("wair-pods", Current.ToString(3)));
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         if (Staged() is { } staged && staged.Version > Current)
         {
@@ -227,7 +227,7 @@ internal sealed class Updater : IDisposable
             }
             if (!_now)
             {
-                Log.Info("update", $"{version} ready; installs the next time WPods starts");
+                Log.Info("update", $"{version} ready; installs the next time wair-pods starts");
                 return;
             }
             // Where the app runs is recorded before it hears "installing" (it closes at once).
@@ -355,7 +355,7 @@ internal sealed class Updater : IDisposable
         }
         string expected = digest["sha256:".Length..].ToUpperInvariant();
         PrepareFolder();
-        string file = Path.Combine(Folder, $"WPods-Setup-{version}.exe");
+        string file = Path.Combine(Folder, $"wair-pods-Setup-{version}.exe");
         using (HttpResponseMessage response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
         {
             response.EnsureSuccessStatusCode();
