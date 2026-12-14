@@ -181,9 +181,26 @@ dev, since unoptimized the popup lagged.
 | Legal page and home's footer; notices and licence open in the default viewer | `wair-app::pages::legal` | `--demo --page legal` |
 | First run (Start with Windows, terms), empty state (Bluetooth settings, pairing), pair guide, pair picker | `wair-app::pages` | `--demo --first-run`, `--no-pairs`, `--page pair`, `--two-pairs` |
 
-Still to port: with phase 4, the mic modes, mixer, HD voice, latency, hotkeys, enhancement and the
-first run's microphone line; with the service, the unsupported adapter and restart pages; the OSD,
-the tray's live glyph and the dark theme.
+Added on 2026-12-14/15:
+
+| Piece | Where | Checked by |
+| --- | --- | --- |
+| Tray icon with the battery (`TrayIconRenderer.cs`): ring, arc, device or bolt, light and dark taskbar, 16 to 48 px; tooltip with every level. Optional percentage inside the ring from 20 px (issue #15) | `wair-app::tray_glyph` | glyph sheets (`dump_glyphs`); not yet seen in the real tray |
+| Global hotkeys (`Hotkeys.cs`): the 22 actions that need no audio pipeline, defaults, conflicts, taken keys, the notification card (`osd.tsx`) | `wair-app::hotkeys`, `wair-app::osd` | 5 tests, OSD scenes; not yet pressed live |
+| Dark theme and the Theme setting (light, dark, auto) | `wair-app::ui`, Windows page | snapshots in both themes |
+| Liquid glass cards (liquidGL): rune-fx lens per card, refraction, frost, rim, veil | `wair-app::glass`, `ui::glass` | snapshots; not yet seen in the real window |
+| Heart rate row: switch, reading, note | `wair-app::pages` | `--demo` snapshot |
+| Connect when the case opens (issue #55), opt-in | Windows page, `backend::connect_on_case_open` | build; needs AirPods and a phone |
+| `state.json` and `--listening-mode` for other apps (issue #54); the app now runs once | `wair-app::external` | second launch handed over, file written |
+
+Upstream issues and pull requests are triaged in `docs/upstream-triage.md`; what this branch already
+fixed is listed at its end.
+
+Still to port: with phase 4, the mic modes, mixer, HD voice, latency, enhancement, the hotkeys that
+need them (mic, mixer, low latency), hotkey sounds and the first run's microphone line; the Hotkeys
+settings page (shortcut capture); with the service, the unsupported adapter and restart pages. The
+popup and the notification stay solid: Acrylic (`windows-system-material`) does not build at the
+pinned Rune revision, and a lens needs a backdrop those transparent windows don't have.
 
 ## Risks
 
