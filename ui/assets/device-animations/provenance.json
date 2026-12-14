@@ -1,0 +1,193 @@
+{
+  "upstreamRepository": "https://github.com/SpriteOvO/AirPodsDesktop",
+  "revision": "bc5c1224963ebb2a00b9eb4bcb6a17851ee3ec9a",
+  "provenanceEvidence": "https://github.com/SpriteOvO/AirPodsDesktop/commit/bc5c1224963ebb2a00b9eb4bcb6a17851ee3ec9a",
+  "provenance": "The pinned upstream commit states that every model animation was converted from Apple's SharingDeviceAssets renders.",
+  "rightsStatus": "Unresolved for Apple-derived assets. Upstream GPL-3.0 license does not establish Apple redistribution permission. Local prototype only; obtain appropriate rights before distribution.",
+  "upstreamLicense": "LICENSE.upstream.txt",
+  "upstreamLicenseSha256": "605e9047a563c5c8396ffb18232aa4304ec56586aee537c45064c6fb425e44ad",
+  "conversion": {
+    "filter": "fps=30,format=rgba,colorkey=0xFF00FF:0.18:0.08,negate=components=r+g+b,despill=type=green:mix=1,negate=components=r+g+b,split=2[color][mask];[mask]alphaextract,erosion,gblur=sigma=0.65[soft];[color][soft]alphamerge,format=yuva420p",
+    "codec": "libvpx-vp9",
+    "arguments": "-b:v 0 -crf 10 -auto-alt-ref 0 -row-mt 1 -an",
+    "poster": "first frame with same filter, format=rgba",
+    "ffmpeg": "ffmpeg version 8.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "framing": "Native source width, height and framing preserved without upscaling. Alpha-only antialiasing; gentler mask for the smaller Max source."
+  },
+  "assets": [
+    {
+      "key": "airpods-1",
+      "upstreamPath": "Source/Resource/Video/AirPods_1.avi",
+      "sourceUrl": "https://raw.githubusercontent.com/SpriteOvO/AirPodsDesktop/bc5c1224963ebb2a00b9eb4bcb6a17851ee3ec9a/Source/Resource/Video/AirPods_1.avi",
+      "filter": "fps=30,format=rgba,colorkey=0xFF00FF:0.18:0.08,negate=components=r+g+b,despill=type=green:mix=1,negate=components=r+g+b,split=2[color][mask];[mask]alphaextract,erosion,gblur=sigma=0.65[soft];[color][soft]alphamerge,format=yuva420p",
+      "sourceSha256": "6e45da8191e0ad1b160284e88ed0635bcabd26fda933f7285f3ac052fadda449",
+      "sourceWidth": 896,
+      "sourceHeight": 448,
+      "sourceCornerRgb": [
+        [
+          232,
+          0,
+          244
+        ],
+        [
+          232,
+          0,
+          244
+        ],
+        [
+          232,
+          0,
+          244
+        ],
+        [
+          232,
+          0,
+          244
+        ]
+      ],
+      "video": "airpods-1.webm",
+      "videoSha256": "a00aaccefe0f8fa75057757f2083edf9bd611f26f2f44ddc19c5f7671c5fa95d",
+      "poster": "airpods-1.png",
+      "posterSha256": "8df9c947a467812e9b6ed6853496cdd7139ccf74b23d6077612a4020365e8943",
+      "width": 896,
+      "height": 448,
+      "durationSeconds": 6.0,
+      "alphaChecks": [
+        {
+          "kind": "video",
+          "cornerAlpha": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "kind": "poster",
+          "cornerAlpha": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "key": "airpods-2",
+      "upstreamPath": "Source/Resource/Video/AirPods_2.avi",
+      "sourceUrl": "https://raw.githubusercontent.com/SpriteOvO/AirPodsDesktop/bc5c1224963ebb2a00b9eb4bcb6a17851ee3ec9a/Source/Resource/Video/AirPods_2.avi",
+      "filter": "fps=30,format=rgba,colorkey=0xFF00FF:0.18:0.08,negate=components=r+g+b,despill=type=green:mix=1,negate=components=r+g+b,split=2[color][mask];[mask]alphaextract,erosion,gblur=sigma=0.65[soft];[color][soft]alphamerge,format=yuva420p",
+      "sourceSha256": "a924fddfa93db2e773d7295153140a92026cad1a0da259efee5b912328b527a6",
+      "sourceWidth": 896,
+      "sourceHeight": 448,
+      "sourceCornerRgb": [
+        [
+          232,
+          0,
+          244
+        ],
+        [
+          232,
+          0,
+          244
+        ],
+        [
+          232,
+          0,
+          244
+        ],
+        [
+          232,
+          0,
+          244
+        ]
+      ],
+      "video": "airpods-2.webm",
+      "videoSha256": "96a7a035809971fbe706765eb7d2015e0a06892455fe45240307fcaba839dd3e",
+      "poster": "airpods-2.png",
+      "posterSha256": "e952c74139ff26e7c9b4c8c17fd58688eccb25ff241caf81a25109e4c95a21d9",
+      "width": 896,
+      "height": 448,
+      "durationSeconds": 6.0,
+      "alphaChecks": [
+        {
+          "kind": "video",
+          "cornerAlpha": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "kind": "poster",
+          "cornerAlpha": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "key": "airpods-3",
+      "upstreamPath": "Source/Resource/Video/AirPods_3.avi",
+      "sourceUrl": "https://raw.githubusercontent.com/SpriteOvO/AirPodsDesktop/bc5c1224963ebb2a00b9eb4bcb6a17851ee3ec9a/Source/Resource/Video/AirPods_3.avi",
+      "filter": "fps=30,format=rgba,colorkey=0xFF00FF:0.18:0.08,negate=components=r+g+b,despill=type=green:mix=1,negate=components=r+g+b,split=2[color][mask];[mask]alphaextract,erosion,gblur=sigma=0.65[soft];[color][soft]alphamerge,format=yuva420p",
+      "sourceSha256": "3963f634bc4d2d249b0b34d11d1140a94930e7a8ae66468af8051b2a75e117cb",
+      "sourceWidth": 896,
+      "sourceHeight": 448,
+      "sourceCornerRgb": [
+        [
+          233,
+          0,
+          245
+        ],
+        [
+          234,
+          0,
+          245
+        ],
+        [
+          233,
+          0,
+          245
+        ],
+        [
+          234,
+          0,
+          245
+        ]
+      ],
+      "video": "airpods-3.webm",
+      "videoSha256": "3eb66838ab47f06600c0471e145ce607401cb187a42b3b1628c5a4fff7baebb8",
+      "poster": "airpods-3.png",
+      "posterSha256": "b0dde6271405912ad227f1ef87635369721d49603f25b1deb14bad963e237f62",
+      "width": 896,
+      "height": 448,
+      "durationSeconds": 6.0,
+      "alphaChecks": [
+        {
+          "kind": "video",
+          "cornerAlpha": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "kind": "poster",
+          "cornerAlpha": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}
