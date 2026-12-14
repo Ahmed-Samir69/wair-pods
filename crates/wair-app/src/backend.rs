@@ -58,6 +58,8 @@ pub struct Prefs {
     pub tray_percent: bool,
     /// Connect a pair whose case opens nearby.
     pub connect_on_open: bool,
+    /// The heart-rate overlay (defaults while the file has none).
+    pub heart_overlay: wair_core::settings::HeartOverlay,
     /// "system" or a locale code.
     pub language: String,
     /// "Start with Windows".
@@ -254,6 +256,7 @@ impl Core {
             AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_))) => {}
             AppEvent::Manager(ManagerEvent::Attached(a)) => {
                 check_render_format(a);
+                self.heart_overlay_auto_start(a);
                 self.mark();
             }
             AppEvent::Nearby(NearbyEvent::CaseOpened(a)) => {
@@ -394,6 +397,7 @@ impl Core {
                 case_popup: ui.show_case_popup != Some(false),
                 tray_percent: ui.tray_percent == Some(true),
                 connect_on_open: ui.connect_on_case_open == Some(true),
+                heart_overlay: store.settings.heart_overlay.clone().unwrap_or_default(),
                 language: ui.language.clone(),
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
@@ -522,6 +526,41 @@ impl Core {
             let changed = ui.show_case_popup != Some(on);
             ui.show_case_popup = Some(on);
             changed
+        });
+    }
+
+    /// Changes the heart-rate overlay's settings (created on first change).
+    pub fn set_heart_overlay(&self, f: impl FnOnce(&mut wair_core::settings::HeartOverlay)) {
+        let mut cfg = self.profile.lock().settings.heart_overlay.clone().unwrap_or_default();
+        f(&mut cfg);
+        let cfg = cfg.normalized();
+        if let Err(e) = self.profile.update(|store| {
+            let changed = store.settings.heart_overlay.as_ref() != Some(&cfg);
+            store.settings.heart_overlay = Some(cfg);
+            changed
+        }) {
+            log::warn!("heart overlay not saved: {e}");
+        }
+        self.mark();
+    }
+
+    /// With the overlay on and its auto start, heart rate starts once the pair has attached.
+    fn heart_overlay_auto_start(&self, address: u64) {
+        let on = self.profile.lock().settings.heart_overlay.as_ref().is_some_and(|h| h.enabled && h.auto_start);
+        let Some(core) = get().cloned().filter(|_| on) else { return };
+        core.spawn("heart-auto-start", move |_, rt| {
+            thread::sleep(Duration::from_secs(2));
+            let Some(session) = rt.manager.session().filter(|s| s.address() == address) else { return };
+            let idle = {
+                let st = session.state();
+                st.heart_rate_supported() && st.heart_rate == wair_core::device::HeartRateStatus::Off
+            };
+            if idle {
+                log::info!("heart overlay: starting heart rate");
+                if let Err(e) = session.set_heart_rate(true) {
+                    log::info!("heart overlay: heart rate not started: {e:?}");
+                }
+            }
         });
     }
 

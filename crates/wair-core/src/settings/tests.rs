@@ -56,6 +56,19 @@ fn fixture_values() {
 }
 
 #[test]
+fn the_heart_overlay_round_trips_and_clamps() {
+    let (s, _) = parse("{}");
+    assert_eq!(s.heart_overlay, None);
+    assert!(!s.to_json().contains("heartOverlay"));
+    let (s, warnings) = parse(r##"{"heartOverlay": {"enabled": true, "scale": 900, "opacity": 5, "style": "fancy", "color": "red", "x": 40}}"##);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let h = s.heart_overlay.clone().unwrap();
+    assert!(h.enabled && h.locked && h.auto_start);
+    assert_eq!((h.scale, h.opacity, h.style.as_str(), h.color.as_str(), h.x, h.y), (300, 20, "heartBpm", "#FF3B5C", Some(40), None));
+    assert_eq!(parse(&s.to_json()).0.heart_overlay, Some(h));
+}
+
+#[test]
 fn the_heart_rate_switch_round_trips() {
     let (mut s, _) = parse("{}");
     assert!(!s.to_json().contains("heartRate"), "absent until set, as in the C# app's files");

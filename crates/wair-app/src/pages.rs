@@ -499,7 +499,38 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
         nav_row("to-language", &t("lang.title"), Some(&language), Page::Language),
     ];
     out.extend(group("app-settings", Some("app.name"), rows, p));
+    if pair.is_some_and(|d| d.model.capabilities.has(Capabilities::HEART_RATE)) {
+        out.extend(group("heart-overlay", Some("overlay.group"), heart_overlay_rows(&prefs.heart_overlay), p));
+    }
     out
+}
+
+/// The heart-rate overlay: on or off, then its look.
+fn heart_overlay_rows(h: &wair_core::settings::HeartOverlay) -> Vec<El> {
+    let on = h.enabled;
+    let mut rows = vec![switch_row("heart-overlay-on", &t("overlay.title"), Some(&t("overlay.desc")), on, move |s| {
+        s.snap.prefs.heart_overlay.enabled = !on;
+        command(move |c| c.set_heart_overlay(|h| h.enabled = !on));
+    })];
+    if on {
+        rows.push(choice_row("overlay-style", &t("overlay.style"), &t("overlay.styleDesc"), &names(&["overlay.styleHeart", "overlay.styleBpm"]),
+            Some(usize::from(h.style == "bpm")), pick_overlay_style));
+        rows.push(choice_row("overlay-color", &t("overlay.color"), &t("overlay.colorDesc"), &names(&["overlay.colorFixed", "overlay.colorZones"]),
+            Some(usize::from(h.color_mode == "zones")), pick_overlay_color));
+    }
+    rows
+}
+
+fn pick_overlay_style(s: &mut State, i: usize) {
+    let style = if i == 1 { "bpm" } else { "heartBpm" };
+    s.snap.prefs.heart_overlay.style = style.into();
+    command(move |c| c.set_heart_overlay(|h| h.style = style.into()));
+}
+
+fn pick_overlay_color(s: &mut State, i: usize) {
+    let mode = if i == 1 { "zones" } else { "fixed" };
+    s.snap.prefs.heart_overlay.color_mode = mode.into();
+    command(move |c| c.set_heart_overlay(|h| h.color_mode = mode.into()));
 }
 
 const THEMES: [&str; 3] = ["light", "dark", "auto"];

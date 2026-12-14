@@ -18,6 +18,7 @@ mod backend;
 mod case_popup;
 mod external;
 mod glass;
+mod heart_overlay;
 mod hotkeys;
 mod i18n;
 mod logging;
@@ -375,7 +376,7 @@ fn demo_state() -> State {
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
         pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
-        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, language: "system".into(), startup: false, first_run: false, last_used: Some(address), theme: theme_arg() },
+        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, last_used: Some(address), theme: theme_arg() },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -559,6 +560,7 @@ fn start_backend(main: AppHandle<State>) {
     core.subscribe(tray_follow);
     core.subscribe(hotkeys::track);
     core.subscribe(external::follow);
+    core.subscribe(heart_overlay::follow);
     core.on_toast(move |t, _| {
         main.update(move |s, tx| {
             s.toast = Some((t, Instant::now()));
@@ -632,6 +634,22 @@ fn main() {
         osd::OsdState::default(),
     );
     osd::HANDLE.set(osd_overlay).ok();
+    let heart = app.overlay(
+        OverlaySpec::new("wair-pods heart", heart_overlay::WINDOW, heart_overlay::view)
+            .options(OverlayOptions {
+                display: DisplayTarget::Primary,
+                placement: Some(OverlayPlacement::Edge { edge: rune::ScreenEdge::Top, margin: 16.0, align: Align::End, inset: 16.0 }),
+                // Click-through over games: never clicks, keys or focus.
+                input: OverlayInput::None,
+                keys: KeyPolicy::None,
+                prewarm: false,
+                ..Default::default()
+            })
+            .poll(heart_overlay::poll)
+            .scenes(heart_overlay::SCENES),
+        heart_overlay::HeartState::default(),
+    );
+    heart_overlay::HANDLE.set(heart).ok();
     let handle = app.handle();
     let opener = handle.clone();
     popup::OPEN_MAIN.set(Box::new(move || opener.open())).ok();

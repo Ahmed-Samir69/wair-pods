@@ -212,6 +212,87 @@ pub struct Shortcut {
     pub mods: i32,
 }
 
+/// The heart-rate overlay (`heartOverlay`, upstream PR #49): the pulse of AirPods Pro 3 above
+/// games and other apps. Same names and limits as upstream, so its files round-trip.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeartOverlay {
+    pub enabled: bool,
+    /// Clicks pass through. (Upstream's unlocked mode, drag and wheel-resize, isn't ported.)
+    pub locked: bool,
+    /// Physical pixels of the virtual screen; `None` is the top right. (Kept; not used yet.)
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    /// Percent, 50 to 300.
+    pub scale: i32,
+    /// Percent, 20 to 100.
+    pub opacity: i32,
+    /// "heartBpm", "bpm" or "graph".
+    pub style: String,
+    /// "fixed" (`color`) or "zones" (the colour follows the pulse).
+    pub color_mode: String,
+    /// "#RRGGBB".
+    pub color: String,
+    pub show_unit: bool,
+    /// The heart beats at the measured pulse.
+    pub pulse: bool,
+    /// A dark rounded backdrop.
+    pub background: bool,
+    pub hide_when_no_reading: bool,
+    /// Heart rate starts by itself when the AirPods attach while the overlay is on.
+    pub auto_start: bool,
+}
+
+impl HeartOverlay {
+    pub const MIN_SCALE: i32 = 50;
+    pub const MAX_SCALE: i32 = 300;
+    pub const MIN_OPACITY: i32 = 20;
+    pub const MAX_OPACITY: i32 = 100;
+
+    /// Every field in its range; unknown names and colours fall back to the defaults.
+    pub fn normalized(mut self) -> Self {
+        let d = Self::default();
+        self.scale = self.scale.clamp(Self::MIN_SCALE, Self::MAX_SCALE);
+        self.opacity = self.opacity.clamp(Self::MIN_OPACITY, Self::MAX_OPACITY);
+        if !matches!(self.style.as_str(), "heartBpm" | "bpm" | "graph") {
+            self.style = d.style;
+        }
+        if !matches!(self.color_mode.as_str(), "fixed" | "zones") {
+            self.color_mode = d.color_mode;
+        }
+        if self.rgb().is_none() {
+            self.color = d.color;
+        }
+        self
+    }
+
+    /// The fixed colour as 0xRRGGBB.
+    pub fn rgb(&self) -> Option<u32> {
+        let hex = self.color.strip_prefix('#').filter(|h| h.len() == 6)?;
+        u32::from_str_radix(hex, 16).ok()
+    }
+}
+
+impl Default for HeartOverlay {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            locked: true,
+            x: None,
+            y: None,
+            scale: 100,
+            opacity: 100,
+            style: "heartBpm".into(),
+            color_mode: "fixed".into(),
+            color: "#FF3B5C".into(),
+            show_unit: true,
+            pulse: true,
+            background: true,
+            hide_when_no_reading: false,
+            auto_start: true,
+        }
+    }
+}
+
 /// Hotkeys (`hotkeys`): bindings are `None` until the user first changes one (the defaults apply).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HotkeyConfig {
@@ -346,6 +427,8 @@ pub struct Settings {
     pub mic: MicConfig,
     pub mixer: MixerConfig,
     pub hotkeys: HotkeyConfig,
+    /// `None` while the file has no `heartOverlay` (the C# app's files then round-trip).
+    pub heart_overlay: Option<HeartOverlay>,
     pub devices: BTreeMap<u64, HostSettings>,
     pub models: BTreeMap<u64, DeviceModel>,
     pub capabilities: BTreeMap<u64, Capabilities>,
@@ -403,6 +486,30 @@ impl Reader {
                 default.into()
             }
         }
+    }
+
+    fn heart_overlay(&mut self, v: Option<&Value>) -> Option<HeartOverlay> {
+        let o = v?.as_object()?;
+        let d = HeartOverlay::default();
+        let at = "heartOverlay";
+        let int = |r: &mut Self, key: &str, default: i32| r.int(o, key, at).and_then(|n| i32::try_from(n).ok()).unwrap_or(default);
+        let h = HeartOverlay {
+            enabled: self.bool(o, "enabled", d.enabled, at),
+            locked: self.bool(o, "locked", d.locked, at),
+            x: self.int(o, "x", at).and_then(|n| i32::try_from(n).ok()),
+            y: self.int(o, "y", at).and_then(|n| i32::try_from(n).ok()),
+            scale: int(self, "scale", d.scale),
+            opacity: int(self, "opacity", d.opacity),
+            style: self.string(o, "style", &d.style, at),
+            color_mode: self.string(o, "colorMode", &d.color_mode, at),
+            color: self.string(o, "color", &d.color, at),
+            show_unit: self.bool(o, "showUnit", d.show_unit, at),
+            pulse: self.bool(o, "pulse", d.pulse, at),
+            background: self.bool(o, "background", d.background, at),
+            hide_when_no_reading: self.bool(o, "hideWhenNoReading", d.hide_when_no_reading, at),
+            auto_start: self.bool(o, "autoStart", d.auto_start, at),
+        };
+        Some(h.normalized())
     }
 
     fn opt_string(o: &Map<String, Value>, key: &str) -> Option<String> { o.get(key).and_then(Value::as_str).map(str::to_owned) }
@@ -613,6 +720,7 @@ impl Settings {
             mic: r.mic(root.get("mic")),
             mixer: r.mixer(root.get("mixer")),
             hotkeys: r.hotkeys(root.get("hotkeys")),
+            heart_overlay: r.heart_overlay(root.get("heartOverlay")),
             ..Settings::default()
         };
         for (a, v) in r.per_pair(&root, "devices") {
@@ -717,6 +825,9 @@ impl Settings {
             })),
             ("sounds".into(), Value::from(self.hotkeys.sounds)),
         ])));
+        if let Some(h) = &self.heart_overlay {
+            root.insert("heartOverlay".into(), heart_overlay_json(h));
+        }
         root.insert("devices".into(), per_pair_json(&self.devices, host_json));
         root.insert("models".into(), per_pair_json(&self.models, |m| {
             Value::Object(Map::from_iter([("number".into(), m.number.clone().into()), ("name".into(), m.name.clone().into())]))
@@ -765,6 +876,25 @@ fn number(n: f64) -> Value {
 }
 
 fn opt<T: Into<Value>>(v: Option<T>) -> Value { v.map_or(Value::Null, Into::into) }
+
+fn heart_overlay_json(h: &HeartOverlay) -> Value {
+    Value::Object(Map::from_iter([
+        ("enabled".into(), h.enabled.into()),
+        ("locked".into(), h.locked.into()),
+        ("x".into(), opt(h.x)),
+        ("y".into(), opt(h.y)),
+        ("scale".into(), h.scale.into()),
+        ("opacity".into(), h.opacity.into()),
+        ("style".into(), h.style.clone().into()),
+        ("colorMode".into(), h.color_mode.clone().into()),
+        ("color".into(), h.color.clone().into()),
+        ("showUnit".into(), h.show_unit.into()),
+        ("pulse".into(), h.pulse.into()),
+        ("background".into(), h.background.into()),
+        ("hideWhenNoReading".into(), h.hide_when_no_reading.into()),
+        ("autoStart".into(), h.auto_start.into()),
+    ]))
+}
 
 fn ui_json(u: &UiPrefs) -> Value {
     let mut map = Map::from_iter([
