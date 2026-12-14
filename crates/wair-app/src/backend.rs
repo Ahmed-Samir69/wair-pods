@@ -56,6 +56,8 @@ pub struct Prefs {
     pub case_popup: bool,
     /// The battery percentage in the tray icon.
     pub tray_percent: bool,
+    /// Connect a pair whose case opens nearby.
+    pub connect_on_open: bool,
     /// "system" or a locale code.
     pub language: String,
     /// "Start with Windows".
@@ -224,6 +226,10 @@ impl Core {
     fn on_event(&self, e: AppEvent) {
         match e {
             AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_))) => {}
+            AppEvent::Nearby(NearbyEvent::CaseOpened(a)) => {
+                self.connect_on_case_open(a);
+                self.mark();
+            }
             AppEvent::Nearby(NearbyEvent::CaseUpdated(c)) => {
                 let mut case = lock(&self.case);
                 let (popup, last) = &mut *case;
@@ -353,6 +359,7 @@ impl Core {
             Prefs {
                 case_popup: ui.show_case_popup != Some(false),
                 tray_percent: ui.tray_percent == Some(true),
+                connect_on_open: ui.connect_on_case_open == Some(true),
                 language: ui.language.clone(),
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
@@ -481,6 +488,36 @@ impl Core {
             let changed = ui.show_case_popup != Some(on);
             ui.show_case_popup = Some(on);
             changed
+        });
+    }
+
+    pub fn set_connect_on_open(&self, on: bool) {
+        self.save_ui("connect on case open", |ui| {
+            let changed = ui.connect_on_case_open != Some(on);
+            ui.connect_on_case_open = Some(on);
+            changed
+        });
+    }
+
+    /// Issue #55: the case of a pair connected elsewhere opened nearby; connects it here when the
+    /// setting is on. The nearby lid is debounced (#61), so a flickering flag starts no connects.
+    /// A failure says nothing: the popup's offer shows it.
+    fn connect_on_case_open(&self, address: u64) {
+        if self.profile.lock().settings.ui.connect_on_case_open != Some(true) {
+            return;
+        }
+        let Some(core) = get().cloned() else { return };
+        core.spawn("connect-on-open", move |core, rt| {
+            let here = rt.manager.session().is_some_and(|s| s.address() == address);
+            let up = rt.manager.devices().iter().any(|d| d.address == address && d.link_up);
+            if here || up {
+                return;
+            }
+            log::info!("connect {}: the case opened (connect on case open)", wair_core::mac::format(address));
+            core.mark();
+            let result = rt.connect(address);
+            core.mark();
+            log::info!("connect on case open: {result:?}");
         });
     }
 

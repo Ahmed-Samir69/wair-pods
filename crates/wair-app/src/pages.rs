@@ -441,6 +441,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
     let startup = prefs.startup;
     let case_popup = prefs.case_popup;
     let tray_percent = prefs.tray_percent;
+    let connect_on_open = prefs.connect_on_open;
     let language = i18n::languages()
         .into_iter()
         .find(|l| l.code == prefs.language)
@@ -454,6 +455,10 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
         switch_row("case-popup", &t("windows.casePopup"), Some(&t("windows.casePopupDesc")), case_popup, move |s| {
             s.snap.prefs.case_popup = !case_popup;
             command(move |c| c.set_case_popup(!case_popup));
+        }),
+        switch_row("connect-on-open", &t("windows.connectOnOpen"), Some(&t("windows.connectOnOpenDesc")), connect_on_open, move |s| {
+            s.snap.prefs.connect_on_open = !connect_on_open;
+            command(move |c| c.set_connect_on_open(!connect_on_open));
         }),
         switch_row("tray-percent", &t("windows.trayPercent"), Some(&t("windows.trayPercentDesc")), tray_percent, move |s| {
             s.snap.prefs.tray_percent = !tray_percent;
