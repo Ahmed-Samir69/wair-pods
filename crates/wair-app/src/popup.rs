@@ -253,14 +253,15 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
     };
     let card = col().key(format!("card-{}", s.epoch)).w(CARD_W).padding(20.0).pt(18.0).gap(14.0).items_center()
         .radius(30.0).continuous_corners()
-        .backdrop_blur(30.0)
-        .fill(p.card)
-        // Over the desktop there is nothing of ours to blur: ask Windows for its Acrylic instead.
-        // Needs the `rune/windows-system-material` feature, which does not build at the pinned rev.
+        // Opaque for now: over the desktop there is nothing of ours to blur, and Windows' Acrylic
+        // (`system_material`) needs the `rune/windows-system-material` feature, which does not
+        // build at the pinned rev. A translucent fill without it shows the desktop unblurred.
+        .fill(p.card_solid)
         .system_material(SystemMaterial::Popover)
         .border(1.0, p.rim)
-        .box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, ui::INK.alpha(0.1)))
-        .box_shadow(Shadow::core_animation(0.0, 14.0, 34.0, p.shadow))
+        // Small enough to fade out inside the window's 16 px margin instead of being cut off.
+        .box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, ui::INK.alpha(0.12)))
+        .box_shadow(Shadow::core_animation(0.0, 4.0, 10.0, p.shadow))
         .hit()
         .transition(Transition::offset(0.0, 28.0))
         .role("dialog").label(match s.view {

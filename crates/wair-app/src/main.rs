@@ -123,7 +123,8 @@ fn noise_control(s: &State, p: &ui::Pal) -> El {
         col().key(format!("mode-{i}")).absolute(4.0 + seg * i as f32, 4.0).size(seg, 52.0).center()
             .role("radio").label(*m).checked(s.mode == i)
             .on_press(move |s: &mut State| s.mode = i)
-            .child(label(MODE_LABELS[i], 11.5, if s.mode == i { 650.0 } else { 520.0 }, INK.alpha(if s.mode == i { 0.9 } else { 0.62 })))
+            .child(label(MODE_LABELS[i], 11.5, if s.mode == i { 650.0 } else { 520.0 }, INK.alpha(if s.mode == i { 0.9 } else { 0.62 }))
+                .wrap().align(rune::Align::Center).w(seg - 6.0))
     });
     col().w_full().gap(8.0)
         .child(label("Noise control", 13.0, 600.0, INK.alpha(0.6)).px(6.0))
@@ -147,6 +148,31 @@ fn toggles(s: &State, p: &ui::Pal) -> El {
     glass(col().key("toggles").w_full().py(4.0), 20.0, p).children(rows)
 }
 
+/// Buttons that start each popup flow, the same as the tray's "Popup demo" items.
+fn popup_previews(p: &ui::Pal) -> El {
+    let chip = |(id, _, demo): &(&'static str, &'static str, Demo)| {
+        let demo = *demo;
+        let name = match demo {
+            Demo::CaseOpen => "Case opened",
+            Demo::Nearby => "Nearby",
+            Demo::NearbyMax => "AirPods Max",
+            Demo::Several => "Several nearby",
+            Demo::Fails => "Connection fails",
+        };
+        row().key(*id).h(34.0).px(14.0).center().radius(17.0).continuous_corners()
+            .fill(Color::WHITE.alpha(0.7)).border(1.0, Color::WHITE.alpha(0.9))
+            .hover_brightness(1.04)
+            .role("button").label(name)
+            .on_press(move |_: &mut State| show_demo(demo))
+            .child(label(name, 12.5, 560.0, INK.alpha(0.8)))
+    };
+    col().w_full().gap(8.0)
+        .child(label("Popup preview", 13.0, 600.0, INK.alpha(0.6)).px(6.0))
+        .child(glass(col().key("previews").w_full().padding(10.0).gap(8.0), 20.0, p)
+            .child(row().gap(8.0).children(DEMOS[..3].iter().map(chip)))
+            .child(row().gap(8.0).children(DEMOS[3..].iter().map(chip))))
+}
+
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     // The main window stays light for now: its colour field is drawn for a light theme.
     let p = ui::pal(false);
@@ -157,7 +183,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(header())
             .child(device_card(s, &p))
             .child(noise_control(s, &p))
-            .child(toggles(s, &p)))
+            .child(toggles(s, &p))
+            .child(popup_previews(&p)))
 }
 
 // ---- tray -------------------------------------------------------------------------------------
@@ -185,7 +212,7 @@ fn show_demo(demo: Demo) {
 }
 
 fn main() {
-    let spec = AppSpec { setup: Some(setup), ..AppSpec::new("wair-pods", (400.0, 760.0), state, view) };
+    let spec = AppSpec { setup: Some(setup), ..AppSpec::new("wair-pods", (400.0, 880.0), state, view) };
     let mut app = App::new(spec).keep_running();
     let overlay = app.overlay(
         OverlaySpec::new("wair-pods popup", popup::WINDOW, popup::view)
@@ -226,6 +253,13 @@ fn main() {
             },
             _ => {}
         });
+        if let Err(e) = &tray {
+            eprintln!("tray icon not created: {e:?}");
+        }
         TRAY.set(Mutex::new(tray.ok())).ok();
+        // WAIR_DEMO=demo-nearby (a tray item's id) starts that popup flow at launch.
+        if let Some((_, _, demo)) = std::env::var("WAIR_DEMO").ok().and_then(|id| DEMOS.iter().find(|(d, _, _)| *d == id)) {
+            show_demo(*demo);
+        }
     }).run();
 }
