@@ -124,14 +124,16 @@ fn profile_dir() -> Option<PathBuf> {
     Some(copy)
 }
 
-/// Starts the core; [`Core::subscribe`] then delivers its snapshots.
-pub fn start() -> io::Result<()> {
+/// Starts the core; [`Core::subscribe`] then delivers its snapshots. Returns the settings'
+/// interface language ("system" or a code).
+pub fn start() -> io::Result<String> {
     let dir = profile_dir().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "LOCALAPPDATA"))?;
     log::info!("profile: {}", dir.display());
     let store = SettingsStore::open(&dir, None, |b| wair_win::dpapi::unprotect(b).ok());
     for w in &store.warnings {
         log::warn!("settings: {w}");
     }
+    let language = store.settings.ui.language.clone();
     let profile = Arc::new(Profile::new(store, |b| wair_win::dpapi::protect(b).ok()));
 
     let core = Arc::new(Core {
@@ -150,7 +152,7 @@ pub fn start() -> io::Result<()> {
     let c = core.clone();
     thread::Builder::new().name("snapshots".into()).spawn(move || c.snapshots())?;
     core.mark();
-    Ok(())
+    Ok(language)
 }
 
 impl Core {

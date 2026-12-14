@@ -13,6 +13,7 @@ use rune::{
 };
 
 use crate::backend::{self, Snapshot};
+use crate::i18n::{t, tf};
 use crate::ui::{self, Pal, label};
 use wair_core::device::{Battery, BatteryStatus};
 use wair_core::nearby::OfferState;
@@ -400,11 +401,11 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
         .hit()
         .transition(Transition::offset(0.0, 28.0))
         .role("dialog").label(match s.view {
-            View::Several => "Connect AirPods?".to_string(),
+            View::Several => t("popup.multiTitle"),
             _ => s.devices.get(s.active).map_or(String::new(), |d| d.name.clone()),
         })
         .child(body)
-        .child(ui::icon_button("close", &ui::CLOSE, "Close", &p)
+        .child(ui::icon_button("close", &ui::CLOSE, &t("popup.close"), &p)
             .absolute(CARD_W - 16.0 - 28.0, 14.0)
             .on_press(|s: &mut PopupState| {
                 if s.view == View::Connecting {
@@ -425,25 +426,25 @@ fn animation(s: &PopupState, art: &str) -> El {
 
 fn status(view: View, p: &Pal) -> El {
     let (dot, words) = match view {
-        View::CaseOpen => (Some(ui::green()), "Case open"),
-        View::Connected => (Some(ui::green()), "Connected"),
-        _ => (None, "Connected to another device"),
+        View::CaseOpen => (Some(ui::green()), t("popup.caseOpen")),
+        View::Connected => (Some(ui::green()), t("popup.connected")),
+        _ => (None, t("status.elsewhere")),
     };
     let mut line = row().key("status").gap(6.0).center_y();
     if let Some(c) = dot {
         line = line.child(el().size(7.0, 7.0).radius(3.5).fill(c));
     }
-    line.child(label(words, 13.0, 520.0, p.ink.alpha(0.6)))
+    line.child(label(&words, 13.0, 520.0, p.ink.alpha(0.6)))
 }
 
 fn batteries(d: &Device, p: &Pal) -> El {
     let mut r = row().key("batteries").gap(22.0).py(2.0);
     if let Some(b) = d.headphone {
-        return r.child(ui::battery("Battery", b.pct, b.charging, &ui::HEADPHONES, p));
+        return r.child(ui::battery(&t("battery.max"), b.pct, b.charging, &ui::HEADPHONES, p));
     }
-    for (name, b, glyph) in [("Left", d.left, &ui::BUD_LEFT), ("Right", d.right, &ui::BUD_RIGHT), ("Case", d.case, &ui::CASE)] {
+    for (name, b, glyph) in [("battery.left", d.left, &ui::BUD_LEFT), ("battery.right", d.right, &ui::BUD_RIGHT), ("battery.case", d.case, &ui::CASE)] {
         if let Some(b) = b {
-            r = r.child(ui::battery(name, b.pct, b.charging, glyph, p));
+            r = r.child(ui::battery(&t(name), b.pct, b.charging, glyph, p));
         }
     }
     r
@@ -451,14 +452,14 @@ fn batteries(d: &Device, p: &Pal) -> El {
 
 fn preview_note(p: &Pal) -> El {
     row().key("preview").h(24.0).px(10.0).radius(12.0).center().fill(ui::amber().alpha(0.16))
-        .child(label("Preview · simulated batteries", 11.5, 600.0, p.ink.alpha(0.7)))
+        .child(label(&t("popup.preview"), 11.5, 600.0, p.ink.alpha(0.7)))
 }
 
 fn open_main_link(p: &Pal) -> El {
     row().key("open-main").h(28.0).px(10.0).radius(14.0).center().hover(p.ink.alpha(0.05))
-        .role("button").label("Open wair-pods").shortcut_hint("Ctrl+O")
+        .role("button").label(t("popup.openMain")).shortcut_hint("Ctrl+O")
         .on_press(open_main)
-        .child(label("Open wair-pods", 13.0, 600.0, ui::blue()))
+        .child(label(&t("popup.openMain"), 13.0, 600.0, ui::blue()))
 }
 
 /// The single-device views: case open, offer, connecting, connected.
@@ -477,15 +478,15 @@ fn device(s: &PopupState, p: &Pal) -> El {
         View::Offer => {
             let index = s.active;
             c = c.child(col().key("actions").w_full().gap(8.0).pt(4.0)
-                .child(ui::primary("connect", "Connect", false)
+                .child(ui::primary("connect", &t("popup.connect"), false)
                     .on_press(move |s: &mut PopupState, tx: &mut Tx| connect(s, index, tx)))
-                .child(ui::subtle("not-now", "Not now", p).on_press(dismiss)))
+                .child(ui::subtle("not-now", &t("popup.notNow"), p).on_press(dismiss)))
                 .child(open_main_link(p));
         }
         View::Connecting => {
             c = c.child(col().key("actions").w_full().gap(8.0).pt(4.0)
-                .child(ui::primary("connect", "Connecting…", true))
-                .child(ui::subtle("cancel", "Cancel", p).on_press(cancel)));
+                .child(ui::primary("connect", &t("popup.connecting"), true))
+                .child(ui::subtle("cancel", &t("popup.cancel"), p).on_press(cancel)));
         }
         _ => {}
     }
@@ -496,17 +497,17 @@ fn battery_meta(d: &Device) -> String {
     if let Some(b) = d.headphone {
         return format!("{}%", b.pct);
     }
-    [("L", d.left), ("R", d.right), ("Case", d.case)].iter()
-        .filter_map(|(k, b)| b.map(|b| format!("{k} {}%", b.pct)))
+    [("popup.metaLeft", d.left), ("popup.metaRight", d.right), ("popup.metaCase", d.case)].iter()
+        .filter_map(|(k, b)| b.map(|b| tf(k, &[("pct", &b.pct.to_string())])))
         .collect::<Vec<_>>()
         .join(" · ")
 }
 
 fn several(s: &PopupState, p: &Pal) -> El {
     let count = match s.devices.len() {
-        2 => "Two of your AirPods are nearby.".to_string(),
-        3 => "Three of your AirPods are nearby.".to_string(),
-        n => format!("{n} of your AirPods are nearby."),
+        2 => t("popup.multiSubTwo"),
+        3 => t("popup.multiSubThree"),
+        n => tf("popup.multiSubOther", &[("count", &n.to_string())]),
     };
     let picks = s.devices.iter().enumerate().map(|(i, d)| {
         let glyph = if d.art == "max" { &ui::HEADPHONES } else { &ui::PAIR };
@@ -523,10 +524,10 @@ fn several(s: &PopupState, p: &Pal) -> El {
     });
     col().key("several").w_full().gap(12.0)
         .child(col().gap(4.0).px(4.0).pr(36.0)
-            .child(label("Connect AirPods?", 19.0, 680.0, p.ink.alpha(0.94)))
+            .child(label(&t("popup.multiTitle"), 19.0, 680.0, p.ink.alpha(0.94)))
             .child(label(&count, 13.0, 520.0, p.ink.alpha(0.6))))
         .child(col().key("picks").w_full().gap(6.0).children(picks))
-        .child(ui::subtle("not-now", "Not now", p).on_press(dismiss))
+        .child(ui::subtle("not-now", &t("popup.notNow"), p).on_press(dismiss))
         .child(row().w_full().center().child(open_main_link(p)))
 }
 
@@ -534,13 +535,13 @@ fn failed(p: &Pal) -> El {
     col().key("failed").w_full().gap(12.0).items_center().pt(18.0)
         .child(el().size(60.0, 60.0).radius(30.0).center().fill(ui::amber().alpha(0.18))
             .child(icon(&ui::WARNING, 30.0).color(ui::amber())))
-        .child(label("Couldn't connect", 19.0, 680.0, p.ink.alpha(0.94)))
-        .child(text("Make sure your AirPods are close to your PC and try again.")
+        .child(label(&t("popup.failedTitle"), 19.0, 680.0, p.ink.alpha(0.94)))
+        .child(text(t("popup.failedBody"))
             .font(TextStyle::new(13.0, 500.0)).color(p.ink.alpha(0.6)).wrap().align(Align::Center).w(250.0))
         .child(col().key("actions").w_full().gap(8.0).pt(6.0)
-            .child(ui::primary("retry", "Try again", false)
+            .child(ui::primary("retry", &t("popup.tryAgain"), false)
                 .on_press(|s: &mut PopupState, tx: &mut Tx| connect(s, s.active, tx)))
-            .child(ui::subtle("not-now", "Not now", p).on_press(dismiss)))
+            .child(ui::subtle("not-now", &t("popup.notNow"), p).on_press(dismiss)))
 }
 
 // ---- headless scenes (`--window "wair-pods popup" --scene NAME`) -------------------------------

@@ -15,6 +15,7 @@
 
 mod backend;
 mod case_popup;
+mod i18n;
 mod logging;
 mod popup;
 mod ui;
@@ -25,11 +26,12 @@ use std::time::{Duration, Instant};
 use rune::tok::motion;
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, Icon, Image, ImageCache, ImageLimits, KeyPolicy,
-    OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Shadow, SurfaceFit, TextStyle, Tray, TrayEvent, TrayIcon,
-    TrayItem, TraySpec, Tx, Waker, col, el, icon, oklch, row, text,
+    OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Shadow, SurfaceFit, TextStyle, Titlebar, Tray, TrayEvent,
+    TrayIcon, TrayItem, TraySpec, Tx, Waker, col, el, icon, oklch, row, text,
 };
 
 use backend::{Conn, Core, Pair, Snapshot, Toast};
+use i18n::t;
 use popup::Demo;
 use ui::{INK, blue, glass, label, sky};
 use wair_core::device::{Battery, BatteryStatus, ListeningMode};
@@ -38,6 +40,8 @@ use wair_core::settings::Capabilities;
 const APP_ID: &str = "org.wair-pods.app";
 const TRAY_PNG: &[u8] = include_bytes!("../assets/tray-32.png");
 const TOAST_FOR: Duration = Duration::from_secs(5);
+/// Height of the titlebar the window draws itself, in points.
+const TITLEBAR: f32 = 48.0;
 
 static MARK: Icon = Icon {
     name: "wair-pods-mark",
@@ -108,32 +112,35 @@ fn animation(s: &State, art: &str, w: f32, h: f32) -> El {
     }
 }
 
-fn header() -> El {
-    row().key("header").w_full().h(48.0).px(18.0).gap(10.0).center_y()
+/// The window's titlebar (`App::titlebar` took Windows' own away): drags the window, and keeps
+/// clear of the caption buttons Rune draws at its trailing edge (`trailing` points wide).
+fn header(trailing: f32) -> El {
+    row().key("header").w_full().h(TITLEBAR).pl(18.0).pr(trailing.max(18.0)).gap(10.0).center_y().window_drag()
         .child(icon(&MARK, 22.0).color(blue()))
         .child(label("wair-pods", 15.0, 620.0, INK.alpha(0.85)))
 }
 
-fn status_text(conn: Conn) -> (&'static str, Color) {
-    match conn {
-        Conn::Connected => ("Connected", ui::green()),
-        Conn::Connecting => ("Connecting…", ui::amber()),
-        Conn::Reconnecting => ("Reconnecting…", ui::amber()),
-        Conn::NotConnected => ("Not connected", INK.alpha(0.3)),
-        Conn::Elsewhere => ("Connected to another device", blue()),
-        Conn::AttachFailed => ("Couldn't connect", ui::red()),
-    }
+fn status_text(conn: Conn) -> (String, Color) {
+    let (key, dot) = match conn {
+        Conn::Connected => ("status.connected", ui::green()),
+        Conn::Connecting => ("status.connecting", ui::amber()),
+        Conn::Reconnecting => ("status.reconnecting", ui::amber()),
+        Conn::NotConnected => ("status.notConnected", INK.alpha(0.3)),
+        Conn::Elsewhere => ("status.elsewhere", blue()),
+        Conn::AttachFailed => ("status.attachFailed", ui::red()),
+    };
+    (t(key), dot)
 }
 
 fn batteries(s: &State, p: &ui::Pal) -> Option<El> {
     let live = s.snap.live.as_ref()?;
     let one = |name: &str, b: Battery, glyph: &'static Icon| {
-        b.percent.map(|pct| ui::battery(name, pct, b.status == BatteryStatus::Charging, glyph, p))
+        b.percent.map(|pct| ui::battery(&t(name), pct, b.status == BatteryStatus::Charging, glyph, p))
     };
     let parts = if live.headphone.percent.is_some() {
-        vec![one("Battery", live.headphone, &ui::HEADPHONES)]
+        vec![one("battery.max", live.headphone, &ui::HEADPHONES)]
     } else {
-        vec![one("Left", live.left, &ui::BUD_LEFT), one("Right", live.right, &ui::BUD_RIGHT), one("Case", live.case, &ui::CASE)]
+        vec![one("battery.left", live.left, &ui::BUD_LEFT), one("battery.right", live.right, &ui::BUD_RIGHT), one("battery.case", live.case, &ui::CASE)]
     };
     let parts: Vec<El> = parts.into_iter().flatten().collect();
     (!parts.is_empty()).then(|| row().key("batteries").gap(22.0).py(4.0).children(parts))
@@ -145,15 +152,15 @@ fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
     let button = match d.conn {
         Conn::Connected => row().key("connect").h(36.0).px(22.0).center().radius(18.0).continuous_corners()
             .fill(INK.alpha(0.07)).border(1.0, Color::WHITE.alpha(0.6)).hover_brightness(1.04)
-            .role("button").label("Disconnect")
+            .role("button").label(t("home.disconnect"))
             .on_press(move |_: &mut State| command(|c| c.disconnect(address)))
-            .child(label("Disconnect", 14.0, 600.0, INK.alpha(0.85))),
+            .child(label(&t("home.disconnect"), 14.0, 600.0, INK.alpha(0.85))),
         Conn::Connecting => row().key("connect").h(36.0).px(22.0).gap(8.0).center().radius(18.0).continuous_corners()
-            .fill(INK.alpha(0.07)).role("button").label("Cancel")
+            .fill(INK.alpha(0.07)).role("button").label(t("popup.cancel"))
             .on_press(move |_: &mut State| command(|c| c.cancel_connect(address)))
             .child(ui::spinner(INK.alpha(0.6)))
-            .child(label("Cancel", 14.0, 600.0, INK.alpha(0.85))),
-        _ => ui::primary("connect", "Connect", false).w(160.0)
+            .child(label(&t("popup.cancel"), 14.0, 600.0, INK.alpha(0.85))),
+        _ => ui::primary("connect", &t("home.connect"), false).w(160.0)
             .on_press(move |_: &mut State| command(|c| c.connect(address))),
     };
     let mut card = glass(col().key("device").w_full().padding(18.0).gap(12.0).items_center(), 28.0, p)
@@ -161,7 +168,7 @@ fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
         .child(label(&d.name, 22.0, 680.0, INK.alpha(0.92)))
         .child(row().gap(6.0).center_y()
             .child(el().size(8.0, 8.0).radius(4.0).fill(dot))
-            .child(label(status, 13.0, 500.0, INK.alpha(0.6))));
+            .child(label(&status, 13.0, 500.0, INK.alpha(0.6))));
     if d.conn == Conn::Connected {
         card = card.children(batteries(s, p));
     }
@@ -169,10 +176,10 @@ fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
 }
 
 const MODES: [(ListeningMode, &str); 4] = [
-    (ListeningMode::Off, "Off"),
-    (ListeningMode::Transparency, "Transparency"),
-    (ListeningMode::Adaptive, "Adaptive"),
-    (ListeningMode::NoiseCancellation, "Noise\nCancellation"),
+    (ListeningMode::Off, "nc.off"),
+    (ListeningMode::Transparency, "nc.transparency"),
+    (ListeningMode::Adaptive, "nc.adaptive"),
+    (ListeningMode::NoiseCancellation, "nc.noiseCancellation"),
 ];
 
 fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
@@ -196,10 +203,11 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
             .fill(Color::WHITE.alpha(0.92)).box_shadow(Shadow::core_animation(0.0, 2.0, 8.0, INK.alpha(0.14)))
             .motion(motion::SNAPPY));
     }
-    let options = modes.iter().enumerate().map(|(i, &(mode, name))| {
+    let options = modes.iter().enumerate().map(|(i, &(mode, key))| {
         let on = at == Some(i);
+        let name = t(key);
         col().key(format!("mode-{i}")).absolute(4.0 + seg * i as f32, 4.0).size(seg, 52.0).center()
-            .role("radio").label(name.replace('\n', " ")).checked(on)
+            .role("radio").label(name.clone()).checked(on)
             .on_press(move |s: &mut State| {
                 // Shown at once; the next snapshot has what the AirPods reported.
                 if let Some(live) = s.snap.live.as_mut() {
@@ -207,11 +215,11 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
                 }
                 command(move |c| c.command("listening mode", move |session| session.set_listening_mode(mode)));
             })
-            .child(label(name, 11.5, if on { 650.0 } else { 520.0 }, INK.alpha(if on { 0.9 } else { 0.62 }))
+            .child(label(&name, 11.5, if on { 650.0 } else { 520.0 }, INK.alpha(if on { 0.9 } else { 0.62 }))
                 .wrap().align(Align::Center).w(seg - 6.0))
     });
     Some(col().w_full().gap(8.0)
-        .child(label("Noise control", 13.0, 600.0, INK.alpha(0.6)).px(6.0))
+        .child(label(&t("nc.title"), 13.0, 600.0, INK.alpha(0.6)).px(6.0))
         .child(track.children(options)))
 }
 
@@ -232,32 +240,33 @@ enum Toggle {
 fn toggles(s: &State, p: &ui::Pal) -> Option<El> {
     let live = s.snap.live.as_ref()?;
     let rows: Vec<El> = [
-        (Toggle::EarDetection, "Automatic ear detection", Capabilities::EAR_DETECTION, live.ear_detection),
-        (Toggle::ConversationAwareness, "Conversation Awareness", Capabilities::CONVERSATION_AWARENESS, live.conversation_awareness),
-        (Toggle::PersonalizedVolume, "Personalized Volume", Capabilities::PERSONALIZED_VOLUME, live.personalized_volume),
+        (Toggle::EarDetection, "features.ear", Capabilities::EAR_DETECTION, live.ear_detection),
+        (Toggle::ConversationAwareness, "features.conversation", Capabilities::CONVERSATION_AWARENESS, live.conversation_awareness),
+        (Toggle::PersonalizedVolume, "features.personalizedVolume", Capabilities::PERSONALIZED_VOLUME, live.personalized_volume),
     ]
     .into_iter()
     .filter(|&(_, _, cap, value)| live.caps.has(cap) && value.is_some())
-    .map(|(t, title, _, value)| {
+    .map(|(toggle, key, _, value)| {
         let on = value == Some(true);
-        row().key(format!("toggle-{title}")).w_full().h(48.0).px(16.0).center_y()
-            .role("switch").label(title).checked(on)
+        let title = t(key);
+        row().key(format!("toggle-{key}")).w_full().h(48.0).px(16.0).center_y()
+            .role("switch").label(title.clone()).checked(on)
             .on_press(move |s: &mut State| {
                 if let Some(live) = s.snap.live.as_mut() {
-                    let field = match t {
+                    let field = match toggle {
                         Toggle::EarDetection => &mut live.ear_detection,
                         Toggle::ConversationAwareness => &mut live.conversation_awareness,
                         Toggle::PersonalizedVolume => &mut live.personalized_volume,
                     };
                     *field = Some(!on);
                 }
-                command(move |c| c.command("toggle", move |session| match t {
+                command(move |c| c.command("toggle", move |session| match toggle {
                     Toggle::EarDetection => session.set_ear_detection(!on),
                     Toggle::ConversationAwareness => session.set_conversation_awareness(!on),
                     Toggle::PersonalizedVolume => session.set_personalized_volume(!on),
                 }));
             })
-            .child(label(title, 14.0, 520.0, INK.alpha(0.85))).child(el().grow(1.0)).child(switch(on))
+            .child(label(&title, 14.0, 520.0, INK.alpha(0.85))).child(el().grow(1.0)).child(switch(on))
     })
     .collect();
     (!rows.is_empty()).then(|| glass(col().key("toggles").w_full().py(4.0), 20.0, p).children(rows))
@@ -265,21 +274,21 @@ fn toggles(s: &State, p: &ui::Pal) -> Option<El> {
 
 fn no_pairs(p: &ui::Pal) -> El {
     glass(col().key("empty").w_full().padding(24.0).gap(8.0).items_center(), 28.0, p)
-        .child(label("No AirPods paired", 18.0, 660.0, INK.alpha(0.9)))
-        .child(text("Pair your AirPods in Windows' Bluetooth settings; they show up here.")
+        .child(label(&t("empty.title"), 18.0, 660.0, INK.alpha(0.9)))
+        .child(text(t("empty.body"))
             .font(TextStyle::new(13.0, 500.0)).color(INK.alpha(0.6)).wrap().align(Align::Center).w(300.0))
 }
 
 fn toast_bar(s: &State) -> Option<El> {
-    let (t, _) = s.toast?;
-    let words = match t {
-        Toast::ConnectFailed => "Couldn't connect. Make sure your AirPods are nearby and try again.",
-        Toast::BluetoothOff => "Bluetooth is off. Turn it on to connect your AirPods.",
-        Toast::DisconnectFailed => "Couldn't disconnect.",
-        Toast::NoResponse => "Your AirPods didn't respond.",
-    };
+    let (toast, _) = s.toast?;
+    let words = t(match toast {
+        Toast::ConnectFailed => "toast.connectFailed",
+        Toast::BluetoothOff => "toast.bluetoothOff",
+        Toast::DisconnectFailed => "toast.disconnectFailed",
+        Toast::NoResponse => "toast.noResponse",
+    });
     Some(row().key("toast").w_full().padding(12.0).radius(14.0).continuous_corners().fill(INK.alpha(0.82))
-        .role("status").label(words)
+        .role("status").label(words.clone())
         .child(text(words).font(TextStyle::new(13.0, 560.0)).color(Color::WHITE).wrap().w(330.0)))
 }
 
@@ -312,7 +321,10 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     // The main window stays light for now: its colour field is drawn for a light theme.
     let p = ui::pal(false);
     let (w, h) = cx.window_size();
-    let mut content = col().key("content").w_full().h_full().gap(16.0).padding(18.0).pt(0.0).child(header());
+    // The caption buttons follow the system theme; the window is light whatever it is.
+    cx.caption_color(INK.alpha(0.8));
+    // The titlebar spans the whole width; the rest keeps the 18-point margins.
+    let mut content = col().key("content").w_full().grow(1.0).gap(16.0).padding(18.0).pt(0.0);
     match shown(s) {
         Some(d) => {
             content = content.child(device_card(s, d, &p));
@@ -323,7 +335,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         None => content = content.child(no_pairs(&p)),
     }
     content = content.children(toast_bar(s)).child(popup_previews(&p));
-    el().key("root").w_full().h_full().child(backdrop(w, h)).child(content)
+    el().key("root").w_full().h_full().child(backdrop(w, h))
+        .child(col().w_full().h_full().child(header(cx.chrome_insets().trailing)).child(content))
 }
 
 /// Clears the toast once its time is up.
@@ -352,9 +365,9 @@ const DEMOS: [(&str, &str, Demo); 5] = [
 ];
 
 fn tray_menu() -> Vec<TrayItem> {
-    let mut items = vec![TrayItem::action("open", "Open wair-pods"), TrayItem::Separator];
+    let mut items = vec![TrayItem::action("open", t("tray.open")), TrayItem::Separator];
     items.extend(DEMOS.iter().map(|(id, title, _)| TrayItem::action(*id, *title)));
-    items.extend([TrayItem::Separator, TrayItem::action("quit", "Quit")]);
+    items.extend([TrayItem::Separator, TrayItem::action("quit", t("tray.quit"))]);
     items
 }
 
@@ -368,8 +381,16 @@ fn show_demo(demo: Demo) {
 // ---- core -------------------------------------------------------------------------------------
 
 /// Starts the core and feeds its snapshots and failures to the windows.
+/// `--lang <code>` picks the interface language over the settings' one.
+fn lang_arg() -> Option<String> {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1).cloned())
+}
+
 fn start_backend(main: AppHandle<State>) {
-    if let Err(e) = backend::start() {
+    let language = backend::start();
+    i18n::init(&lang_arg().or_else(|| language.as_ref().ok().cloned()).unwrap_or_else(|| "system".into()));
+    if let Err(e) = language {
         log::error!("core not started: {e}");
         return;
     }
@@ -391,7 +412,7 @@ fn start_backend(main: AppHandle<State>) {
 fn main() {
     logging::init();
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), state, view) };
-    let mut app = App::new(spec).keep_running();
+    let mut app = App::new(spec).titlebar(Titlebar::new(TITLEBAR)).keep_running();
     let overlay = app.overlay(
         OverlaySpec::new("wair-pods popup", popup::WINDOW, popup::view)
             .options(OverlayOptions {
@@ -415,6 +436,8 @@ fn main() {
     // Headless snapshots and scenes run without the core, unless asked for with --live.
     if std::env::args().any(|a| a == "--live") || !std::env::args().any(|a| a == "--snap" || a == "--scene") {
         start_backend(handle.clone());
+    } else {
+        i18n::init(&lang_arg().unwrap_or_else(|| "system".into()));
     }
     app.on_ready(move |_| {
         if TRAY.get().is_some() {
