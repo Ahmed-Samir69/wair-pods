@@ -192,7 +192,31 @@ fn the_lid_opening_offers_the_pair_and_closing_removes_it() {
     rig.send(Advert { left: 70, ..Advert::default() });
     assert_eq!(rig.offer().unwrap().batteries.left.percent, Some(70));
 
+    // A lid counts as closed once the flag stays closed (1 s scaled), even with no advert after.
+    rig.took();
     rig.send(Advert::default().closed());
+    assert_eq!(rig.state(), Some(OfferState::Offer));
+    eventually("lid closed", || rig.state().is_none());
+    eventually("case closed", || lock(&rig.events).contains(&"case lid false".to_string()));
+}
+
+/// Issue #61: while buds are taken out, adverts alternate between lid open and lid closed.
+#[test]
+fn a_flickering_lid_flag_keeps_one_offer() {
+    let rig = Rig::new(false);
+    rig.send(Advert::default().closed());
+    rig.send(Advert::default());
+    assert_eq!(rig.state(), Some(OfferState::Offer));
+    rig.took();
+    for _ in 0..20 {
+        rig.send(Advert::default().closed());
+        assert_eq!(rig.state(), Some(OfferState::Offer));
+        rig.send(Advert::default());
+    }
+    let took = rig.took();
+    assert!(!took.iter().any(|e| e == "offers" || e.starts_with("opened") || e == "case lid false"), "{took:?}");
+    // Closing with both buds in counts at once.
+    rig.send(Advert::default().closed().both_in_case());
     assert_eq!(rig.state(), None);
 }
 
@@ -238,7 +262,12 @@ fn a_dismissal_lasts_until_the_lid_opens_again() {
     assert_eq!(rig.state(), None);
     rig.send(Advert::default());
     assert_eq!(rig.state(), None);
+    // A lid reopened within the settle time is the same opening.
     rig.send(Advert::default().closed());
+    rig.send(Advert::default());
+    assert_eq!(rig.state(), None);
+    rig.send(Advert::default().closed());
+    eventually("lid closed", || lock(&rig.events).contains(&"case lid false".to_string()));
     rig.send(Advert::default());
     assert_eq!(rig.state(), Some(OfferState::Offer));
 }
@@ -278,6 +307,11 @@ fn single_battery_models_are_offered_when_they_appear() {
     eventually("gone", || !rig.nearby.is_nearby(ADDRESS));
     rig.send(max);
     assert_eq!(rig.state(), Some(OfferState::Offer));
+    // Before its first attach (no model number) a lid-like flag still raises no case opening.
+    rig.took();
+    rig.send(Advert { in_case: 0x10, ..max }.closed());
+    rig.send(Advert { in_case: 0x10, ..max });
+    assert!(!rig.took().iter().any(|e| e.starts_with("opened")));
 }
 
 #[test]

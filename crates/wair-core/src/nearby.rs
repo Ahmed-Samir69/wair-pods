@@ -110,6 +110,10 @@ pub trait NearbyHost: Send + Sync + 'static {
 type Listener = Arc<dyn Fn(NearbyEvent) + Send + Sync>;
 
 const GONE_MS: u64 = 45_000;
+/// While buds are taken out, adverts alternate between "lid open" and "lid closed" several times a
+/// second (issue #61): a lid counts as closed once the flag has stayed closed this long, or at once
+/// when both buds are in.
+const LID_CLOSED_MS: u64 = 1_000;
 const CONNECT_TIMEOUT_MS: u64 = 10_000;
 /// Windows reports a device it stopped hearing (~60 s after its last advert) with RSSI -127 and
 /// that advert's old payload: not an advert.
@@ -136,6 +140,10 @@ struct Pair {
     bud_in_case: bool,
     /// Last advert: lid closed with both buds in the case (the case sends a short burst, then goes silent).
     in_closed_case: bool,
+    /// The first "lid closed" advert while the lid still counts as open.
+    closed_since: Option<Instant>,
+    /// The last case advert, sent again when the lid then counts as closed.
+    last_case: Option<CaseAdvertisement>,
     last_seen: Instant,
     generation: u64,
     offer: Option<NearbyOffer>,
@@ -293,24 +301,27 @@ impl Nearby {
             let was_open = pair.lid_open;
             let was_bud_in_case = pair.bud_in_case;
             let arrived = !pair.present;
-            raise.offers = update(pair, data, model, batteries);
-            if arrived {
-                // The expiry thread may be waiting with no pair present.
+            let was_closing = pair.closed_since.is_some();
+            raise.offers = update(pair, data, model, batteries, s.timings.ms(LID_CLOSED_MS));
+            if arrived || (!was_closing && pair.closed_since.is_some()) {
+                // The expiry thread may be waiting with no pair present, or not for this lid.
                 s.changed.notify_all();
             }
             if !model.single_battery {
-                case_update = Some(CaseAdvertisement {
+                let c = CaseAdvertisement {
                     address: pair.address,
                     name: pair.name.clone(),
                     model,
                     batteries,
                     lid_open: pair.lid_open,
                     bud_in_case: pair.bud_in_case,
-                });
+                };
+                pair.last_case = Some(c.clone());
+                case_update = Some(c);
             }
             raise.nearby = pair.nearby() != was_nearby;
-            let has_case = !pair.model_number.as_deref().and_then(models::from_model_number).is_some_and(|m| m.single_battery);
-            if ((!was_open && pair.lid_open) || (was_bud_in_case && !pair.bud_in_case)) && has_case {
+            // The advert's model: a pair seen before its first attach has no model number yet.
+            if ((!was_open && pair.lid_open) || (was_bud_in_case && !pair.bud_in_case)) && !model.single_battery {
                 case_opened = Some(pair.address);
             }
         }
@@ -399,6 +410,8 @@ impl Nearby {
                                 lid_open: false,
                                 bud_in_case: false,
                                 in_closed_case: false,
+                                closed_since: None,
+                                last_case: None,
                                 last_seen: Instant::now(),
                                 generation,
                                 offer: None,
@@ -600,15 +613,28 @@ impl Drop for Nearby {
 }
 
 // Under the state lock; `model` and `batteries` come from the advert's check.
-fn update(pair: &mut Pair, data: &[u8], model: &'static AirPodsModel, batteries: PodBatteries) -> bool {
-    pair.last_seen = Instant::now();
+fn update(pair: &mut Pair, data: &[u8], model: &'static AirPodsModel, batteries: PodBatteries, settle: Duration) -> bool {
+    let now = Instant::now();
+    pair.last_seen = now;
     let arrived = !pair.present;
     if arrived {
         log::info!("nearby: {} arrived (adverts seen), link up {}", mac::format(pair.address), pair.link_up);
         pair.present = true;
     }
     let was_open = pair.lid_open;
-    pair.lid_open = proximity::is_lid_open(data);
+    if proximity::is_lid_open(data) {
+        pair.closed_since = None;
+        pair.lid_open = true;
+    } else if !was_open || proximity::are_both_in_case(data) || model.single_battery {
+        pair.closed_since = None;
+        pair.lid_open = false;
+    } else {
+        let since = *pair.closed_since.get_or_insert(now);
+        if now.duration_since(since) >= settle {
+            pair.closed_since = None;
+            pair.lid_open = false;
+        }
+    }
     let bud_in_case = proximity::is_bud_in_case(data);
     if arrived || was_open != pair.lid_open || bud_in_case != pair.bud_in_case {
         log::info!(
@@ -681,6 +707,7 @@ fn set_link_up(pair: &mut Pair, up: bool) -> bool {
 
 fn expiry_loop(s: &Shared) {
     let gone = s.timings.ms(GONE_MS);
+    let settle = s.timings.ms(LID_CLOSED_MS);
     let mut st = lock(&s.state);
     loop {
         if st.stopped {
@@ -688,8 +715,27 @@ fn expiry_loop(s: &Shared) {
         }
         let now = Instant::now();
         let mut raise = Raise::default();
+        let mut cases = Vec::new();
         let mut next: Option<Instant> = None;
         for pair in st.pairs.values_mut().filter(|p| p.present) {
+            // A lid that stayed closed with no advert saying otherwise since.
+            if let Some(since) = pair.closed_since {
+                if since + settle > now {
+                    next = Some(next.map_or(since + settle, |n| n.min(since + settle)));
+                } else {
+                    pair.closed_since = None;
+                    pair.lid_open = false;
+                    log::info!("nearby: {} lid closed (stayed closed)", mac::format(pair.address));
+                    if pair.offer.as_ref().is_some_and(|o| o.should_hide_for_lid(false, pair.bud_in_case)) {
+                        log::info!("nearby: offer {} removed: lid closed", mac::format(pair.address));
+                        pair.offer = None;
+                        raise.offers = true;
+                    }
+                    if let Some(c) = &pair.last_case {
+                        cases.push(CaseAdvertisement { lid_open: false, ..c.clone() });
+                    }
+                }
+            }
             let due = pair.last_seen + gone;
             if due > now {
                 next = Some(next.map_or(due, |n| n.min(due)));
@@ -698,15 +744,21 @@ fn expiry_loop(s: &Shared) {
             raise.nearby |= pair.nearby();
             pair.present = false;
             pair.lid_open = false;
+            pair.closed_since = None;
+            // So the first advert after the absence neither misses nor fakes a "bud left the case" edge.
+            pair.bud_in_case = false;
             log::info!("nearby: {} gone (no adverts for 45 s), offer {:?}", mac::format(pair.address), pair.offer.as_ref().map(|o| o.state));
             if pair.offer.as_ref().is_some_and(|o| matches!(o.state, OfferState::Offer | OfferState::Failed)) {
                 pair.offer = None;
                 raise.offers = true;
             }
         }
-        if raise.offers || raise.nearby {
+        if raise.offers || raise.nearby || !cases.is_empty() {
             drop(st);
             s.raise(raise);
+            for c in &cases {
+                (s.listener)(NearbyEvent::CaseUpdated(c));
+            }
             st = lock(&s.state);
             continue;
         }
