@@ -373,7 +373,9 @@ impl Core {
     fn with_runtime<T>(&self, f: impl FnOnce(&Runtime) -> T) -> Option<T> { self.runtime().map(|rt| f(&rt)) }
 
     /// Runs `f` with the runtime on a thread of its own: it may block for seconds.
-    fn spawn(self: &Arc<Self>, what: &'static str, f: impl FnOnce(&Arc<Self>, &Runtime) + Send + 'static) {
+    pub(crate) fn profile(&self) -> &Arc<Profile> { &self.profile }
+
+    pub(crate) fn spawn(self: &Arc<Self>, what: &'static str, f: impl FnOnce(&Arc<Self>, &Runtime) + Send + 'static) {
         let core = self.clone();
         let started = thread::Builder::new().name(what.into()).spawn(move || {
             if let Some(rt) = core.runtime() {

@@ -64,6 +64,24 @@ macro_rules! icon_svg {
     };
 }
 
+/// The 16-unit line icons of the C# app's `icons.tsx` (1.5 stroke), for the OSD and the hotkeys.
+macro_rules! icon16 {
+    ($name:ident, $body:expr) => {
+        pub static $name: Icon = Icon { name: stringify!($name), view: 16.0, body: $body };
+    };
+}
+
+icon16!(NC_OFF, r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(NC_ANC, r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.75" fill="currentColor"/>"#);
+icon16!(NC_TRANSPARENCY, r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1.6 2"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/>"#);
+icon16!(NC_ADAPTIVE, r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 2.25a5.75 5.75 0 0 1 0 11.5z" fill="currentColor"/>"#);
+icon16!(HANDS_FREE, r#"<path d="M5.6 2.25H3.9a1.6 1.6 0 0 0-1.6 1.75c.45 5.1 4.6 9.25 9.7 9.7a1.6 1.6 0 0 0 1.75-1.6v-1.7l-2.8-1.15-1.5 1.5a8.1 8.1 0 0 1-3.6-3.6l1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(CONVERSATION, r#"<path d="M2.25 4.25a1.5 1.5 0 0 1 1.5-1.5h8.5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7.25L4.5 13v-2.25h-.75a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(EAR, r#"<path d="M4.25 6.25a3.75 3.75 0 1 1 7.5 0c0 2.25-2.25 3-2.25 5a2.25 2.25 0 0 1-4 1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 6.5a1.5 1.5 0 1 1 2.5 1.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(MEDIA_ASSIST, r#"<path d="M5.25 12V3.5l7-1.5V10.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="3.75" cy="12" r="1.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.75" cy="10.5" r="1.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(BLUETOOTH, r#"<path d="M4.5 5.25l7 5.5L8 13.75V2.25l3.5 3-7 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(WARN16, r#"<path d="M7.13 2.6a1 1 0 0 1 1.74 0l5.4 9.4a1 1 0 0 1-.87 1.5H2.6a1 1 0 0 1-.87-1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 6.25v3M8 11.25v.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+
 icon_svg!(CLOSE, r#"<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
 icon_svg!(CHEVRON, r#"<path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>"#);
 icon_svg!(BACK, r#"<path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>"#);
@@ -96,7 +114,7 @@ pub fn glass(e: El, radius: f32, p: &Pal) -> El {
 
 // ---- battery ring -----------------------------------------------------------------------------
 
-fn arc(c: f32, r: f32, from: f32, to: f32) -> Vec<[f32; 2]> {
+pub(crate) fn arc(c: f32, r: f32, from: f32, to: f32) -> Vec<[f32; 2]> {
     let n = ((to - from).abs() / TAU * 96.0).ceil().max(2.0) as usize;
     (0..=n).map(|i| {
         let a = from + (to - from) * i as f32 / n as f32;

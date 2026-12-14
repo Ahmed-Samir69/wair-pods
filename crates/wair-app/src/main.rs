@@ -16,8 +16,10 @@
 
 mod backend;
 mod case_popup;
+mod hotkeys;
 mod i18n;
 mod logging;
+mod osd;
 mod pages;
 mod popup;
 mod tray_glyph;
@@ -536,6 +538,7 @@ fn start_backend(main: AppHandle<State>) {
     });
     core.subscribe(popup::live);
     core.subscribe(tray_follow);
+    core.subscribe(hotkeys::track);
     core.on_toast(move |t, _| {
         main.update(move |s, tx| {
             s.toast = Some((t, Instant::now()));
@@ -571,6 +574,22 @@ fn main() {
         popup::PopupState::default(),
     );
     popup::HANDLE.set(overlay).ok();
+    let osd_overlay = app.overlay(
+        OverlaySpec::new("wair-pods osd", osd::WINDOW, osd::view)
+            .options(OverlayOptions {
+                display: DisplayTarget::Primary,
+                placement: Some(OverlayPlacement::Edge { edge: rune::ScreenEdge::Bottom, margin: 0.0, align: Align::Center, inset: 0.0 }),
+                // It never takes clicks, keys or focus.
+                input: OverlayInput::None,
+                keys: KeyPolicy::None,
+                prewarm: true,
+                ..Default::default()
+            })
+            .poll(osd::poll)
+            .scenes(osd::SCENES),
+        osd::OsdState::default(),
+    );
+    osd::HANDLE.set(osd_overlay).ok();
     let handle = app.handle();
     let opener = handle.clone();
     popup::OPEN_MAIN.set(Box::new(move || opener.open())).ok();
@@ -586,6 +605,7 @@ fn main() {
         }
         let icon = tray_glyph::icon(idle_glyph());
         let app = handle.clone();
+        let hotkey_main = handle.clone();
         let tray = Tray::new(TraySpec::new(APP_ID, "wair-pods", icon).tooltip("wair-pods").menu(tray_menu()), move |event| match event {
             TrayEvent::Activate { .. } => app.open(),
             TrayEvent::Menu(id) => match id.as_str() {
@@ -618,6 +638,8 @@ fn main() {
             tray_follow(&demo_state().snap);
         }
         show_tray_look();
+        let hotkeys = backend::get().map(|c| c.profile().lock().settings.hotkeys.clone()).unwrap_or_default();
+        hotkeys::apply(&hotkey_main, &hotkeys);
         // WAIR_DEMO=demo-nearby (a tray item's id) starts that popup flow at launch.
         if let Some((_, _, demo)) = std::env::var("WAIR_DEMO").ok().and_then(|id| DEMOS.iter().find(|(d, _, _)| *d == id)) {
             show_demo(*demo);
