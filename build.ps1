@@ -64,7 +64,7 @@ $cargo = if ($cargo) { $cargo.Source } else { Join-Path $env:USERPROFILE '.cargo
 if (-not (Test-Path $cargo)) {
     throw 'cargo not found (install Rust from https://rustup.rs)'
 }
-& $cargo build --release --offline -p wair-app -p wair-service --manifest-path (Join-Path $root 'Cargo.toml')
+& $cargo build --release --locked -p wair-app -p wair-service --manifest-path (Join-Path $root 'Cargo.toml')
 if ($LASTEXITCODE -ne 0) {
     throw "cargo build failed ($LASTEXITCODE)"
 }

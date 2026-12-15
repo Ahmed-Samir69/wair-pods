@@ -1,10 +1,10 @@
-# Builds src\WPods\Assets\WPods.ico from the design's app-icon generator.
+# Builds crates\wair-app\assets\app.ico from the design's app-icon generator.
 # Headless Edge renders WPods.appIcon(size) for all nine sizes (tools\icon\render.html), then the PNGs are packed
 # into one .ico as PNG-compressed 32-bit entries (Vista+).
 # Usage: tools\make-icon.ps1 [-Generator <bundle.js or appicon.js>] [-Out <ico>] [-PngDir <dir to keep PNGs>]
 param(
     [string]$Generator = "$PSScriptRoot\icon\appicon.js",
-    [string]$Out = "$PSScriptRoot\..\src\WPods\Assets\WPods.ico",
+    [string]$Out = "$PSScriptRoot\..\crates\wair-app\assets\app.ico",
     [string]$PngDir
 )
 $ErrorActionPreference = 'Stop'

@@ -1,7 +1,0 @@
-<Solution>
-  <Configurations>
-    <Platform Name="x64" />
-  </Configurations>
-  <Project Path="src/WPods/WPods.csproj" />
-  <Project Path="src/WPods.Service/WPods.Service.csproj" />
-</Solution>

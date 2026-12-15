@@ -1,5 +1,5 @@
 Native libraries and models shipped with WPods (built or fetched by native\build-ffmpeg.ps1, native\build-rnnoise.ps1,
-native\build-helper.ps1, native\build-deepfilter.ps1, native\build-webrtc-apm.ps1, native\fetch-models.ps1 and
+native\build-deepfilter.ps1, native\build-webrtc-apm.ps1, native\fetch-models.ps1 and
 native\export-models.ps1 with the script in native\export\). Licenses and copyright notices: see THIRD-PARTY-NOTICES.txt.
 
 FFmpeg 7.1.5 (LGPL v2.1 or later, see THIRD-PARTY-NOTICES.txt)
@@ -37,11 +37,10 @@ liblc3 1.1.3 (Apache-2.0, see THIRD-PARTY-NOTICES.txt)
   Source:  https://github.com/google/liblc3/archive/refs/tags/v1.1.3.tar.gz
            (tag v1.1.3, commit 96a3af0beb5487aca3b98a4b992a539a1f6d80d1)
   SHA-256: 276752FF54CE6A77D54EC133397B9D7E71F90CAF3D9AFA32D8B0E891B8ECB8AF
-  Output:  compiled into wpods_native.dll by native\build-helper.ps1: the 12 C files of src\ in the tarball
-           (unmodified source) + WPods C API wrapper native\helper\lc3.cpp (wpn_lc3_* in wpods_native.def)
-  Toolchain: MSVC 14.51 x64, /std:c11 /O2 /MT /guard:cf, upstream's MSVC options from meson.build (/fp:fast
-             /wd4244 /wd4305); a force-included header drops liblc3's __declspec(dllexport), so the DLL exports
-             only wpods_native.def
+  Output:  vendored unmodified in crates\wair-audio\liblc3 (include\lc3.h, include\lc3_private.h, the C files
+           of src\) and linked statically into wair-pods.exe by crates\wair-audio\build.rs (cc)
+  Toolchain: MSVC x64, upstream's MSVC options from meson.build (/fp:fast /wd4244 /wd4305); a force-included
+             header (liblc3\no_export.h) drops liblc3's __declspec(dllexport)
 
 DeepFilterNet 3 C API, libDF v0.5.6 (MIT OR Apache-2.0, see THIRD-PARTY-NOTICES.txt)
   Source:  https://github.com/Rikorose/DeepFilterNet/archive/978576aa8400552a4ce9730838c635aa30db5e61.tar.gz
