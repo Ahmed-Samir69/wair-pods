@@ -222,7 +222,17 @@ There are other projects for AirPods on Windows and beyond. Here is how they lin
 
 \* Tested on AirPods Pro 2 only so far. Needs hearing set up on an iPhone or iPad first. wair-pods turns Hearing Aid and Media Assist on and off; it doesn't change the hearing settings themselves. Tried it on other AirPods? Please [open an issue](https://github.com/Yurcek/wair-pods/issues).
 
-wair-pods started as a fork of wpods and has the same features; wpods runs on .NET and WebView2 (its Setup installs them), wair-pods is a native Rust app that needs neither.
+### wair-pods and wpods
+
+wair-pods grew out of wpods, and the two share almost everything: the Bluetooth service, the AirPods features, the mic modes and the design. Fixes from wpods keep coming over. A few things are different in wair-pods:
+
+- **A native app.** It's written in Rust, so it doesn't need .NET or WebView2. wpods' Setup installs both.
+- **Limited mode on other adapters.** Some Bluetooth adapters aren't connected over USB, so the AirPods features can't use them. On those, wair-pods still shows the battery and the case popup, connects and disconnects, and runs the mixer and low audio latency. The features that need a USB adapter are hidden.
+- **Heart rate overlay.** On AirPods Pro 3, your pulse can stay on screen, above games and other apps.
+- **3D animations** of each AirPods model on the home page and in the popup.
+- **Automated tests** cover the AirPods protocol, the connection logic and the Bluetooth service.
+
+If you like how wpods does things, it's a great app too. Both are free and open source.
 
 Based on each project's README, website and source code as of 2026-10-26 (wpods: v0.4.5, 2026-11-30). If something is wrong, please [open an issue](https://github.com/Yurcek/wair-pods/issues).
 
@@ -232,6 +242,7 @@ Based on each project's README, website and source code as of 2026-10-26 (wpods:
 
 - Windows 10 (version 2004 or later) or Windows 11, x64.
 - Administrator rights to install.
+- A Bluetooth adapter connected over USB, built in or a dongle, for every feature. With other adapters wair-pods runs in limited mode: battery, case popup, connecting, mixer and low audio latency.
 
 ### Tested adapters
 
