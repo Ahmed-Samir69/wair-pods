@@ -24,8 +24,6 @@
     "empty.title": "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି AirPods ନାହିଁ",
     "empty.body": "Windows Bluetooth ସେଟିଂସ୍‌ରେ ଆପଣଙ୍କ AirPods ଏହି କମ୍ପ୍ୟୁଟର ସହ ପେୟାର୍ କରନ୍ତୁ, ତାପରେ ଏଠାକୁ ଫେରି ଆସନ୍ତୁ।",
     "empty.openBluetooth": "Bluetooth ସେଟିଂସ୍ ଖୋଲନ୍ତୁ",
-    "adapter.title": "wair-pods ଏହି Bluetooth ଆଡାପ୍ଟର ବ୍ୟବହାର କରିପାରିବ ନାହିଁ",
-    "adapter.body": "ଆପଣଙ୍କ PCର Bluetooth ଆଡାପ୍ଟର USB ମାଧ୍ୟମରେ ସଂଯୁକ୍ତ ନୁହେଁ, ତେଣୁ wair-pods ଏହା ସହ କାମ କରିପାରିବ ନାହିଁ (ତ୍ରୁଟି {code})। ଏକ USB Bluetooth ଆଡାପ୍ଟର, ଯେପରିକି ଏକ ଛୋଟ USB ଡଙ୍ଗଲ, କାମ କରେ: ଗୋଟିଏ ଲଗାନ୍ତୁ ଏବଂ ଆପଣଙ୍କ AirPods ତାହା ସହ ପେୟାର୍ କରନ୍ତୁ।",
     "restart.title": "ପୁନଃଆରମ୍ଭ ଆବଶ୍ୟକ",
     "restart.body": "wair-pods କାମ କରିବା ପାଇଁ ପୁନଃଆରମ୍ଭ ଆବଶ୍ୟକ। ଆପଣଙ୍କ PC ଏବେ ପୁନଃଆରମ୍ଭ କରନ୍ତୁ, କିମ୍ବା ପରେ ଯେତେବେଳେ ଆପଣଙ୍କୁ ସୁବିଧା ହୁଏ।",
     "restart.now": "ଏବେ ପୁନଃଆରମ୍ଭ କରନ୍ତୁ",

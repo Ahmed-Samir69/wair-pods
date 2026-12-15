@@ -24,8 +24,6 @@
     "empty.title": "Все още няма AirPods",
     "empty.body": "Сдвоете вашите AirPods с този компютър в настройките за Bluetooth на Windows, след което се върнете тук.",
     "empty.openBluetooth": "Отвори настройките за Bluetooth",
-    "adapter.title": "wair-pods не може да използва този Bluetooth адаптер",
-    "adapter.body": "Bluetooth адаптерът на вашия компютър не е свързан чрез USB, затова wair-pods не може да работи с него (грешка {code}). USB Bluetooth адаптер, например малък USB донгъл, ще работи: включете такъв и сдвоете вашите AirPods с него.",
     "restart.title": "Необходим е рестарт",
     "restart.body": "wair-pods има нужда от рестарт, за да работи. Рестартирайте компютъра сега или по-късно, когато ви е удобно.",
     "restart.now": "Рестартиране сега",

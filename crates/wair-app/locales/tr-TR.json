@@ -24,8 +24,6 @@
     "empty.title": "Henüz AirPods yok",
     "empty.body": "AirPods'unuzu Windows Bluetooth ayarlarından bu bilgisayarla eşleştirin, sonra buraya dönün.",
     "empty.openBluetooth": "Bluetooth ayarlarını aç",
-    "adapter.title": "wair-pods bu Bluetooth adaptörünü kullanamıyor",
-    "adapter.body": "Bilgisayarınızın Bluetooth adaptörü USB üzerinden bağlı değil, bu nedenle wair-pods bu adaptörle çalışamıyor (hata {code}). Küçük bir USB dongle gibi bir USB Bluetooth adaptörü çalışır: Bir tane takın ve AirPods'unuzu onunla eşleştirin.",
     "restart.title": "Yeniden başlatma gerekiyor",
     "restart.body": "wair-pods'un çalışması için yeniden başlatma gerekiyor. Bilgisayarınızı şimdi ya da size uygun olduğunda daha sonra yeniden başlatın.",
     "restart.now": "Şimdi yeniden başlat",

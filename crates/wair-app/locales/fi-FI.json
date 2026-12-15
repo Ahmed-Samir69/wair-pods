@@ -24,8 +24,6 @@
     "empty.title": "Ei vielä AirPods-kuulokkeita",
     "empty.body": "Muodosta AirPods-kuulokkeista laitepari tämän tietokoneen kanssa Windowsin Bluetooth-asetuksissa ja palaa sitten tänne.",
     "empty.openBluetooth": "Avaa Bluetooth-asetukset",
-    "adapter.title": "wair-pods ei voi käyttää tätä Bluetooth-sovitinta",
-    "adapter.body": "Tietokoneesi Bluetooth-sovitinta ei ole liitetty USB:n kautta, joten wair-pods ei toimi sen kanssa (virhe {code}). USB-liitäntäinen Bluetooth-sovitin, kuten pieni USB-tikku, toimii: liitä sellainen tietokoneeseen ja muodosta AirPods-kuulokkeista laitepari sen kanssa.",
     "restart.title": "Uudelleenkäynnistys tarvitaan",
     "restart.body": "wair-pods tarvitsee uudelleenkäynnistyksen toimiakseen. Käynnistä tietokone uudelleen nyt tai myöhemmin, kun sinulle sopii.",
     "restart.now": "Käynnistä uudelleen nyt",

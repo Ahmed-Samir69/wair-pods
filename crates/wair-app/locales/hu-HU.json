@@ -24,8 +24,6 @@
     "empty.title": "Még nincs AirPods",
     "empty.body": "Párosítsa AirPodsát ezzel a számítógéppel a Windows Bluetooth-beállításaiban, majd térjen vissza ide.",
     "empty.openBluetooth": "Bluetooth-beállítások megnyitása",
-    "adapter.title": "A wair-pods nem tudja használni ezt a Bluetooth-adaptert",
-    "adapter.body": "A számítógép Bluetooth-adaptere nem USB-n keresztül csatlakozik, ezért a wair-pods nem tud vele működni (hibakód: {code}). Egy USB-s Bluetooth-adapter, például egy kis USB-dongle, működik: csatlakoztasson egyet, és párosítsa vele AirPodsát.",
     "restart.title": "Újraindítás szükséges",
     "restart.body": "A wair-pods működéséhez újraindítás szükséges. Indítsa újra a számítógépet most, vagy később, amikor Önnek megfelel.",
     "restart.now": "Újraindítás most",

@@ -24,8 +24,6 @@
     "empty.title": "AirPodsがまだありません",
     "empty.body": "WindowsのBluetooth設定でAirPodsをこのPCとペアリングしてから、ここに戻ってください。",
     "empty.openBluetooth": "Bluetooth設定を開く",
-    "adapter.title": "wair-podsはこのBluetoothアダプターを使用できません",
-    "adapter.body": "お使いのPCのBluetoothアダプターはUSB接続ではないため、wair-podsでは使用できません（エラー {code}）。小型のUSBドングルなど、USB接続のBluetoothアダプターであれば使用できます。アダプターを接続して、AirPodsとペアリングしてください。",
     "restart.title": "再起動が必要です",
     "restart.body": "wair-podsを使うには再起動が必要です。今すぐPCを再起動するか、都合のよいときに後で再起動してください。",
     "restart.now": "今すぐ再起動",

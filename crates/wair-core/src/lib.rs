@@ -10,6 +10,7 @@
 //! - [`profile`]: the settings store shared between threads, saved on every change.
 //! - [`proximity`]: reading the batteries of nearby pairs from their BLE adverts.
 //! - [`nearby`]: the nearby popup: which pairs to offer for connecting, from their adverts.
+//! - [`glance`]: what adverts say without a pair's keys, for an adapter AAP cannot use.
 //! - [`mac`]: Bluetooth addresses as the settings write them.
 
 #![forbid(unsafe_code)]
@@ -17,6 +18,7 @@
 pub mod aap;
 pub mod connection;
 pub mod device;
+pub mod glance;
 pub mod jitter;
 pub mod locale;
 pub mod mac;

@@ -9,6 +9,7 @@
 //! keep-alive) are created before the connection manager starts and fed its attach, detach, device
 //! and session events, as `Program.cs` wires them; they stop with the core.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -16,10 +17,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wair_core::connection::{IdleReason, ManagerEvent};
+use wair_core::connection::{IdleReason, KnownDevice, ManagerEvent};
 use wair_core::device::{Battery, EarStatus, ListeningMode};
+use wair_core::glance::Glimpse;
 use wair_core::models::{self, AirPodsModel};
 use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer, OfferState};
+use wair_core::proximity::PodBatteries;
 use wair_core::profile::Profile;
 use wair_audio::mixer::{MixerFlow, MixerState};
 use wair_audio::pipeline::MicStatus;
@@ -178,6 +181,15 @@ pub struct Live {
     pub media_assist_calls: Option<bool>,
 }
 
+/// The paired pair of a model, the one with its link up first.
+fn pair_of_model<'a>(devices: &'a [KnownDevice], model: &AirPodsModel) -> Option<&'a KnownDevice> {
+    let of_model = |d: &&KnownDevice| d.model_number.as_deref().and_then(models::from_model_number).is_some_and(|m| m.name == model.name);
+    devices.iter().filter(of_model).max_by_key(|d| d.link_up)
+}
+
+/// Exact levels older than this give way to the clear ones.
+const EXACT_FRESH: Duration = Duration::from_secs(30);
+
 /// Issue #29: once Windows has set the pair's audio up, logs whether its speaker endpoint opens;
 /// a stored format that differs from the link's leaves it silent. Logged only, for now.
 fn check_render_format(address: u64) {
@@ -213,6 +225,9 @@ pub struct Snapshot {
 
 impl Snapshot {
     pub fn pair(&self, address: u64) -> Option<&Pair> { self.pairs.iter().find(|p| p.address == address) }
+
+    /// The adapter cannot carry AAP: only what Windows and the adverts give works.
+    pub fn limited(&self) -> bool { self.service.adapter_unsupported() }
 }
 
 /// The service's state and updates, as `TrayApp` writes them to the page.
@@ -235,7 +250,7 @@ impl Default for ServiceView {
 }
 
 impl ServiceView {
-    /// The adapter is not on USB (B3): only the Unsupported page shows.
+    /// The adapter is not on USB (B3): the app runs limited, without AAP and the mic.
     pub fn adapter_unsupported(&self) -> bool { self.state == Some(ServiceState::Unsupported) && self.detail == "not-usb" }
 
     /// The installed version, or the app's while the service has not said.
@@ -315,6 +330,10 @@ pub struct Core {
     dirty: Mutex<Dirty>,
     wake: Condvar,
     case: Mutex<(CasePopup, Option<CaseAdvertisement>)>,
+    /// Each pair's last exact levels from its checked adverts (pairs with keys), for limited mode.
+    exact: Mutex<HashMap<u64, (PodBatteries, Instant)>>,
+    /// Limited mode's connected pair, as last handed to the media helpers.
+    linked: Mutex<Option<u64>>,
     sinks: Mutex<Vec<Sink>>,
     toasts: Mutex<Vec<ToastSink>>,
     service: Mutex<Option<ServiceStatus>>,
@@ -392,6 +411,8 @@ pub fn start() -> io::Result<String> {
         dirty: Mutex::default(),
         wake: Condvar::new(),
         case: Mutex::default(),
+        exact: Mutex::default(),
+        linked: Mutex::default(),
         sinks: Mutex::default(),
         toasts: Mutex::default(),
         service: Mutex::default(),
@@ -489,23 +510,108 @@ impl Core {
                 self.mark();
             }
             AppEvent::Nearby(NearbyEvent::CaseUpdated(c)) => {
-                let mut case = lock(&self.case);
-                let (popup, last) = &mut *case;
-                let (shown, presentation) = (popup.address, popup.presentation);
-                popup.observe(c.address, c.lid_open, c.bud_in_case, Instant::now());
-                let changed = popup.address != shown || popup.presentation != presentation;
-                let follows = popup.address == Some(c.address) && last.as_ref() != Some(c);
-                if popup.address == Some(c.address) {
-                    *last = Some(c.clone());
-                } else if popup.address.is_none() {
-                    *last = None;
-                }
-                drop(case);
-                if changed || follows {
-                    self.mark();
-                }
+                lock(&self.exact).insert(c.address, (c.batteries, Instant::now()));
+                self.case_updated(c);
             }
+            AppEvent::Glimpse(g) => self.glimpsed(g),
             _ => self.mark(),
+        }
+    }
+
+    /// A checked advert of a pair with a case: drives the case card.
+    fn case_updated(&self, c: &CaseAdvertisement) {
+        let mut case = lock(&self.case);
+        let (popup, last) = &mut *case;
+        let (shown, presentation) = (popup.address, popup.presentation);
+        popup.observe(c.address, c.lid_open, c.bud_in_case, Instant::now());
+        let changed = popup.address != shown || popup.presentation != presentation;
+        let follows = popup.address == Some(c.address) && last.as_ref() != Some(c);
+        if popup.address == Some(c.address) {
+            *last = Some(c.clone());
+        } else if popup.address.is_none() {
+            *last = None;
+        }
+        drop(case);
+        if changed || follows {
+            self.mark();
+        }
+    }
+
+    /// Limited mode: the adapter cannot carry AAP. Exact levels come from checked adverts when the
+    /// pair has keys; otherwise the closest pair of its model stands for it, read in the clear.
+    pub fn limited(&self) -> bool {
+        self.service().is_some_and(|s| {
+            let (state, detail) = s.state();
+            state == Some(ServiceState::Unsupported) && detail == "not-usb"
+        })
+    }
+
+    /// Limited mode: a pair counts as connected here while Windows has its link and the user did
+    /// not disconnect it.
+    fn linked(d: &KnownDevice) -> bool { d.link_up && d.idle != IdleReason::UserDisconnected }
+
+    /// The pair connected here: the attached one, or in limited mode the first linked one.
+    pub(crate) fn connected_pair(&self, rt: &Runtime) -> Option<u64> {
+        if self.limited() {
+            rt.manager.devices().iter().find(|d| Self::linked(d)).map(|d| d.address)
+        } else {
+            rt.manager.session().map(|s| s.address())
+        }
+    }
+
+    /// Disconnect of the pair connected here; false when it failed.
+    pub(crate) fn disconnect_pair(&self, rt: &Runtime, address: u64) -> bool {
+        if self.limited() {
+            rt.manager.disconnect_link(address)
+        } else {
+            self.disconnect_attached(rt)
+        }
+    }
+
+    /// The exact levels of a pair seen in the last 30 s.
+    fn exact(&self, address: u64, now: Instant) -> Option<PodBatteries> {
+        lock(&self.exact).get(&address).filter(|(_, at)| now.saturating_duration_since(*at) < EXACT_FRESH).map(|(b, _)| *b)
+    }
+
+    /// An advert read without keys. In limited mode, when it is the closest of its model and a paired
+    /// pair of that model has no exact levels, it drives that pair's case card.
+    fn glimpsed(&self, g: &Glimpse) {
+        if g.model.single_battery || !self.limited() {
+            return;
+        }
+        let Some(rt) = self.runtime() else { return };
+        let now = Instant::now();
+        if lock(&rt.glance).of(g.model, now).map(|c| c.address) != Some(g.address) {
+            return;
+        }
+        let devices = rt.manager.devices();
+        let Some(d) = pair_of_model(&devices, g.model) else { return };
+        if self.exact(d.address, now).is_some() {
+            return;
+        }
+        let c = CaseAdvertisement {
+            address: d.address,
+            name: d.name.clone(),
+            model: g.model,
+            batteries: g.batteries,
+            lid_open: g.lid_open,
+            bud_in_case: g.bud_in_case,
+        };
+        self.case_updated(&c);
+    }
+
+    /// Limited mode's view of the pair: its levels and whether both buds are in the case.
+    fn limited_live(&self, rt: &Runtime, address: u64, model: &AirPodsModel) -> Live {
+        let now = Instant::now();
+        let seen = lock(&rt.glance).of(model, now);
+        let b = self.exact(address, now).or(seen.map(|g| g.batteries)).unwrap_or_default();
+        Live {
+            left: b.left,
+            right: b.right,
+            case: b.case,
+            headphone: b.headphone,
+            buds_in_case: seen.is_some_and(|g| g.both_in_case),
+            ..Live::default()
         }
     }
 
@@ -549,8 +655,9 @@ impl Core {
         let session = rt.manager.session();
         let attached = session.as_ref().map(|s| s.address());
         let service = self.service_view();
-        // No nearby offers while the adapter cannot be used; the service's state change brings them back.
-        let offers = if service.adapter_unsupported() { Vec::new() } else { rt.nearby.offers() };
+        let limited = service.adapter_unsupported();
+        // No nearby offers while the adapter cannot carry AAP: connecting one attaches.
+        let offers = if limited { Vec::new() } else { rt.nearby.offers() };
         let pairs: Vec<Pair> = rt
             .manager
             .devices()
@@ -565,6 +672,9 @@ impl Core {
                 } else if d.idle == IdleReason::UserDisconnected {
                     // Never "reconnecting" after a Disconnect, even while Windows keeps the link up.
                     Conn::NotConnected
+                } else if limited && d.link_up {
+                    // No session to wait for: Windows' link is the connection.
+                    Conn::Connected
                 } else if d.idle == IdleReason::AttachGaveUp {
                     Conn::AttachFailed
                 } else if d.link_up {
@@ -594,40 +704,51 @@ impl Core {
                 }
             })
             .collect();
-        let live = session.map(|s| {
-            let st = s.state();
-            let b = st.battery_source();
-            Live {
-                caps: st.capabilities(),
-                listening_mode: st.listening_mode(),
-                left: b.left_battery(),
-                right: b.right_battery(),
-                case: b.case_battery(),
-                headphone: b.headphone_battery(),
-                buds_in_case: {
-                    let ear = st.ear_source();
-                    ear.primary_ear == Some(EarStatus::InCase) && ear.secondary_ear == Some(EarStatus::InCase)
-                },
-                left_in_ear: st.ear_source().left_ear().map(|e| e == EarStatus::InEar),
-                right_in_ear: st.ear_source().right_ear().map(|e| e == EarStatus::InEar),
-                heart_rate: st.heart_rate_bpm.filter(|_| st.heart_rate == wair_core::device::HeartRateStatus::Streaming),
-                heart_rate_on: st.heart_rate != wair_core::device::HeartRateStatus::Off,
-                ear_detection: st.ear_detection(),
-                conversation_awareness: st.conversation_awareness(),
-                personalized_volume: st.personalized_volume(),
-                one_bud_anc: st.one_bud_anc(),
-                allow_off: st.allow_off(),
-                mic_side: st.mic_side(),
-                press_speed: st.press_speed(),
-                hold_duration: st.hold_duration(),
-                tone_volume: st.tone_volume(),
-                stem_modes: st.stem_modes(),
-                hearing_aid_enrolled: st.hearing_aid_enrolled(),
-                hearing_aid_enabled: st.hearing_aid_enabled(),
-                media_assist_media: st.media_assist_media(),
-                media_assist_calls: st.media_assist_calls(),
-            }
-        });
+        let attached = if limited { pairs.iter().find(|p| p.conn == Conn::Connected).map(|p| p.address) } else { attached };
+        // The mixer and the keep-alive follow limited mode's pair, which no attach announces.
+        let linked = attached.filter(|_| limited);
+        let moved = std::mem::replace(&mut *lock(&self.linked), linked) != linked;
+        if moved && let Some(m) = self.media() {
+            m.linked(linked);
+        }
+        let live = if limited {
+            attached.and_then(|a| pairs.iter().find(|p| p.address == a)).map(|p| self.limited_live(&rt, p.address, p.model))
+        } else {
+            session.map(|s| {
+                let st = s.state();
+                let b = st.battery_source();
+                Live {
+                    caps: st.capabilities(),
+                    listening_mode: st.listening_mode(),
+                    left: b.left_battery(),
+                    right: b.right_battery(),
+                    case: b.case_battery(),
+                    headphone: b.headphone_battery(),
+                    buds_in_case: {
+                        let ear = st.ear_source();
+                        ear.primary_ear == Some(EarStatus::InCase) && ear.secondary_ear == Some(EarStatus::InCase)
+                    },
+                    left_in_ear: st.ear_source().left_ear().map(|e| e == EarStatus::InEar),
+                    right_in_ear: st.ear_source().right_ear().map(|e| e == EarStatus::InEar),
+                    heart_rate: st.heart_rate_bpm.filter(|_| st.heart_rate == wair_core::device::HeartRateStatus::Streaming),
+                    heart_rate_on: st.heart_rate != wair_core::device::HeartRateStatus::Off,
+                    ear_detection: st.ear_detection(),
+                    conversation_awareness: st.conversation_awareness(),
+                    personalized_volume: st.personalized_volume(),
+                    one_bud_anc: st.one_bud_anc(),
+                    allow_off: st.allow_off(),
+                    mic_side: st.mic_side(),
+                    press_speed: st.press_speed(),
+                    hold_duration: st.hold_duration(),
+                    tone_volume: st.tone_volume(),
+                    stem_modes: st.stem_modes(),
+                    hearing_aid_enrolled: st.hearing_aid_enrolled(),
+                    hearing_aid_enabled: st.hearing_aid_enabled(),
+                    media_assist_media: st.media_assist_media(),
+                    media_assist_calls: st.media_assist_calls(),
+                }
+            })
+        };
 
         let prefs = {
             let store = self.profile.lock();
@@ -749,7 +870,7 @@ impl Core {
     pub fn connect(self: &Arc<Self>, address: u64) {
         self.spawn("connect", move |core, rt| {
             core.mark();
-            let result = rt.connect(address);
+            let result = rt.connect(address, !core.limited());
             core.mark();
             match result {
                 Connected::Failed => core.toast(Toast::ConnectFailed, address),
@@ -764,7 +885,7 @@ impl Core {
 
     pub fn disconnect(self: &Arc<Self>, address: u64) {
         self.spawn("disconnect", move |core, rt| {
-            if rt.manager.session().is_some_and(|s| s.address() == address) && !core.disconnect_attached(rt) {
+            if core.connected_pair(rt) == Some(address) && !core.disconnect_pair(rt, address) {
                 core.toast(Toast::DisconnectFailed, address);
             }
             core.mark();
@@ -885,7 +1006,7 @@ impl Core {
     /// not attached, or when Windows refused the keep-alive's sound (the setting goes back off;
     /// the keep-alive's toast says why).
     pub(crate) fn apply_low_latency(&self, rt: &Runtime, address: u64, on: bool) -> bool {
-        if !rt.manager.session().is_some_and(|s| s.address() == address) {
+        if self.connected_pair(rt) != Some(address) {
             return false;
         }
         let failures = |m: &Media| m.keep_alive_failures.load(Ordering::SeqCst);
@@ -1110,7 +1231,7 @@ impl Core {
             }
             log::info!("connect {}: the case opened (connect on case open)", wair_core::mac::format(address));
             core.mark();
-            let result = rt.connect(address);
+            let result = rt.connect(address, !core.limited());
             core.mark();
             log::info!("connect on case open: {result:?}");
         });

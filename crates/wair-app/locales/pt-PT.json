@@ -24,8 +24,6 @@
     "empty.title": "Ainda sem AirPods",
     "empty.body": "Emparelhe os seus AirPods com este PC nas definições de Bluetooth do Windows e, depois, volte aqui.",
     "empty.openBluetooth": "Abrir definições de Bluetooth",
-    "adapter.title": "O wair-pods não pode usar este adaptador Bluetooth",
-    "adapter.body": "O adaptador Bluetooth do seu PC não está ligado por USB, por isso o wair-pods não consegue funcionar com ele (erro {code}). Um adaptador Bluetooth USB, como um pequeno dongle USB, funciona: ligue um e emparelhe os seus AirPods com ele.",
     "restart.title": "É necessário reiniciar",
     "restart.body": "O wair-pods precisa de um reinício para funcionar. Reinicie o PC agora ou mais tarde, quando lhe for conveniente.",
     "restart.now": "Reiniciar agora",

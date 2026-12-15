@@ -70,14 +70,12 @@ pub fn resolves(irk: &(impl BlockCipher + ?Sized), address: u64) -> bool {
 /// `enc_key` is a cipher keyed with the ENC_KEY as received.
 pub fn read_batteries(data: &[u8], enc_key: &(impl BlockCipher + ?Sized), single: bool, previous: &PodBatteries) -> Option<PodBatteries> {
     let left_first = data[5] & 0x20 != 0;
-    let low = data[6] & 0x0F;
-    let high = data[6] >> 4;
-    let flags = data[7] >> 4;
     let mut plain: [u8; 16] = data[11..27].try_into().ok()?;
     enc_key.decrypt_block(&mut plain);
+    let clear = read_clear(data, single);
 
     if single {
-        let clear = from_nibble(low, flags & 1 != 0);
+        let clear = clear.headphone;
         let headphone = plain[1..=3]
             .iter()
             .find(|&&v| v & 0x7F <= MAX_LEVEL)
@@ -85,16 +83,29 @@ pub fn read_batteries(data: &[u8], enc_key: &(impl BlockCipher + ?Sized), single
         return (agree(clear, headphone) == Some(true)).then_some(PodBatteries { headphone, ..Default::default() });
     }
 
-    let (left_bit, right_bit) = if left_first { (1, 2) } else { (2, 1) };
-    let clear_left = from_nibble(if left_first { low } else { high }, flags & left_bit != 0);
-    let clear_right = from_nibble(if left_first { high } else { low }, flags & right_bit != 0);
-    let clear_case = from_nibble(data[7] & 0x0F, flags & 4 != 0);
     let left = from_level(plain[if left_first { 1 } else { 2 }], previous.left);
     let right = from_level(plain[if left_first { 2 } else { 1 }], previous.right);
     let case = from_level(plain[3], previous.case);
-    let checks = [agree(clear_left, left), agree(clear_right, right), agree(clear_case, case)];
+    let checks = [agree(clear.left, left), agree(clear.right, right), agree(clear.case, case)];
     let confirmed = !checks.contains(&Some(false)) && checks.contains(&Some(true));
     confirmed.then_some(PodBatteries { left, right, case, headphone: Battery::default() })
+}
+
+/// The levels anyone can read: tens of percent from the nibbles, and the charging flags. No key
+/// needed, and nothing proves the advert is a given pair's.
+pub fn read_clear(data: &[u8], single: bool) -> PodBatteries {
+    let left_first = data[5] & 0x20 != 0;
+    let (low, high, flags) = (data[6] & 0x0F, data[6] >> 4, data[7] >> 4);
+    if single {
+        return PodBatteries { headphone: from_nibble(low, flags & 1 != 0), ..Default::default() };
+    }
+    let (left_bit, right_bit) = if left_first { (1, 2) } else { (2, 1) };
+    PodBatteries {
+        left: from_nibble(if left_first { low } else { high }, flags & left_bit != 0),
+        right: from_nibble(if left_first { high } else { low }, flags & right_bit != 0),
+        case: from_nibble(data[7] & 0x0F, flags & 4 != 0),
+        headphone: Battery::default(),
+    }
 }
 
 fn from_nibble(nibble: u8, charging: bool) -> Battery {
@@ -208,6 +219,20 @@ mod tests {
         let b = read_batteries(&data, &key, false, &previous).unwrap();
         assert_eq!(b.right, Battery::default());
         assert_eq!(b.case.percent, Some(61));
+    }
+
+    #[test]
+    fn clear_levels_need_no_key() {
+        let data = advert(plain(83, 0x80 | 91, 64), &Xor(0x5A));
+        let b = read_clear(&data, false);
+        assert_eq!(b.left, Battery::new(Some(80), BatteryStatus::Discharging));
+        assert_eq!(b.right, Battery::new(Some(90), BatteryStatus::Charging));
+        assert_eq!(b.case, Battery::new(Some(60), BatteryStatus::Discharging));
+        let mut data = data;
+        data[7] = 0x0F;
+        assert_eq!(read_clear(&data, false).case, Battery::default(), "no case level");
+        data[6] = 0x07;
+        assert_eq!(read_clear(&data, true).headphone.percent, Some(70));
     }
 
     #[test]

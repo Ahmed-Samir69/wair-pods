@@ -24,8 +24,6 @@
     "empty.title": "હજી કોઈ AirPods નથી",
     "empty.body": "Windows ની Bluetooth સેટિંગ્સમાં તમારા AirPods ની આ PC સાથે જોડી બનાવો, પછી અહીં પાછા આવો.",
     "empty.openBluetooth": "Bluetooth સેટિંગ્સ ખોલો",
-    "adapter.title": "wair-pods આ Bluetooth એડેપ્ટરનો ઉપયોગ કરી શકતું નથી",
-    "adapter.body": "તમારા PC નું Bluetooth એડેપ્ટર USB દ્વારા કનેક્ટ થયેલું નથી, તેથી wair-pods તેની સાથે કામ કરી શકતું નથી (ભૂલ {code}). USB Bluetooth એડેપ્ટર, જેમ કે નાનું USB ડોંગલ, કામ કરે છે: એક લગાવો અને તેની સાથે તમારા AirPods ની જોડી બનાવો.",
     "restart.title": "પુનઃપ્રારંભ જરૂરી છે",
     "restart.body": "wair-pods ને કામ કરવા માટે પુનઃપ્રારંભની જરૂર છે. તમારું PC હમણાં પુનઃપ્રારંભ કરો, અથવા પછીથી જ્યારે તમને અનુકૂળ હોય ત્યારે.",
     "restart.now": "હમણાં પુનઃપ્રારંભ કરો",

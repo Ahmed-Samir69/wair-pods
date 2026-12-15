@@ -112,6 +112,8 @@ impl Page {
 
     /// Shows the attached pair's live settings, so it needs them.
     fn needs_live(self) -> bool { matches!(self, Page::Controls | Page::Hearing) }
+    /// The mic's pages: they need the AirPods' mic through AAP.
+    fn needs_aap_mic(self) -> bool { matches!(self, Page::MicModes | Page::Enhancement) }
 }
 
 struct State {
@@ -392,47 +394,50 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = cx.window_size();
     // The caption buttons follow the window's theme, which may differ from Windows'.
     cx.caption_color(ui::ink().alpha(0.8));
-    // Controls and Hearing need the pair's live settings; without them the window goes home.
+    // Limited mode (an adapter AAP cannot use): only what Windows and the adverts give.
+    let limited = s.snap.limited();
+    // Controls and Hearing need the pair's live settings; without them the window goes home, as
+    // it does from the mic pages in limited mode.
     let live = shown(s).filter(|d| d.conn == Conn::Connected).and(s.snap.live.as_ref());
-    let page = if s.page.needs_live() && live.is_none() { Page::Home } else { s.page };
+    let page = if (s.page.needs_live() && (live.is_none() || limited)) || (limited && s.page.needs_aap_mic()) { Page::Home } else { s.page };
     // The welcome page comes first; only the terms it links to show over it. Then, as the TS
-    // `renderPage`: the restart a first install needs, and an adapter wair-pods can't use (whose
-    // page still leads to the language).
+    // `renderPage`, the restart a first install needs.
     let welcome = s.snap.prefs.first_run && page != Page::Legal;
     let service = &s.snap.service;
     let restart = !welcome && service.restart_pending && page != Page::Legal;
-    let unsupported = !welcome && !restart && service.adapter_unsupported() && !matches!(page, Page::Legal | Page::Language);
-    let blocked = welcome || restart || unsupported;
+    let blocked = welcome || restart;
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
     // Starts under the floating bar and scrolls beneath it.
     let mut content = col().key(format!("content-{page:?}")).w_full().gap(22.0).padding(MARGIN).pt(TITLEBAR + 4.0).pb(24.0);
     match (page, shown(s), live) {
         _ if welcome => content = content.children(pages::first_run(&s.snap.prefs, &p)),
         _ if restart => content = content.children(pages::restart_needed(s.restart_confirm, &p)),
-        _ if unsupported => content = content.children(pages::unsupported(&p)).child(pages::legal_foot()),
         (Page::Pair, ..) => content = content.children(pages::pair_guide(&p)),
         (Page::Controls, d, Some(live)) => content = content.children(pages::controls(live, d, &p)),
         (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
         (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &s.snap.service, &p)),
-        (Page::Hotkeys, ..) => content = content.children(pages::hotkeys(&s.snap.prefs, &s.snap.pairs, s.recording, &p)),
+        (Page::Hotkeys, ..) => content = content.children(pages::hotkeys(&s.snap.prefs, &s.snap.pairs, limited, s.recording, &p)),
         (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
         (Page::Legal, ..) => content = content.children(pages::legal(&p)),
         (Page::Mixer, ..) => content = content.children(pages::mixer(&s.snap.mixer, &p)),
         (Page::MicModes, d, _) => content = content.children(pages::mic_modes(&s.snap.mic, d, &p)),
         (Page::Enhancement, ..) => content = content.children(pages::enhancement(&s.snap.mic, &p)),
         (_, Some(d), _) => {
-            content = content.children(pages::update_note(service, &p))
+            content = content.children(limited.then(|| pages::limited_note(&p))).children(pages::update_note(service, &p))
                 .children(pages::pair_picker(&s.snap.pairs, d.address, &p)).child(device_card(s, d, &p));
-            if let Some(live) = live {
+            if let Some(live) = live.filter(|_| !limited) {
                 let max = popup::art_of(d.model.art) == "max";
                 content = content
                     .children(noise_control(s, w - 2.0 * MARGIN, &p))
                     .children(pages::mic(d, live, &s.snap.mic, &p))
                     .children(pages::features(live, max, &p));
             }
-            content = content.children(pages::more(live, &p));
+            content = content.children(pages::more(live.filter(|_| !limited), limited, &p));
         }
-        (_, None, _) => content = content.children(pages::update_note(service, &p)).child(no_pairs(&p)).children(pages::more(None, &p)),
+        (_, None, _) => {
+            content = content.children(limited.then(|| pages::limited_note(&p))).children(pages::update_note(service, &p))
+                .child(no_pairs(&p)).children(pages::more(None, limited, &p));
+        }
     }
     if page == Page::Home && !blocked {
         content = content.child(pages::legal_foot());
@@ -576,7 +581,8 @@ fn demo_state() -> State {
 }
 
 /// `--service <state>`: restart (a first install waits for Windows to restart), confirm (its
-/// question), unsupported (B3), update (a version available), downloading, ready, uptodate.
+/// question), unsupported (B3: limited mode, with the levels in the clear's 10 % steps), update (a
+/// version available), downloading, ready, uptodate.
 fn demo_service(s: &mut State, which: Option<&str>) {
     use wair_win::service_status::{State as Service, UpdateStatus};
     let svc = &mut s.snap.service;
@@ -596,6 +602,17 @@ fn demo_service(s: &mut State, which: Option<&str>) {
         Some("unsupported") => {
             svc.state = Some(Service::Unsupported);
             svc.detail = "not-usb".into();
+            if let Some(live) = s.snap.live.as_mut() {
+                let tens = |b: Battery| Battery { percent: b.percent.map(|p| p / 10 * 10), ..b };
+                *live = backend::Live {
+                    left: tens(live.left),
+                    right: tens(live.right),
+                    case: tens(live.case),
+                    headphone: tens(live.headphone),
+                    buds_in_case: live.buds_in_case,
+                    ..backend::Live::default()
+                };
+            }
         }
         Some("update") => available(svc, UpdateStatus::Idle),
         Some("downloading") => available(svc, UpdateStatus::Downloading),

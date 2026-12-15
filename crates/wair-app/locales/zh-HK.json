@@ -24,8 +24,6 @@
     "empty.title": "尚未加入 AirPods",
     "empty.body": "請先在 Windows 的藍牙設定中將 AirPods 與這部電腦配對，然後再返回這裏。",
     "empty.openBluetooth": "開啟藍牙設定",
-    "adapter.title": "wair-pods 無法使用這個藍牙適配器",
-    "adapter.body": "你電腦的藍牙適配器並非透過 USB 連接，因此 wair-pods 無法使用（錯誤 {code}）。USB 藍牙適配器（例如細小的 USB 藍牙接收器）則可以使用：插上一個，然後將 AirPods 與它配對即可。",
     "restart.title": "需要重新啟動",
     "restart.body": "wair-pods 需要重新啟動才能運作。請立即重新啟動電腦，或稍後在方便時再重新啟動。",
     "restart.now": "立即重新啟動",

@@ -21,7 +21,7 @@ mod hotkeys_page;
 mod service;
 
 pub use hotkeys_page::{Recording, hotkeys, stop as stop_recording};
-pub use service::{restart_needed, unsupported, update_note};
+pub use service::{limited_note, restart_needed, update_note};
 
 const TONE_MIN: u8 = 15;
 /// "Lower media to" moves in steps of 5, as the TS slider does.
@@ -401,7 +401,8 @@ fn heart_rate_rows(live: &Live) -> Vec<El> {
 }
 
 /// Links to the pages below home; Controls and Hearing need the pair attached.
-pub fn more(live: Option<&Live>, p: &Pal) -> Option<El> {
+/// `limited`: limited mode, whose Windows settings have no Hands-Free or mic modes.
+pub fn more(live: Option<&Live>, limited: bool, p: &Pal) -> Option<El> {
     let mut rows = Vec::new();
     if let Some(live) = live {
         let controls = [Capabilities::LISTENING_MODE, Capabilities::PRESS_SPEED, Capabilities::HOLD_DURATION, Capabilities::TONE_VOLUME]
@@ -414,7 +415,8 @@ pub fn more(live: Option<&Live>, p: &Pal) -> Option<El> {
             rows.push(nav_row("more-hearing", &t("hearing.title"), Some(&t(hearing_summary(live))), Page::Hearing));
         }
     }
-    rows.push(nav_row("more-windows", &t("windows.title"), Some(&t("home.windowsDesc")), Page::Windows));
+    let desc = t(if limited { "home.windowsDescLimited" } else { "home.windowsDesc" });
+    rows.push(nav_row("more-windows", &t("windows.title"), Some(&desc), Page::Windows));
     group("more", Some("home.more"), rows, p)
 }
 
@@ -686,7 +688,13 @@ fn tone(s: &mut State, delta: i16) {
 /// modes, the mixer, start with Windows, the case card, language. The hotkeys page comes later.
 pub fn windows(pair: Option<&Pair>, prefs: &Prefs, service: &ServiceView, p: &Pal) -> Vec<El> {
     let mut out = Vec::new();
-    if let Some(d) = pair {
+    // Limited mode: no mic through wair-pods and no Hands-Free switching (both need AAP).
+    let limited = service.adapter_unsupported();
+    if let Some(d) = pair.filter(|_| limited) {
+        out.extend(group("pair-settings", None, vec![low_latency_row(d)], p).map(|g| {
+            col().key("pair-group").w_full().gap(8.0).child(label(&d.name, 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0)).child(g)
+        }));
+    } else if let Some(d) = pair {
         let address = d.address;
         let off = d.hands_free_off;
         let desc = t(if d.stereo_mic { "windows.handsFreeDesc" } else { "windows.handsFreeNoStereoMic" });
@@ -724,10 +732,10 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, service: &ServiceView, p: &Pa
         .into_iter()
         .find(|l| l.code == prefs.language)
         .map_or_else(|| t("lang.sameAsWindows"), |l| l.name);
-    let rows = vec![
+    let mut rows = vec![
         nav_row("to-mic-modes", &t("mic.modes"), Some(&t("mic.modesDesc")), Page::MicModes),
         nav_row("to-mixer", &t("mixer.title"), Some(&t("mixer.desc")), Page::Mixer),
-        nav_row("to-hotkeys", &t("hotkeys.title"), Some(&t("hotkeys.desc")), Page::Hotkeys),
+        nav_row("to-hotkeys", &t("hotkeys.title"), Some(&t(if limited { "hotkeys.descLimited" } else { "hotkeys.desc" })), Page::Hotkeys),
         switch_row("startup", &t("windows.startup"), Some(&t("windows.startupDesc")), startup, move |s| {
             s.snap.prefs.startup = !startup;
             command(move |c| c.set_startup(!startup));
@@ -745,8 +753,11 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, service: &ServiceView, p: &Pa
             THEMES.iter().position(|&th| th == prefs.theme).or(Some(2)), pick_theme),
         nav_row("to-language", &t("lang.title"), Some(&language), Page::Language),
     ];
+    if limited {
+        rows.remove(0);
+    }
     out.extend(group("app-settings", Some("app.name"), rows, p));
-    if pair.is_some_and(|d| d.model.capabilities.has(Capabilities::HEART_RATE)) {
+    if !limited && pair.is_some_and(|d| d.model.capabilities.has(Capabilities::HEART_RATE)) {
         out.extend(group("heart-overlay", Some("overlay.group"), heart_overlay_rows(&prefs.heart_overlay), p));
     }
     out.extend(service::update_group(service, p));

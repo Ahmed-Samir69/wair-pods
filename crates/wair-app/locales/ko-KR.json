@@ -24,8 +24,6 @@
     "empty.title": "아직 AirPods이 없습니다",
     "empty.body": "Windows Bluetooth 설정에서 AirPods을 이 PC와 페어링한 다음 여기로 돌아오세요.",
     "empty.openBluetooth": "Bluetooth 설정 열기",
-    "adapter.title": "wair-pods에서 이 Bluetooth 어댑터를 사용할 수 없습니다",
-    "adapter.body": "PC의 Bluetooth 어댑터가 USB로 연결되어 있지 않아 wair-pods에서 사용할 수 없습니다(오류 {code}). 소형 USB 동글 같은 USB Bluetooth 어댑터는 사용할 수 있습니다. 어댑터를 연결한 다음 AirPods을 해당 어댑터와 페어링하세요.",
     "restart.title": "다시 시작 필요",
     "restart.body": "wair-pods가 작동하려면 다시 시작해야 합니다. 지금 PC를 다시 시작하거나, 나중에 편할 때 다시 시작하세요.",
     "restart.now": "지금 다시 시작",

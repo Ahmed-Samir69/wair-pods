@@ -24,8 +24,6 @@
     "empty.title": "Ingen AirPods ennå",
     "empty.body": "Sammenkoble AirPods med denne PC-en i Bluetooth-innstillingene i Windows, og kom så tilbake hit.",
     "empty.openBluetooth": "Åpne Bluetooth-innstillinger",
-    "adapter.title": "wair-pods kan ikke bruke denne Bluetooth-adapteren",
-    "adapter.body": "Bluetooth-adapteren i PC-en din er ikke koblet til via USB, så wair-pods kan ikke fungere med den (feil {code}). En USB-Bluetooth-adapter, for eksempel en liten USB-dongle, fungerer: koble til en og sammenkoble AirPods med den.",
     "restart.title": "Omstart kreves",
     "restart.body": "wair-pods trenger en omstart for å fungere. Start PC-en på nytt nå, eller senere når det passer deg.",
     "restart.now": "Start på nytt nå",

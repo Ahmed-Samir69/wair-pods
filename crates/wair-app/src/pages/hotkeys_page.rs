@@ -402,8 +402,9 @@ fn hotkey_row(def: &RowDef, bound: &[(&'static str, Shortcut)], planned: &[(&'st
     col().key(format!("hk-row-{action}")).w_full().child(head).children(desc).children(msg)
 }
 
-/// The page: the note, "Play sounds", then the groups.
-pub fn hotkeys(prefs: &Prefs, pairs: &[Pair], rec: Option<Recording>, p: &Pal) -> Vec<El> {
+/// The page: the note, "Play sounds", then the groups; in limited mode only the actions that
+/// need no AAP.
+pub fn hotkeys(prefs: &Prefs, pairs: &[Pair], limited: bool, rec: Option<Recording>, p: &Pal) -> Vec<El> {
     let config: &HotkeyConfig = &prefs.hotkeys;
     let bound = hotkeys::effective(config);
     let (_, planned) = hotkeys::plan(&bound);
@@ -421,6 +422,7 @@ pub fn hotkeys(prefs: &Prefs, pairs: &[Pair], rec: Option<Recording>, p: &Pal) -
     })], p));
     for (i, g) in groups().iter().enumerate() {
         let rows: Vec<El> = g.rows.iter()
+            .filter(|r| !limited || hotkeys::works_limited(r.action))
             .filter(|r| r.cap.or(g.cap).is_none_or(any_has) || bound.iter().any(|(a, _)| *a == r.action))
             .map(|r| hotkey_row(r, &bound, &planned, rec, p))
             .collect();

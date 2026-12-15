@@ -24,8 +24,6 @@
     "empty.title": "Inga AirPods än",
     "empty.body": "Parkoppla dina AirPods med datorn i Bluetooth-inställningarna i Windows och kom sedan tillbaka hit.",
     "empty.openBluetooth": "Öppna Bluetooth-inställningar",
-    "adapter.title": "wair-pods kan inte använda den här Bluetooth-adaptern",
-    "adapter.body": "Datorns Bluetooth-adapter är inte ansluten via USB, så wair-pods kan inte fungera med den (fel {code}). En USB-Bluetooth-adapter, till exempel en liten USB-dongel, fungerar: anslut en och parkoppla dina AirPods med den.",
     "restart.title": "Omstart krävs",
     "restart.body": "wair-pods behöver en omstart för att fungera. Starta om datorn nu, eller senare när det passar dig.",
     "restart.now": "Starta om nu",

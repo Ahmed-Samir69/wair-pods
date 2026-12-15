@@ -24,8 +24,6 @@
     "empty.title": "Ingen AirPods endnu",
     "empty.body": "Dan par mellem dine AirPods og denne pc i Bluetooth-indstillingerne i Windows, og vend derefter tilbage hertil.",
     "empty.openBluetooth": "Åbn Bluetooth-indstillinger",
-    "adapter.title": "wair-pods kan ikke bruge denne Bluetooth-adapter",
-    "adapter.body": "Bluetooth-adapteren i din pc er ikke tilsluttet via USB, så wair-pods kan ikke arbejde med den (fejl {code}). En USB-Bluetooth-adapter, f.eks. en lille USB-dongle, virker: sæt en i, og dan par mellem dine AirPods og den.",
     "restart.title": "Genstart påkrævet",
     "restart.body": "wair-pods skal bruge en genstart for at virke. Genstart din pc nu, eller senere når det passer dig.",
     "restart.now": "Genstart nu",

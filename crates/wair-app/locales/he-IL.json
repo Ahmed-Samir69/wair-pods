@@ -24,8 +24,6 @@
     "empty.title": "עדיין אין AirPods",
     "empty.body": "יש לקשר את ה-AirPods למחשב הזה בהגדרות Bluetooth של Windows, ואז לחזור לכאן.",
     "empty.openBluetooth": "פתיחת הגדרות Bluetooth",
-    "adapter.title": "wair-pods לא יכול להשתמש במתאם ה-Bluetooth הזה",
-    "adapter.body": "מתאם ה-Bluetooth של המחשב לא מחובר דרך USB, ולכן wair-pods לא יכול לעבוד איתו (שגיאה {code}). מתאם Bluetooth בחיבור USB, כמו דונגל USB קטן, כן עובד: יש לחבר מתאם כזה ולקשר אליו את ה-AirPods.",
     "restart.title": "נדרשת הפעלה מחדש",
     "restart.body": "wair-pods צריך הפעלה מחדש כדי לפעול. אפשר להפעיל מחדש את המחשב עכשיו, או מאוחר יותר כשנוח לך.",
     "restart.now": "הפעלה מחדש עכשיו",

@@ -24,8 +24,6 @@
     "empty.title": "Kol kas nėra „AirPods“",
     "empty.body": "Susiekite „AirPods“ su šiuo kompiuteriu „Windows“ parametrų skiltyje „Bluetooth“, tada grįžkite čia.",
     "empty.openBluetooth": "Atidaryti „Bluetooth“ parametrus",
-    "adapter.title": "„wair-pods“ negali naudoti šio „Bluetooth“ adapterio",
-    "adapter.body": "Jūsų kompiuterio „Bluetooth“ adapteris prijungtas ne per USB, todėl „wair-pods“ negali su juo veikti (klaida {code}). Tinka USB „Bluetooth“ adapteris, pavyzdžiui, mažas USB raktas: prijunkite jį ir susiekite su juo „AirPods“.",
     "restart.title": "Reikia paleisti iš naujo",
     "restart.body": "Kad wair-pods veiktų, reikia paleisti kompiuterį iš naujo. Paleiskite jį iš naujo dabar arba vėliau, kai jums patogu.",
     "restart.now": "Paleisti iš naujo dabar",

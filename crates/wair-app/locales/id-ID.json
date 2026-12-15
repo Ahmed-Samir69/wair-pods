@@ -24,8 +24,6 @@
     "empty.title": "Belum ada AirPods",
     "empty.body": "Pasangkan AirPods Anda dengan PC ini di pengaturan Bluetooth Windows, lalu kembali ke sini.",
     "empty.openBluetooth": "Buka pengaturan Bluetooth",
-    "adapter.title": "wair-pods tidak dapat menggunakan adaptor Bluetooth ini",
-    "adapter.body": "Adaptor Bluetooth PC Anda tidak terhubung melalui USB, sehingga wair-pods tidak dapat bekerja dengannya (kesalahan {code}). Adaptor Bluetooth USB, seperti dongle USB kecil, dapat digunakan: colokkan satu, lalu pasangkan AirPods Anda dengannya.",
     "restart.title": "Perlu dimulai ulang",
     "restart.body": "wair-pods perlu dimulai ulang agar dapat berfungsi. Mulai ulang PC Anda sekarang, atau nanti saat Anda sempat.",
     "restart.now": "Mulai ulang sekarang",

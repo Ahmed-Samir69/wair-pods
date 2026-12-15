@@ -24,8 +24,6 @@
     "empty.title": "Encara no hi ha AirPods",
     "empty.body": "Enllaça els AirPods amb aquest PC a la configuració del Bluetooth de Windows i torna aquí.",
     "empty.openBluetooth": "Obre la configuració del Bluetooth",
-    "adapter.title": "wair-pods no pot fer servir aquest adaptador Bluetooth",
-    "adapter.body": "L'adaptador Bluetooth del teu PC no està connectat per USB, així que wair-pods no pot funcionar amb aquest adaptador (error {code}). Un adaptador Bluetooth USB, com ara un petit dongle USB, sí que funciona: connecta'n un i enllaça-hi els AirPods.",
     "restart.title": "Cal reiniciar",
     "restart.body": "wair-pods necessita un reinici per funcionar. Reinicia el PC ara o més tard, quan et vagi bé.",
     "restart.now": "Reinicia ara",

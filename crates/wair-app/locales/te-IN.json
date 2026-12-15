@@ -24,8 +24,6 @@
     "empty.title": "ఇంకా AirPods లేవు",
     "empty.body": "Windows Bluetooth సెట్టింగ్‌లలో మీ AirPodsను ఈ PCతో పెయిర్ చేసి, ఆపై ఇక్కడికి తిరిగి రండి.",
     "empty.openBluetooth": "Bluetooth సెట్టింగ్‌లను తెరవండి",
-    "adapter.title": "wair-pods ఈ Bluetooth అడాప్టర్‌ను ఉపయోగించలేదు",
-    "adapter.body": "మీ PC యొక్క Bluetooth అడాప్టర్ USB ద్వారా కనెక్ట్ కాలేదు, కాబట్టి wair-pods దానితో పని చేయలేదు (ఎర్రర్ {code}). చిన్న USB డాంగిల్ వంటి USB Bluetooth అడాప్టర్ పని చేస్తుంది: ఒకదాన్ని ప్లగ్ ఇన్ చేసి, మీ AirPodsను దానితో పెయిర్ చేయండి.",
     "restart.title": "రీస్టార్ట్ అవసరం",
     "restart.body": "wair-pods పని చేయడానికి రీస్టార్ట్ అవసరం. మీ PCని ఇప్పుడే రీస్టార్ట్ చేయండి, లేదా మీకు వీలైనప్పుడు తర్వాత చేయండి.",
     "restart.now": "ఇప్పుడే రీస్టార్ట్ చేయండి",

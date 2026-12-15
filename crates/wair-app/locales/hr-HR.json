@@ -24,8 +24,6 @@
     "empty.title": "Još nema slušalica AirPods",
     "empty.body": "Uparite slušalice AirPods s ovim računalom u postavkama Bluetootha u sustavu Windows, a zatim se vratite ovamo.",
     "empty.openBluetooth": "Otvori postavke Bluetootha",
-    "adapter.title": "wair-pods ne može upotrebljavati ovaj Bluetooth adapter",
-    "adapter.body": "Bluetooth adapter vašeg računala nije povezan putem USB-a, pa wair-pods ne može raditi s njim (pogreška {code}). USB Bluetooth adapter, primjerice mali USB ključić, radi: priključite ga i s njim uparite slušalice AirPods.",
     "restart.title": "Potrebno je ponovno pokretanje",
     "restart.body": "wair-pods treba ponovno pokretanje da bi radio. Ponovno pokrenite računalo sada ili kasnije, kad vam odgovara.",
     "restart.now": "Ponovno pokreni sada",

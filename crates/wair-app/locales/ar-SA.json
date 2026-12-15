@@ -24,8 +24,6 @@
     "empty.title": "لا توجد AirPods بعد",
     "empty.body": "أقرِن AirPods بهذا الكمبيوتر من إعدادات Bluetooth في Windows، ثم عُد إلى هنا.",
     "empty.openBluetooth": "فتح إعدادات Bluetooth",
-    "adapter.title": "لا يمكن لـ wair-pods استخدام محوّل Bluetooth هذا",
-    "adapter.body": "محوّل Bluetooth في الكمبيوتر غير متصل عبر USB، لذا لا يمكن لـ wair-pods العمل معه (الخطأ {code}). أما محوّل Bluetooth بمنفذ USB، مثل دونجل USB صغير، فيعمل: وصّله ثم أقرِن AirPods به.",
     "restart.title": "يلزم إعادة التشغيل",
     "restart.body": "يحتاج wair-pods إلى إعادة التشغيل ليعمل. أعد تشغيل الكمبيوتر الآن، أو لاحقًا في الوقت الذي يناسبك.",
     "restart.now": "إعادة التشغيل الآن",

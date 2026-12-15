@@ -24,8 +24,6 @@
     "empty.title": "Chưa có AirPods",
     "empty.body": "Hãy ghép đôi AirPods với PC này trong cài đặt Bluetooth của Windows, rồi quay lại đây.",
     "empty.openBluetooth": "Mở cài đặt Bluetooth",
-    "adapter.title": "wair-pods không thể sử dụng bộ điều hợp Bluetooth này",
-    "adapter.body": "Bộ điều hợp Bluetooth của PC bạn không được kết nối qua USB, nên wair-pods không thể hoạt động với bộ điều hợp này (lỗi {code}). Bộ điều hợp Bluetooth USB, chẳng hạn như một USB dongle nhỏ, sẽ hoạt động: hãy cắm một chiếc vào rồi ghép đôi AirPods với nó.",
     "restart.title": "Cần khởi động lại",
     "restart.body": "wair-pods cần khởi động lại để hoạt động. Hãy khởi động lại PC ngay bây giờ, hoặc để sau khi bạn tiện.",
     "restart.now": "Khởi động lại ngay",

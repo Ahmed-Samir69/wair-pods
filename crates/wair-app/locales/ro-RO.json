@@ -24,8 +24,6 @@
     "empty.title": "Încă nu aveți căști AirPods",
     "empty.body": "Asociați căștile AirPods cu acest PC în setările Bluetooth din Windows, apoi reveniți aici.",
     "empty.openBluetooth": "Deschideți setările Bluetooth",
-    "adapter.title": "wair-pods nu poate folosi acest adaptor Bluetooth",
-    "adapter.body": "Adaptorul Bluetooth al PC-ului dvs. nu este conectat prin USB, așa că wair-pods nu poate funcționa cu el (eroare {code}). Un adaptor Bluetooth USB, de exemplu un mic dongle USB, funcționează: conectați unul și asociați căștile AirPods cu acesta.",
     "restart.title": "Este necesară o repornire",
     "restart.body": "wair-pods are nevoie de o repornire pentru a funcționa. Reporniți PC-ul acum sau mai târziu, când vă convine.",
     "restart.now": "Reporniți acum",

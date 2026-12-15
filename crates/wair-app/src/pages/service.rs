@@ -1,4 +1,4 @@
-//! What the service's state drives (`restartNeeded.tsx`, `unsupported.tsx`, the update note of
+//! What the service's state drives (`restartNeeded.tsx`, limited mode's note, the update note of
 //! `home.tsx` and the Updates group of `windowsSettings.tsx`).
 
 use rune::{Align, El, TextStyle, Tx, col, icon, row, text};
@@ -7,7 +7,7 @@ use super::{group_with, switch_row, texts};
 use crate::backend::ServiceView;
 use crate::i18n::{t, tf};
 use crate::ui::{self, Pal, blue, label, surface};
-use crate::{Page, State, command};
+use crate::{State, command};
 use wair_win::service_status::UpdateStatus;
 
 /// An empty state's card: a symbol in a tinted circle, a title, a body and the buttons under it.
@@ -41,15 +41,16 @@ pub fn restart_needed(confirming: bool, p: &Pal) -> Vec<El> {
     vec![notice("restart", &ui::POWER, blue(), &t("restart.title"), &body, actions, p)]
 }
 
-/// The adapter is not on USB (B3): nothing works, but the language can still change.
-pub fn unsupported(p: &Pal) -> Vec<El> {
-    let language = row().key("to-language").h(40.0).px(18.0).gap(8.0).radius(20.0).continuous_corners().center()
-        .fill(p.subtle).hover(p.ink.alpha(0.05)).role("button").label(t("lang.title"))
-        .on_press(|s: &mut State| s.page = Page::Language)
-        .child(icon(&ui::GLOBE, 16.0).color(p.ink.alpha(0.7)))
-        .child(label(&t("lang.title"), 14.0, 600.0, p.ink.alpha(0.82)));
-    let body = tf("adapter.body", &[("code", "B3")]);
-    vec![notice("unsupported", &ui::WARNING, ui::amber(), &t("adapter.title"), &body, vec![language], p)]
+/// Limited mode's note at the top of home: the adapter is not on USB (B3), so only what Windows
+/// and the AirPods' adverts give works.
+pub fn limited_note(p: &Pal) -> El {
+    let body = tf("adapter.limitedBody", &[("code", "B3")]);
+    surface(row().key("limited-note").w_full().padding(14.0).gap(12.0), 16.0, p)
+        .role("group").label(t("adapter.limitedTitle"))
+        .child(row().size(36.0, 36.0).radius(18.0).center().fill(ui::amber().alpha(0.14)).child(icon(&ui::WARNING, 18.0).color(ui::amber())))
+        .child(col().grow(1.0).min_w(0.0).gap(3.0).pt(1.0)
+            .child(text(t("adapter.limitedTitle")).font(TextStyle::new(14.0, 640.0)).color(ui::ink().alpha(0.9)).wrap())
+            .child(text(body).role("note").font(TextStyle::new(13.0, 460.0)).color(ui::ink().alpha(0.62)).wrap()))
 }
 
 /// The home page's note while a newer version is available and not hidden: what's new, hide,

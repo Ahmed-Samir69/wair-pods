@@ -56,6 +56,9 @@ pub fn effective(config: &HotkeyConfig) -> Vec<(&'static str, Shortcut)> {
 /// "noise" for "noise.cycle".
 pub fn setting_of(action: &str) -> &str { action.split_once('.').map_or(action, |(s, _)| s) }
 
+/// The actions that work in limited mode (an adapter AAP cannot use): none of them needs AAP.
+pub fn works_limited(action: &str) -> bool { matches!(setting_of(action), "connection" | "mixer" | "lowLatency" | "window") }
+
 /// Why a bound hotkey may not run as set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -348,6 +351,7 @@ fn run(core: &Arc<Core>, rt: &Runtime, groups: Vec<Vec<&'static str>>) {
         card.0.push(None);
         let setting = setting_of(group[0]);
         let item = match setting {
+            _ if !works_limited(group[0]) && core.limited() => fail(&t("app.name"), "osd.limited"),
             "noise" => noise(core, rt, group[0], &mut card, slot),
             "mic" => mic(core, rt, group[0], &mut card, slot),
             "connection" => connection(core, rt, &group, &mut card, slot),
@@ -619,6 +623,9 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
         "lowLatencyMic" => (t("windows.latencyMic"), &ui::MIC),
         _ => return fail(&t("app.name"), "osd.notSupported"),
     };
+    if setting == "lowLatency" && core.limited() {
+        return limited_low_latency(core, rt, &title, glyph, group, card, slot);
+    }
     let Some(session) = rt.manager.session() else { return fail(&title, "osd.notConnected") };
     let address = session.address();
     let current = {
@@ -664,6 +671,18 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
     if ok { done } else { fail(&title, failure) }
 }
 
+/// Low audio latency in limited mode: the pair Windows has linked, with no session.
+fn limited_low_latency(core: &Arc<Core>, rt: &Runtime, title: &str, glyph: &'static rune::Icon, group: &[&str], card: &mut Card, slot: usize) -> Item {
+    let Some(address) = core.connected_pair(rt) else { return fail(title, "osd.notConnected") };
+    let was = core.profile().host_settings(address).low_latency;
+    let on = if group.len() == 2 { !was } else { group[0].ends_with(".on") };
+    let done = Item::new(glyph, title.to_string(), t(if on { "osd.on" } else { "osd.off" }), if on { Tone::On } else { Tone::Off });
+    card.set(slot, done.clone().pending());
+    let ok = core.apply_low_latency(rt, address, on);
+    core.mark();
+    if ok { done } else { fail(title, if on { "toast.lowLatencyFailed" } else { "toast.noResponse" }) }
+}
+
 /// The mixer's on/off: needs no pair, as the Mixer page's switch.
 fn mixer(core: &Arc<Core>, group: &[&str], card: &mut Card, slot: usize) -> Item {
     let title = t("mixer.title");
@@ -682,9 +701,9 @@ fn mixer(core: &Arc<Core>, group: &[&str], card: &mut Card, slot: usize) -> Item
 
 /// Connect: the last used pair; Disconnect: the attached one. One hotkey for both switches.
 fn connection(core: &Arc<Core>, rt: &Runtime, group: &[&str], card: &mut Card, slot: usize) -> Item {
-    let session = rt.manager.session();
-    let connect = if group.len() == 2 { session.is_none() } else { group[0] == "connection.on" };
-    let address = session.as_ref().map(|s| s.address()).or(core.profile().lock().settings.last_used).unwrap_or(0);
+    let here = core.connected_pair(rt);
+    let connect = if group.len() == 2 { here.is_none() } else { group[0] == "connection.on" };
+    let address = here.or(core.profile().lock().settings.last_used).unwrap_or(0);
     let name = lock(&NAMES).iter().find(|(a, _)| *a == address).map(|(_, n)| n.clone()).filter(|n| !n.is_empty());
     let title = name.unwrap_or_else(|| t("app.name"));
     let done = Item::new(
@@ -694,12 +713,12 @@ fn connection(core: &Arc<Core>, rt: &Runtime, group: &[&str], card: &mut Card, s
         if connect { Tone::On } else { Tone::Off },
     );
     // Disconnect during a connect cancels it, like the home page's Cancel.
-    if !connect && session.is_none() && rt.is_connecting(address) {
+    if !connect && here.is_none() && rt.is_connecting(address) {
         rt.cancel_connect(address);
         core.mark();
         return done;
     }
-    if connect == session.is_some() {
+    if connect == here.is_some() {
         return done;
     }
     if address == 0 {
@@ -711,19 +730,19 @@ fn connection(core: &Arc<Core>, rt: &Runtime, group: &[&str], card: &mut Card, s
         return connecting;
     }
     if !connect {
-        let ok = core.disconnect_attached(rt);
+        let ok = core.disconnect_pair(rt, address);
         core.mark();
         return if ok { done } else { fail(&title, "toast.disconnectFailed") };
     }
     card.set(slot, connecting);
     core.mark();
-    let result = rt.connect(address);
+    let result = rt.connect(address, !core.limited());
     core.mark();
     match result {
         Connected::Failed => fail(&title, "toast.connectFailed"),
         Connected::Dropped => fail(&title, "toast.connectDropped"),
         Connected::BluetoothOff => fail(&title, "toast.bluetoothOff"),
-        _ if rt.manager.session().is_some_and(|s| s.address() == address) => done,
+        _ if core.connected_pair(rt) == Some(address) => done,
         // Cancelled from the window or by a Disconnect hotkey.
         _ => Item { detail: t("status.notConnected"), tone: Tone::Off, ..done },
     }

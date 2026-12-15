@@ -24,8 +24,6 @@
     "empty.title": "ยังไม่มี AirPods",
     "empty.body": "จับคู่ AirPods กับพีซีเครื่องนี้ในการตั้งค่า Bluetooth ของ Windows แล้วกลับมาที่นี่",
     "empty.openBluetooth": "เปิดการตั้งค่า Bluetooth",
-    "adapter.title": "wair-pods ใช้อะแดปเตอร์ Bluetooth นี้ไม่ได้",
-    "adapter.body": "อะแดปเตอร์ Bluetooth ของพีซีคุณไม่ได้เชื่อมต่อผ่าน USB wair-pods จึงทำงานกับอะแดปเตอร์นี้ไม่ได้ (ข้อผิดพลาด {code}) อะแดปเตอร์ Bluetooth แบบ USB เช่น ดองเกิล USB ขนาดเล็ก ใช้งานได้ เพียงเสียบเข้ากับเครื่องแล้วจับคู่ AirPods กับอะแดปเตอร์นั้น",
     "restart.title": "ต้องรีสตาร์ท",
     "restart.body": "wair-pods ต้องรีสตาร์ทจึงจะทำงานได้ รีสตาร์ทพีซีตอนนี้ หรือภายหลังเมื่อคุณสะดวก",
     "restart.now": "รีสตาร์ทตอนนี้",

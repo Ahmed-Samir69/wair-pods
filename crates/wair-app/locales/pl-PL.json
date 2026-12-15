@@ -24,8 +24,6 @@
     "empty.title": "Nie ma jeszcze słuchawek AirPods",
     "empty.body": "Sparuj słuchawki AirPods z tym komputerem w ustawieniach Bluetooth systemu Windows, a potem wróć tutaj.",
     "empty.openBluetooth": "Otwórz ustawienia Bluetooth",
-    "adapter.title": "wair-pods nie może używać tego adaptera Bluetooth",
-    "adapter.body": "Adapter Bluetooth w tym komputerze nie jest podłączony przez USB, więc wair-pods nie może z nim działać (błąd {code}). Zadziała adapter Bluetooth na USB, na przykład mały dongle USB: podłącz go i sparuj z nim słuchawki AirPods.",
     "restart.title": "Wymagane ponowne uruchomienie",
     "restart.body": "wair-pods wymaga ponownego uruchomienia, aby działać. Uruchom komputer ponownie teraz lub później, kiedy ci pasuje.",
     "restart.now": "Uruchom ponownie teraz",

@@ -140,9 +140,10 @@ enum Command {
     Link(Option<u64>),
     Connect(u64, Sender<bool>),
     Follow(u64),
-    DisconnectBegin(Sender<Option<u64>>),
+    DisconnectBegin(Option<u64>, Sender<Option<u64>>),
     DisconnectFailed(u64),
     CaseOpened(u64),
+    Release(u64),
     Ended(u64, SessionEnd),
     Identity(u64),
     DevicesChanged,
@@ -299,6 +300,9 @@ impl ConnectionManager {
     /// Switches to the new default output pair unless the user disconnected it. Never pages.
     pub fn follow_default_output(&self, address: u64) { self.shared.post(Command::Follow(address)) }
 
+    /// The user connected a pair without a session: a Disconnect no longer holds it back.
+    pub fn release(&self, address: u64) { self.shared.post(Command::Release(address)) }
+
     /// Case lid opened or a bud left the case: a held-back pair whose link is up is attached.
     pub fn on_case_opened(&self, address: u64) {
         if self.shared.idle(address) != IdleReason::None && self.shared.platform.is_up(address) {
@@ -309,10 +313,16 @@ impl ConnectionManager {
     /// Mac-like full disconnect: detaches at once, then asks Windows to drop the audio link, again
     /// if it is still up 3 s later. False when there is no session or both requests failed (the
     /// pair is then attached again). Blocks for up to 6 s.
-    pub fn disconnect(&self) -> bool {
+    pub fn disconnect(&self) -> bool { self.disconnect_pair(None) }
+
+    /// The same for a pair with no session (an adapter AAP cannot use): only its link is dropped,
+    /// and it is held back from attaching as after a Disconnect.
+    pub fn disconnect_link(&self, address: u64) -> bool { self.disconnect_pair(Some(address)) }
+
+    fn disconnect_pair(&self, pair: Option<u64>) -> bool {
         let sh = &self.shared;
         let (tx, rx) = mpsc::channel();
-        sh.post(Command::DisconnectBegin(tx));
+        sh.post(Command::DisconnectBegin(pair, tx));
         let Some(a) = rx.recv().ok().flatten() else {
             log::info!("disconnect -> false (no session)");
             return false;
@@ -525,8 +535,8 @@ impl Worker {
                     self.follow(a, "default output changed");
                 }
             }
-            Command::DisconnectBegin(reply) => {
-                let r = self.disconnect_begin();
+            Command::DisconnectBegin(pair, reply) => {
+                let r = self.disconnect_begin(pair);
                 let _ = reply.send(r);
             }
             Command::DisconnectFailed(a) => {
@@ -537,6 +547,7 @@ impl Worker {
                     }
                 }
             }
+            Command::Release(a) => self.set_idle(a, IdleReason::None, "user connect"),
             Command::CaseOpened(a) => {
                 if self.stopped || self.idle(a) == IdleReason::None || !self.platform().is_up(a) {
                     return;
@@ -649,14 +660,18 @@ impl Worker {
         self.attach(a, "follow default output", true);
     }
 
-    fn disconnect_begin(&mut self) -> Option<u64> {
-        let a = self.attached_address()?;
-        log::info!("disconnect {}", mac(a));
+    /// `pair`: a pair without a session; `None` = the attached one.
+    fn disconnect_begin(&mut self, pair: Option<u64>) -> Option<u64> {
+        let attached = self.attached_address();
+        let a = pair.or(attached)?;
+        log::info!("disconnect {}{}", mac(a), if attached == Some(a) { "" } else { " (no session)" });
         self.remove_retry(a);
         lock(&self.shared.link_down).insert(a, false);
         self.set_idle(a, IdleReason::UserDisconnected, "user disconnect");
-        self.detach("user disconnect");
-        self.attach_other_up(a);
+        if attached == Some(a) {
+            self.detach("user disconnect");
+            self.attach_other_up(a);
+        }
         Some(a)
     }
 

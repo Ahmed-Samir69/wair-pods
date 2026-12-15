@@ -41,6 +41,8 @@ enum Feed {
     /// An event of the attached session that ear pause, ducking or the mic pipeline reads.
     Changed(u64, Change),
     PairsChanged,
+    /// Limited mode: the pair Windows has linked, with no session.
+    Linked(Option<u64>),
     /// The core's runtime is up: feeds a session that attached before it was.
     Resync,
     /// The mic became a Problem while an app captures: toasts its fault code.
@@ -234,6 +236,10 @@ impl Media {
 
     pub fn pairs_changed(&self) { self.post(Feed::PairsChanged); }
 
+    /// Limited mode (an adapter AAP cannot use): the pair connected here without a session. Only
+    /// the mixer and the low-latency keep-alive follow it; they need no AAP.
+    pub fn linked(&self, address: Option<u64>) { self.post(Feed::Linked(address)); }
+
     pub fn resync(&self) { self.post(Feed::Resync); }
 
     /// A pair's host settings changed (`SettingsStore.HostSettingsChanged`): on the caller's
@@ -268,6 +274,8 @@ impl Media {
     fn feed_loop(&self, rx: Receiver<Feed>) {
         // The pair the helpers were told is attached.
         let mut fed: Option<u64> = None;
+        // Limited mode's pair, fed to the mixer and the keep-alive only.
+        let mut linked: Option<u64> = None;
         while let Ok(f) = rx.recv() {
             match f {
                 Feed::Attached(a) => self.feed_attached(a, &mut fed),
@@ -304,6 +312,20 @@ impl Media {
                     self.ducker.changed(change, &state);
                 }
                 Feed::PairsChanged => self.mixer.pairs_changed(),
+                Feed::Linked(a) => {
+                    if a == linked {
+                        continue;
+                    }
+                    if let Some(old) = linked.take() {
+                        self.mixer.detached(old);
+                        self.keep_alive.detached(old);
+                    }
+                    if let (Some(a), Some(core)) = (a, backend::get()) {
+                        self.mixer.attached(a);
+                        self.keep_alive.attached(a, &core.profile().host_settings(a));
+                        linked = Some(a);
+                    }
+                }
                 Feed::MicProblem => {
                     let code = self.mic.fault_code();
                     log::warn!("mic: problem while an app captures ({})", code.unwrap_or("no code"));

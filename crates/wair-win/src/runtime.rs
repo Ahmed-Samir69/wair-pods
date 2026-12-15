@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wair_core::connection::{ConnectionManager, KnownDevice, ManagerEvent, Platform};
+use wair_core::glance::{Glance, Glimpse};
 use wair_core::nearby::{Nearby, NearbyEvent, NearbyHost, OfferState};
 use wair_core::profile::Profile;
 use wair_core::proximity::BlockCipher;
@@ -30,6 +31,8 @@ use crate::platform::WinPlatform;
 pub enum AppEvent<'a> {
     Manager(ManagerEvent<'a>),
     Nearby(NearbyEvent<'a>),
+    /// Every proximity advert of a known model, read without keys (see [`Runtime::glance`]).
+    Glimpse(&'a Glimpse),
 }
 
 /// Background work that must not run on the thread that raised it.
@@ -156,6 +159,8 @@ impl NearbyHost for Host {
 pub struct Runtime {
     pub manager: Arc<ConnectionManager>,
     pub nearby: Arc<Nearby>,
+    /// Nearby pairs as their adverts show them in the clear, for pairs without keys.
+    pub glance: Arc<Mutex<Glance>>,
     scanner: Arc<BleScanner>,
     output: Mutex<Option<DefaultOutputWatcher>>,
     parts: Arc<Parts>,
@@ -227,10 +232,15 @@ impl Runtime {
         }));
         parts.nearby.set(Arc::downgrade(&nearby)).ok();
 
-        let p = parts.clone();
+        let (p, g, l) = (parts.clone(), Arc::new(Mutex::new(Glance::default())), listener.clone());
+        let glance = g.clone();
         let scanner = Arc::new(BleScanner::start(move |address, kind, rssi, data| {
             if let Some(n) = p.nearby() {
                 n.advert(address, kind, rssi, data);
+            }
+            let seen = lock(&g).advert(address, kind, rssi, data, Instant::now());
+            if let Some(seen) = seen {
+                l(AppEvent::Glimpse(&seen));
             }
         }));
 
@@ -264,7 +274,7 @@ impl Runtime {
             }
         });
 
-        Self { manager, nearby, scanner, output: Mutex::new(Some(output)), parts, chores: Mutex::new(Some(chores)) }
+        Self { manager, nearby, glance, scanner, output: Mutex::new(Some(output)), parts, chores: Mutex::new(Some(chores)) }
     }
 
     /// The pair is being connected by the user.
@@ -273,8 +283,8 @@ impl Runtime {
     /// The user's Connect: the only path besides the nearby offer that pages the AirPods. Through
     /// the pair's nearby offer when there is one; otherwise asks Windows for the audio link (again
     /// after 6 s), then attaches, all within 10 s. An attach the manager makes on its own counts.
-    /// Blocks.
-    pub fn connect(&self, address: u64) -> Connected {
+    /// Without `attach` (an adapter AAP cannot use) the link alone is the goal. Blocks.
+    pub fn connect(&self, address: u64, attach: bool) -> Connected {
         let p = &self.parts;
         let mac = wair_core::mac::format(address);
         {
@@ -299,7 +309,7 @@ impl Runtime {
             }
         }
 
-        let offered = self.nearby.offers().iter().any(|o| o.address == address && matches!(o.state, OfferState::Offer | OfferState::Failed));
+        let offered = attach && self.nearby.offers().iter().any(|o| o.address == address && matches!(o.state, OfferState::Offer | OfferState::Failed));
         let result = if offered {
             log::info!("connect {mac}: through the nearby offer");
             self.nearby.connect(address);
@@ -324,9 +334,15 @@ impl Runtime {
                     ok = p.wait_for(address, deadline, link_up);
                 }
             }
-            // The manager may still be attaching the pair on its own after the link came up.
-            ok = ok && (attached() || self.manager.connect(address) || p.wait_for(address, deadline, attached));
-            if ok || attached() { Connected::Yes } else { Connected::Failed }
+            if !attach {
+                // The link alone: no session to wait for. The manager's hold from a Disconnect goes.
+                self.manager.release(address);
+                if ok || link_up() { Connected::Yes } else { Connected::Failed }
+            } else {
+                // The manager may still be attaching the pair on its own after the link came up.
+                ok = ok && (attached() || self.manager.connect(address) || p.wait_for(address, deadline, attached));
+                if ok || attached() { Connected::Yes } else { Connected::Failed }
+            }
         };
 
         let (cancelled, dropped) = {
