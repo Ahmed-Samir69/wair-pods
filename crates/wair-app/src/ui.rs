@@ -1,9 +1,10 @@
-//! The shared look: palette, glass surfaces, icons, battery rings and buttons.
+//! The shared look, after Apple's Human Interface Guidelines: system colours, grouped surfaces
+//! for content, Liquid Glass only for the floating bar, icons, battery rings and buttons.
 
 use std::f32::consts::{PI, TAU};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use rune::{Color, El, Icon, LineCap, LoopSpec, Shape, TextStyle, col, el, icon, oklch, row, text};
+use rune::{BackdropBlur, Color, El, Icon, LineCap, LoopSpec, Shape, TextStyle, col, el, icon, oklch, row, text};
 
 pub const INK: Color = Color { r: 0.07, g: 0.08, b: 0.1, a: 1.0 };
 
@@ -44,19 +45,27 @@ pub fn knob() -> Color { if DARK.load(Ordering::Relaxed) { oklch(0.44, 0.012, 26
 /// The toast's dark pill, which stays dark on both themes.
 pub fn toast_fill() -> Color { if DARK.load(Ordering::Relaxed) { oklch(0.36, 0.012, 260.0).alpha(0.95) } else { INK.alpha(0.82) } }
 
-pub fn blue() -> Color { oklch(0.62, 0.19, 255.0) }
-pub fn sky() -> Color { oklch(0.82, 0.12, 225.0) }
-pub fn green() -> Color { oklch(0.7, 0.17, 150.0) }
-pub fn amber() -> Color { oklch(0.78, 0.16, 75.0) }
-pub fn red() -> Color { oklch(0.63, 0.2, 25.0) }
+/// A system colour: its light value, or its dark one on the dark theme.
+fn system(light: u32, dark: u32) -> Color {
+    let c = if DARK.load(Ordering::Relaxed) { dark } else { light };
+    Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+pub fn blue() -> Color { system(0x007AFF, 0x0A84FF) }
+pub fn green() -> Color { system(0x34C759, 0x30D158) }
+pub fn amber() -> Color { system(0xFF9500, 0xFF9F0A) }
+pub fn red() -> Color { system(0xFF3B30, 0xFF453A) }
+
+/// Tertiary fill: segmented tracks, quiet buttons.
+pub fn fill() -> Color {
+    Color::srgb_u8(118, 118, 128).alpha(if DARK.load(Ordering::Relaxed) { 0.24 } else { 0.12 })
+}
 
 /// Colours that change between the light and dark theme.
 #[derive(Clone, Copy)]
 pub struct Pal {
     pub dark: bool,
     pub ink: Color,
-    /// Translucent card surface.
-    pub card: Color,
     /// The card colour without transparency, for rims around badges.
     pub card_solid: Color,
     pub rim: Color,
@@ -64,6 +73,14 @@ pub struct Pal {
     pub subtle: Color,
     pub track: Color,
     pub shadow: Color,
+    /// Grouped background behind everything (`systemGroupedBackground`).
+    pub bg: Color,
+    /// A group's surface (`secondarySystemGroupedBackground`).
+    pub cell: Color,
+    /// Secondary text: descriptions, section headers.
+    pub label2: Color,
+    /// Hairlines between rows.
+    pub sep: Color,
 }
 
 pub fn pal(dark: bool) -> Pal {
@@ -72,23 +89,29 @@ pub fn pal(dark: bool) -> Pal {
         Pal {
             dark: true,
             ink: Color::WHITE,
-            card: card.alpha(0.88),
             card_solid: card,
             rim: Color::WHITE.alpha(0.14),
             subtle: Color::WHITE.alpha(0.09),
             track: Color::WHITE.alpha(0.14),
             shadow: Color::BLACK.alpha(0.45),
+            bg: Color::BLACK,
+            cell: Color::srgb_u8(0x1C, 0x1C, 0x1E),
+            label2: Color::srgb_u8(235, 235, 245).alpha(0.6),
+            sep: Color::srgb_u8(84, 84, 88).alpha(0.6),
         }
     } else {
         Pal {
             dark: false,
             ink: INK,
-            card: Color::WHITE.alpha(0.86),
             card_solid: Color::WHITE,
             rim: Color::WHITE.alpha(0.9),
             subtle: INK.alpha(0.06),
             track: INK.alpha(0.09),
             shadow: oklch(0.35, 0.1, 255.0).alpha(0.2),
+            bg: Color::srgb_u8(0xF2, 0xF2, 0xF7),
+            cell: Color::WHITE,
+            label2: Color::srgb_u8(60, 60, 67).alpha(0.73),
+            sep: Color::srgb_u8(60, 60, 67).alpha(0.29),
         }
     }
 }
@@ -141,18 +164,15 @@ icon_svg!(CASE, r#"<rect x="3" y="5" width="18" height="15" rx="5" fill="none" s
 icon_svg!(HEADPHONES, r#"<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2.5" y="13" width="5.2" height="8" rx="2.2" fill="currentColor"/><rect x="16.3" y="13" width="5.2" height="8" rx="2.2" fill="currentColor"/>"#);
 icon_svg!(PAIR, r#"<circle cx="7" cy="7" r="4" fill="currentColor"/><rect x="8" y="8" width="3" height="12" rx="1.5" fill="currentColor"/><circle cx="17" cy="7" r="4" fill="currentColor"/><rect x="13" y="8" width="3" height="12" rx="1.5" fill="currentColor"/>"#);
 
-// ---- glass ------------------------------------------------------------------------------------
+// ---- surfaces ---------------------------------------------------------------------------------
 
-/// The liquid-glass surface: a blur of what lies behind, a pale tint, a bright hairline rim and a
-/// soft two-layer shadow.
-pub fn glass(e: El, radius: f32, p: &Pal) -> El {
-    // A liquid glass slot behind the card's content (`glass::Gfx`); without a GPU compositor it
-    // falls back to the card colour.
-    e.radius(radius).continuous_corners()
-        .child(rune::effect(crate::glass::LENS).effect_data([if p.dark { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0])
-            .effect_backdrop(true).effect_bleed(28.0).effect_fallback(p.card)
-            .absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners())
-}
+/// A content surface: solid, like a grouped list's cells. Apple keeps Liquid Glass off content.
+pub fn surface(e: El, radius: f32, p: &Pal) -> El { e.radius(radius).continuous_corners().fill(p.cell).clip_rounded(radius) }
+
+/// The floating bar's Liquid Glass, regular variant, at the HIG's cross-platform starting point:
+/// what scrolls under it blurred (24 pt) and saturated (1.4x) under a 72 % veil of the background.
+/// At rest it matches the background; with Windows' transparency effects off it is the veil alone.
+pub fn bar_glass(e: El, p: &Pal) -> El { e.backdrop_blur(BackdropBlur::new(24.0).saturate(1.4)).fill(p.bg.alpha(0.72)) }
 
 // ---- battery ring -----------------------------------------------------------------------------
 
@@ -182,7 +202,7 @@ pub fn battery(name: &str, pct: u8, charging: bool, glyph: &'static Icon, p: &Pa
     let mut dial = el().size(S, S).shape(ring).center().child(icon(glyph, 22.0).color(p.ink.alpha(0.82)));
     if charging {
         dial = dial.child(el().absolute(S - 17.0, S - 17.0).size(19.0, 19.0).radius(9.5).center()
-            .fill(green()).border(2.0, p.card_solid)
+            .fill(green()).border(2.0, p.cell)
             .child(icon(&BOLT, 11.0).color(Color::WHITE)));
     }
     col().key(format!("battery-{name}")).gap(6.0).items_center()

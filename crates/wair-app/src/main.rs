@@ -17,7 +17,6 @@
 mod backend;
 mod case_popup;
 mod external;
-mod glass;
 mod heart_overlay;
 mod hotkeys;
 mod i18n;
@@ -35,13 +34,13 @@ use rune::tok::motion;
 use rune::{
     Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, Icon, Image, ImageCache, ImageLimits, KeyPolicy,
     OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScrollSpec, Shadow, SurfaceFit, TextStyle, Titlebar, Tray, TrayEvent,
-    TrayItem, TraySpec, Tx, Waker, col, el, icon, oklch, row, text,
+    TrayItem, TraySpec, Tx, Waker, col, el, icon, row, text,
 };
 
 use backend::{Conn, Core, Pair, Snapshot, Toast};
 use i18n::t;
 use popup::Demo;
-use ui::{blue, glass, label, sky};
+use ui::{blue, label, surface};
 use wair_core::device::{Battery, BatteryStatus, ListeningMode};
 use wair_core::settings::Capabilities;
 
@@ -142,17 +141,8 @@ fn command(f: impl FnOnce(&Arc<Core>)) {
 
 // ---- main window ------------------------------------------------------------------------------
 
-/// Soft colour blobs behind everything, so the glass has something to bend.
-fn backdrop(w: f32, h: f32, dark: bool) -> El {
-    let blob = |x: f32, y: f32, d: f32, c: Color| el().absolute(x, y).size(d, d).radius(d / 2.0).fill(c).blur(60.0);
-    // The same colour field, dimmed and deeper on dark.
-    let (base, k) = if dark { (oklch(0.19, 0.02, 262.0), 0.45) } else { (oklch(0.97, 0.01, 240.0), 1.0) };
-    el().key("backdrop").absolute(0.0, 0.0).size(w, h).fill(base).clip_rounded(0.0)
-        .child(blob(-80.0, -60.0, 320.0, sky().alpha(0.9 * k)))
-        .child(blob(w - 220.0, 120.0, 300.0, blue().alpha(0.55 * k)))
-        .child(blob(-40.0, h - 300.0, 340.0, oklch(0.8, 0.13, 300.0).alpha(0.5 * k)))
-        .child(blob(w - 260.0, h - 200.0, 280.0, oklch(0.86, 0.12, 190.0).alpha(0.7 * k)))
-}
+/// The grouped background behind everything.
+fn backdrop(w: f32, h: f32, p: &ui::Pal) -> El { el().key("backdrop").absolute(0.0, 0.0).size(w, h).fill(p.bg) }
 
 fn animation(s: &State, art: &str, w: f32, h: f32) -> El {
     let art = popup::art_of(art);
@@ -166,8 +156,10 @@ fn animation(s: &State, art: &str, w: f32, h: f32) -> El {
 /// The window's titlebar (`App::titlebar` took Windows' own away): drags the window, and keeps
 /// clear of the caption buttons Rune draws at its trailing edge (`trailing` points wide). Below
 /// home it holds a back button and the page's title.
-fn header(trailing: f32, page: Page) -> El {
-    let bar = row().key("header").w_full().h(TITLEBAR).pr(trailing.max(18.0)).gap(10.0).center_y().window_drag();
+fn header(trailing: f32, page: Page, p: &ui::Pal) -> El {
+    // Floats over the content, which scrolls under its glass.
+    let bar = ui::bar_glass(row().key("header").absolute(0.0, 0.0).w_full().h(TITLEBAR), p)
+        .pr(trailing.max(18.0)).gap(10.0).center_y().window_drag();
     match page.title() {
         None => bar.pl(18.0)
             .child(icon(&MARK, 22.0).color(blue()))
@@ -211,25 +203,25 @@ fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
     let (status, dot) = status_text(d.conn);
     let address = d.address;
     let button = match d.conn {
-        Conn::Connected => row().key("connect").h(36.0).px(22.0).center().radius(18.0).continuous_corners()
-            .fill(ui::ink().alpha(0.07)).border(1.0, ui::ink().alpha(0.08)).hover_brightness(1.04)
+        Conn::Connected => row().key("connect").h(34.0).px(20.0).center().radius(17.0).continuous_corners()
+            .fill(ui::fill()).hover_brightness(1.04)
             .role("button").label(t("home.disconnect"))
             .on_press(move |_: &mut State| command(|c| c.disconnect(address)))
-            .child(label(&t("home.disconnect"), 14.0, 600.0, ui::ink().alpha(0.85))),
-        Conn::Connecting => row().key("connect").h(36.0).px(22.0).gap(8.0).center().radius(18.0).continuous_corners()
-            .fill(ui::ink().alpha(0.07)).role("button").label(t("popup.cancel"))
+            .child(label(&t("home.disconnect"), 15.0, 600.0, blue())),
+        Conn::Connecting => row().key("connect").h(34.0).px(20.0).gap(8.0).center().radius(17.0).continuous_corners()
+            .fill(ui::fill()).role("button").label(t("popup.cancel"))
             .on_press(move |_: &mut State| command(|c| c.cancel_connect(address)))
-            .child(ui::spinner(ui::ink().alpha(0.6)))
-            .child(label(&t("popup.cancel"), 14.0, 600.0, ui::ink().alpha(0.85))),
+            .child(ui::spinner(blue()))
+            .child(label(&t("popup.cancel"), 15.0, 600.0, blue())),
         _ => ui::primary("connect", &t("home.connect"), false).w(160.0)
             .on_press(move |_: &mut State| command(|c| c.connect(address))),
     };
-    let mut card = glass(col().key("device").w_full().padding(18.0).gap(12.0).items_center(), 28.0, p)
-        .child(animation(s, d.model.art, 336.0, 168.0))
-        .child(label(&d.name, 22.0, 680.0, ui::ink().alpha(0.92)))
+    let mut card = col().key("device").w_full().px(16.0).pb(4.0).gap(10.0).items_center()
+        .child(animation(s, d.model.art, 328.0, 164.0))
+        .child(label(&d.name, 22.0, 700.0, ui::ink()))
         .child(row().gap(6.0).center_y()
             .child(el().size(8.0, 8.0).radius(4.0).fill(dot))
-            .child(label(&status, 13.0, 500.0, ui::ink().alpha(0.6))));
+            .child(label(&status, 13.0, 500.0, p.label2)));
     if d.conn == Conn::Connected {
         card = card.children(batteries(s, p));
     }
@@ -244,7 +236,7 @@ const MODES: [(ListeningMode, &str); 4] = [
 ];
 
 fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
-    const W: f32 = 364.0;
+    const W: f32 = 368.0;
     let live = s.snap.live.as_ref()?;
     if !live.caps.has(Capabilities::LISTENING_MODE) {
         return None;
@@ -258,16 +250,18 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
         .collect();
     let seg = (W - 8.0) / modes.len() as f32;
     let at = modes.iter().position(|(m, _)| Some(*m) == live.listening_mode);
-    let mut track = glass(el().key("modes").size(W, 60.0), 20.0, p);
+    let mut track = surface(el().key("modes").size(W, 68.0), 12.0, p);
     if let Some(i) = at {
-        track = track.child(el().key("mode-knob").absolute(4.0 + seg * i as f32, 4.0).size(seg, 52.0).radius(16.0).continuous_corners()
-            .fill(ui::knob().alpha(0.92)).box_shadow(Shadow::core_animation(0.0, 2.0, 8.0, ui::shade(0.14)))
+        // The one tinted control of the view: the mode in use.
+        track = track.child(el().key("mode-knob").absolute(4.0 + seg * i as f32, 4.0).size(seg, 60.0).radius(9.0).continuous_corners()
+            .fill(blue().alpha(if p.dark { 0.24 } else { 0.12 }))
             .motion(motion::SNAPPY));
     }
     let options = modes.iter().enumerate().map(|(i, &(mode, key))| {
         let on = at == Some(i);
         let name = t(key);
-        col().key(format!("mode-{i}")).absolute(4.0 + seg * i as f32, 4.0).size(seg, 52.0).center()
+        let tint = if on { blue() } else { ui::ink().alpha(0.7) };
+        col().key(format!("mode-{i}")).absolute(4.0 + seg * i as f32, 4.0).size(seg, 60.0).center().gap(4.0)
             .role("radio").label(name.clone()).checked(on)
             .on_press(move |s: &mut State| {
                 // Shown at once; the next snapshot has what the AirPods reported.
@@ -276,23 +270,35 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
                 }
                 command(move |c| c.command("listening mode", move |session| session.set_listening_mode(mode)));
             })
-            .child(label(&name, 11.5, if on { 650.0 } else { 520.0 }, ui::ink().alpha(if on { 0.9 } else { 0.62 }))
+            .child(icon(mode_icon(mode), 18.0).color(tint))
+            .child(label(&name, 11.5, if on { 650.0 } else { 520.0 }, tint)
                 .wrap().align(Align::Center).w(seg - 6.0))
     });
-    Some(col().key("noise").w_full().gap(8.0)
-        .child(label(&t("nc.title"), 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0))
+    Some(col().key("noise").w_full().gap(7.0)
+        .child(label(&t("nc.title"), 13.0, 600.0, p.label2).px(16.0))
         .child(track.children(options)))
 }
 
+/// The mode's line icon (the C# app's `icons.tsx`).
+fn mode_icon(mode: ListeningMode) -> &'static Icon {
+    match mode {
+        ListeningMode::Off => &ui::NC_OFF,
+        ListeningMode::Transparency => &ui::NC_TRANSPARENCY,
+        ListeningMode::Adaptive => &ui::NC_ADAPTIVE,
+        _ => &ui::NC_ANC,
+    }
+}
+
+/// Apple's switch: green when on, the knob riding over a grey track when off.
 pub(crate) fn switch(on: bool) -> El {
-    el().size(40.0, 24.0).radius(12.0).fill(if on { blue() } else { ui::ink().alpha(0.16) })
+    el().size(46.0, 28.0).radius(14.0).fill(if on { ui::green() } else { Color::srgb_u8(120, 120, 128).alpha(0.32) })
         .motion(motion::SNAPPY)
-        .child(el().size(20.0, 20.0).radius(10.0).fill(Color::WHITE).absolute(if on { 18.0 } else { 2.0 }, 2.0)
-            .box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, ui::shade(0.2))).motion(motion::SNAPPY))
+        .child(el().size(24.0, 24.0).radius(12.0).fill(Color::WHITE).absolute(if on { 20.0 } else { 2.0 }, 2.0)
+            .box_shadow(Shadow::core_animation(0.0, 2.0, 5.0, Color::BLACK.alpha(0.18))).motion(motion::SNAPPY))
 }
 
 fn no_pairs(p: &ui::Pal) -> El {
-    glass(col().key("empty").w_full().padding(24.0).gap(12.0).items_center(), 28.0, p)
+    surface(col().key("empty").w_full().padding(24.0).gap(12.0).items_center(), 22.0, p)
         .child(label(&t("empty.title"), 18.0, 660.0, ui::ink().alpha(0.9)))
         .child(text(t("empty.body"))
             .font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.6)).wrap().align(Align::Center).w(300.0))
@@ -330,7 +336,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     // The welcome page comes first; only the terms it links to show over it.
     let welcome = s.snap.prefs.first_run && page != Page::Legal;
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
-    let mut content = col().key(format!("content-{page:?}")).w_full().gap(16.0).padding(18.0).pt(0.0);
+    // Starts under the floating bar and scrolls beneath it.
+    let mut content = col().key(format!("content-{page:?}")).w_full().gap(22.0).padding(16.0).pt(TITLEBAR + 4.0).pb(24.0);
     match (page, shown(s), live) {
         _ if welcome => content = content.children(pages::first_run(&s.snap.prefs, &p)),
         (Page::Pair, ..) => content = content.children(pages::pair_guide(&p)),
@@ -356,11 +363,11 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         content = content.child(pages::legal_foot());
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
-    el().key("root").w_full().h_full().child(backdrop(w, h, dark))
+    el().key("root").w_full().h_full().child(backdrop(w, h, &p))
         .child(col().w_full().h_full()
-            .child(header(cx.chrome_insets().trailing, if welcome { Page::Home } else { page }))
             .child(scroller)
-            .children(toast_bar(s).map(|t| row().w_full().px(18.0).pb(18.0).child(t))))
+            .children(toast_bar(s).map(|t| row().w_full().px(16.0).pb(16.0).child(t))))
+        .child(header(cx.chrome_insets().trailing, if welcome { Page::Home } else { page }, &p))
 }
 
 /// `--demo`: a connected AirPods Pro 3 with every setting, to look at the screens without a
@@ -376,7 +383,7 @@ fn demo_state() -> State {
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
         pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
-        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, last_used: Some(address), theme: theme_arg() },
+        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, theme: theme_arg() },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -464,9 +471,12 @@ const DEMOS: [(&str, &str, Demo); 5] = [
 
 fn tray_menu() -> Vec<TrayItem> {
     let mut items = vec![TrayItem::action("open", t("tray.open")), TrayItem::Separator];
-    items.extend(DEMOS.iter().map(|(id, title, _)| TrayItem::action(*id, *title)));
+    // The popup demos are for looking at the popups without a pair: `--demo` only.
+    if std::env::args().any(|a| a == "--demo") {
+        items.extend(DEMOS.iter().map(|(id, title, _)| TrayItem::action(*id, *title)));
+        items.push(TrayItem::Separator);
+    }
     items.extend([
-        TrayItem::Separator,
         TrayItem::Check { id: "startup".into(), label: t("tray.startup"), enabled: true, checked: wair_win::startup::is_enabled() },
         TrayItem::Separator,
         TrayItem::action("quit", t("tray.quit")),
@@ -487,7 +497,6 @@ fn idle_glyph() -> tray_glyph::Glyph {
     tray_glyph::Glyph {
         light: wair_win::theme::taskbar_uses_light(),
         connected: false,
-        device: tray_glyph::Device::Buds,
         level: None,
         charging: false,
         percent: false,
@@ -586,7 +595,6 @@ fn main() {
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
     let mut app = App::new(spec)
         .titlebar(Titlebar::new(TITLEBAR))
-        .compositor(glass::Gfx::default())
         .keep_running()
         .on_open_args(|_, launch, _| {
             let args: Vec<String> = launch.args().iter().map(|a| a.to_string_lossy().into_owned()).collect();

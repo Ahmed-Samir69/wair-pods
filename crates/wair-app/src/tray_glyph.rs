@@ -1,13 +1,15 @@
-//! The tray icon with the battery (`TrayIconRenderer.cs`): a track ring, the battery arc from 12
-//! o'clock clockwise with round caps, and the device (or a bolt while charging) inside. Each
-//! rendition (16, 20, 24, 32 px) has its own geometry; the largest that fits the size is used,
-//! scaled so the ring's outer edge touches the icon's edges (Windows adds the tray padding).
-//! The microphone dot waits for the virtual mic (phase 4).
+//! The tray icon with the battery (after `TrayIconRenderer.cs`): a track ring, the battery arc
+//! from 12 o'clock clockwise with round caps (green while charging), and wair-pods' mark inside,
+//! so the icon reads as this app among the others. Each rendition (16, 20, 24, 32 px) has its own
+//! ring; the largest that fits the size is used, scaled so the ring's outer edge touches the
+//! icon's edges (Windows adds the tray padding). The microphone dot waits for the virtual mic
+//! (phase 4).
 //!
-//! Opt-in (issue #15): the percentage instead of the device, from 20 px up (16 px is too small
-//! for two digits), in the colour of the arc. 100 keeps the device: a full ring says it.
+//! Opt-in (issue #15): the percentage instead of the mark, from 20 px up (16 px is too small for
+//! two digits), in the colour of the arc. 100 keeps the mark: a full ring says it.
 
 use std::f32::consts::PI;
+use std::sync::OnceLock;
 
 use rune::TrayIcon;
 use tiny_skia::{Color, FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
@@ -17,20 +19,12 @@ use crate::i18n::{t, tf};
 use crate::popup;
 use wair_core::device::{Battery, BatteryStatus};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Device {
-    Buds,
-    Case,
-    Max,
-}
-
 /// Everything the icon depends on; it is drawn again only when this changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Glyph {
     /// For a light taskbar.
     pub light: bool,
     pub connected: bool,
-    pub device: Device,
     /// 0 to 100; `None` draws the track only.
     pub level: Option<u8>,
     pub charging: bool,
@@ -38,62 +32,22 @@ pub struct Glyph {
     pub percent: bool,
 }
 
-struct Geometry {
+/// A rendition's ring: centre, radius and stroke width in its own pixels.
+struct Ring {
     c: f32,
     r: f32,
     w: f32,
-    head_y: f32,
-    head_r: f32,
-    head_left_x: f32,
-    head_right_x: f32,
-    stem_w: f32,
-    stem_left_x: f32,
-    stem_right_x: f32,
-    stem_bottom: f32,
-    case_x: f32,
-    case_y: f32,
-    case_w: f32,
-    case_h: f32,
-    case_radius: f32,
-    seam_y: f32,
-    seam_h: f32,
-    band_y: f32,
-    band_r: f32,
-    band_w: f32,
-    cup_left_x: f32,
-    cup_right_x: f32,
-    cup_y: f32,
-    cup_h: f32,
-    cup_w: f32,
-    bolt_x: f32,
-    bolt_y: f32,
-    bolt_w: f32,
-    bolt_h: f32,
 }
 
-#[rustfmt::skip]
-const RENDITIONS: [Geometry; 4] = [
-    Geometry { c: 8.0, r: 6.75, w: 1.5,
-        head_y: 5.5, head_r: 1.6, head_left_x: 5.5, head_right_x: 10.5, stem_w: 1.2, stem_left_x: 5.9, stem_right_x: 8.9, stem_bottom: 11.6,
-        case_x: 4.0, case_y: 4.5, case_w: 8.0, case_h: 7.0, case_radius: 2.25, seam_y: 6.5, seam_h: 1.0,
-        band_y: 8.5, band_r: 3.5, band_w: 1.0, cup_left_x: 3.75, cup_right_x: 9.75, cup_y: 7.75, cup_h: 4.5, cup_w: 2.5,
-        bolt_x: 5.5, bolt_y: 3.75, bolt_w: 5.0, bolt_h: 8.5 },
-    Geometry { c: 10.0, r: 8.5, w: 1.75,
-        head_y: 7.0, head_r: 2.0, head_left_x: 7.0, head_right_x: 13.0, stem_w: 1.5, stem_left_x: 7.5, stem_right_x: 11.0, stem_bottom: 14.5,
-        case_x: 5.0, case_y: 5.5, case_w: 10.0, case_h: 9.0, case_radius: 2.75, seam_y: 8.0, seam_h: 1.0,
-        band_y: 10.5, band_r: 4.4, band_w: 1.25, cup_left_x: 4.75, cup_right_x: 12.25, cup_y: 9.5, cup_h: 5.75, cup_w: 3.0,
-        bolt_x: 7.0, bolt_y: 4.75, bolt_w: 6.0, bolt_h: 10.5 },
-    Geometry { c: 12.0, r: 10.25, w: 2.0,
-        head_y: 8.5, head_r: 2.5, head_left_x: 8.5, head_right_x: 15.5, stem_w: 1.75, stem_left_x: 9.25, stem_right_x: 13.0, stem_bottom: 17.5,
-        case_x: 6.0, case_y: 6.5, case_w: 12.0, case_h: 11.0, case_radius: 3.25, seam_y: 9.5, seam_h: 1.25,
-        band_y: 12.5, band_r: 5.3, band_w: 1.5, cup_left_x: 5.75, cup_right_x: 14.5, cup_y: 11.5, cup_h: 7.0, cup_w: 3.75,
-        bolt_x: 8.5, bolt_y: 5.75, bolt_w: 7.0, bolt_h: 12.5 },
-    Geometry { c: 16.0, r: 13.75, w: 2.5,
-        head_y: 11.5, head_r: 3.5, head_left_x: 11.5, head_right_x: 20.5, stem_w: 2.25, stem_left_x: 12.5, stem_right_x: 17.25, stem_bottom: 23.5,
-        case_x: 8.0, case_y: 9.0, case_w: 16.0, case_h: 14.0, case_radius: 4.25, seam_y: 12.5, seam_h: 1.5,
-        band_y: 16.5, band_r: 7.25, band_w: 1.75, cup_left_x: 7.5, cup_right_x: 19.5, cup_y: 15.25, cup_h: 9.5, cup_w: 5.0,
-        bolt_x: 11.5, bolt_y: 7.75, bolt_w: 9.0, bolt_h: 16.5 },
+const RENDITIONS: [Ring; 4] = [
+    Ring { c: 8.0, r: 6.75, w: 1.5 },
+    Ring { c: 10.0, r: 8.5, w: 1.75 },
+    Ring { c: 12.0, r: 10.25, w: 2.0 },
+    Ring { c: 16.0, r: 13.75, w: 2.5 },
 ];
+
+/// The mark's longer side, as a share of the space inside the ring.
+const MARK_FILL: f32 = 0.8;
 
 struct Palette {
     ink: Color,
@@ -101,19 +55,68 @@ struct Palette {
     faint: Color,
     green: Color,
     red: Color,
+    /// The mark: the app icon's blue.
+    brand: Color,
 }
 
 fn palette(light: bool) -> Palette {
     let c = Color::from_rgba8;
     if light {
-        Palette { ink: c(0x1B, 0x1B, 0x1B, 255), track: c(0, 0, 0, 41), faint: c(0, 0, 0, 107), green: c(0x24, 0x8A, 0x3D, 255), red: c(0xD7, 0x00, 0x15, 255) }
+        Palette { ink: c(0x1B, 0x1B, 0x1B, 255), track: c(0, 0, 0, 41), faint: c(0, 0, 0, 107), green: c(0x24, 0x8A, 0x3D, 255), red: c(0xD7, 0x00, 0x15, 255), brand: c(0x00, 0x7A, 0xFF, 255) }
     } else {
-        Palette { ink: c(255, 255, 255, 255), track: c(255, 255, 255, 61), faint: c(255, 255, 255, 128), green: c(0x30, 0xD1, 0x58, 255), red: c(0xFF, 0x45, 0x3A, 255) }
+        Palette { ink: c(255, 255, 255, 255), track: c(255, 255, 255, 61), faint: c(255, 255, 255, 128), green: c(0x30, 0xD1, 0x58, 255), red: c(0xFF, 0x45, 0x3A, 255), brand: c(0x0A, 0x84, 0xFF, 255) }
     }
 }
 
-/// The bolt in its box, as fractions of its width and height.
-const BOLT: [(f32, f32); 7] = [(0.62, 0.0), (0.04, 0.56), (0.46, 0.56), (0.36, 1.0), (0.96, 0.42), (0.54, 0.42), (0.72, 0.0)];
+/// The app's mark (`assets/mark.d`, the app icon's shape) in its 256-unit box. The file holds
+/// absolute `M`, `C` and `Z` only.
+fn mark() -> Option<&'static Path> {
+    static MARK: OnceLock<Option<Path>> = OnceLock::new();
+    MARK.get_or_init(|| {
+        let d = include_str!("../assets/mark.d");
+        let spaced: String = d.chars().flat_map(|c| if c.is_ascii_alphabetic() { vec![' ', c, ' '] } else { vec![c] }).collect();
+        let mut pb = PathBuilder::new();
+        let mut cmd = "";
+        let mut n: Vec<f32> = Vec::new();
+        for tok in spaced.split_whitespace() {
+            match tok {
+                "M" | "C" => {
+                    cmd = tok;
+                    n.clear();
+                }
+                "Z" => pb.close(),
+                num => {
+                    n.push(num.parse().ok()?);
+                    match (cmd, n.as_slice()) {
+                        ("M", &[x, y]) => {
+                            pb.move_to(x, y);
+                            cmd = "C";
+                            n.clear();
+                        }
+                        ("C", &[a, b, c, e, x, y]) => {
+                            pb.cubic_to(a, b, c, e, x, y);
+                            n.clear();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        pb.finish()
+    }).as_ref()
+}
+
+/// The mark centred in the ring, filling `MARK_FILL` of the space inside it.
+fn draw_mark(pixmap: &mut Pixmap, g: &Ring, color: Color, fit: Transform) {
+    let Some(path) = mark() else { return };
+    let b = path.bounds();
+    let inner = 2.0 * (g.r - g.w / 2.0);
+    // The W's top corners are round, so its longer side can come close to the ring.
+    let k = inner * MARK_FILL / b.width().max(b.height());
+    let (cx, cy) = (b.x() + b.width() / 2.0, b.y() + b.height() / 2.0);
+    let t = fit.pre_translate(g.c, g.c).pre_scale(k, k).pre_translate(-cx, -cy);
+    pixmap.fill_path(path, &paint(color), FillRule::Winding, t, None);
+}
 
 /// An arc of the circle at (`cx`, `cy`), from `start` turning `sweep` degrees clockwise (y down),
 /// in cubic pieces of at most a quarter turn.
@@ -139,22 +142,6 @@ fn arc(pb: &mut PathBuilder, cx: f32, cy: f32, r: f32, start: f32, sweep: f32, j
     }
 }
 
-/// A clockwise rounded rectangle, like the C# `AddRoundedRect`.
-fn rounded(pb: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32) {
-    let r = r.min(w / 2.0).min(h / 2.0);
-    arc(pb, x + r, y + r, r, 180.0, 90.0, false);
-    arc(pb, x + w - r, y + r, r, 270.0, 90.0, true);
-    arc(pb, x + w - r, y + h - r, r, 0.0, 90.0, true);
-    arc(pb, x + r, y + h - r, r, 90.0, 90.0, true);
-    pb.close();
-}
-
-/// A clockwise circle.
-fn circle(pb: &mut PathBuilder, cx: f32, cy: f32, r: f32) {
-    arc(pb, cx, cy, r, 0.0, 360.0, false);
-    pb.close();
-}
-
 fn paint(color: Color) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color(color);
@@ -163,47 +150,6 @@ fn paint(color: Color) -> Paint<'static> {
 }
 
 fn stroke(width: f32) -> Stroke { Stroke { width, line_cap: LineCap::Round, ..Stroke::default() } }
-
-fn fill(pixmap: &mut Pixmap, path: Option<Path>, color: Color, rule: FillRule, fit: Transform) {
-    if let Some(path) = path {
-        pixmap.fill_path(&path, &paint(color), rule, fit, None);
-    }
-}
-
-fn device(pixmap: &mut Pixmap, g: &Geometry, device: Device, ink: Color, fit: Transform) {
-    let mut pb = PathBuilder::new();
-    match device {
-        Device::Case => {
-            // One rounded body with the lid seam cut out.
-            rounded(&mut pb, g.case_x, g.case_y, g.case_w, g.case_h, g.case_radius);
-            pb.move_to(g.case_x, g.seam_y);
-            pb.line_to(g.case_x + g.case_w, g.seam_y);
-            pb.line_to(g.case_x + g.case_w, g.seam_y + g.seam_h);
-            pb.line_to(g.case_x, g.seam_y + g.seam_h);
-            pb.close();
-            fill(pixmap, pb.finish(), ink, FillRule::EvenOdd, fit);
-        }
-        Device::Max => {
-            let mut band = PathBuilder::new();
-            arc(&mut band, g.c, g.band_y, g.band_r, 180.0, 180.0, false);
-            if let Some(band) = band.finish() {
-                pixmap.stroke_path(&band, &paint(ink), &stroke(g.band_w), fit, None);
-            }
-            rounded(&mut pb, g.cup_left_x, g.cup_y, g.cup_w, g.cup_h, g.cup_w * 0.42);
-            rounded(&mut pb, g.cup_right_x, g.cup_y, g.cup_w, g.cup_h, g.cup_w * 0.42);
-            fill(pixmap, pb.finish(), ink, FillRule::Winding, fit);
-        }
-        Device::Buds => {
-            // Heads and stems all clockwise, so the overlaps unite.
-            let stem_h = g.stem_bottom - g.head_y;
-            circle(&mut pb, g.head_left_x, g.head_y, g.head_r);
-            rounded(&mut pb, g.stem_left_x, g.head_y, g.stem_w, stem_h, g.stem_w / 2.0);
-            circle(&mut pb, g.head_right_x, g.head_y, g.head_r);
-            rounded(&mut pb, g.stem_right_x, g.head_y, g.stem_w, stem_h, g.stem_w / 2.0);
-            fill(pixmap, pb.finish(), ink, FillRule::Winding, fit);
-        }
-    }
-}
 
 /// Each digit as strokes on a 2 x 4 grid (x right, y down), like a rounded LCD.
 const DIGITS: [&[&[(f32, f32)]]; 10] = [
@@ -220,7 +166,7 @@ const DIGITS: [&[&[(f32, f32)]]; 10] = [
 ];
 
 /// The level (0 to 99) centred in the ring.
-fn digits(pixmap: &mut Pixmap, g: &Geometry, level: u8, color: Color, fit: Transform) {
+fn digits(pixmap: &mut Pixmap, g: &Ring, level: u8, color: Color, fit: Transform) {
     let inner = g.r - g.w / 2.0;
     let line = g.w * 0.72;
     // The text box: tall enough to read, narrow enough for two digits inside the ring.
@@ -283,16 +229,8 @@ pub fn render(glyph: Glyph, size: u32) -> Vec<u8> {
     if let Some(level) = number {
         let color = if glyph.charging { k.green } else if level < 10 { k.red } else { k.ink };
         digits(&mut pixmap, g, level, color, fit);
-    } else if on && glyph.charging {
-        let mut pb = PathBuilder::new();
-        for (i, (x, y)) in BOLT.iter().enumerate() {
-            let (x, y) = (g.bolt_x + x * g.bolt_w, g.bolt_y + y * g.bolt_h);
-            if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
-        }
-        pb.close();
-        fill(&mut pixmap, pb.finish(), k.green, FillRule::Winding, fit);
     } else {
-        device(&mut pixmap, g, glyph.device, if on { k.ink } else { k.faint }, fit);
+        draw_mark(&mut pixmap, g, if on { k.brand } else { k.faint }, fit);
     }
     pixmap.take_demultiplied()
 }
@@ -311,27 +249,26 @@ pub fn for_snapshot(snap: &Snapshot, light: bool) -> (Glyph, String) {
     let is_max = |address: u64| snap.pair(address).is_some_and(|p| popup::art_of(p.model.art) == "max");
     let attached = snap.attached.filter(|&a| snap.pair(a).is_some_and(|p| p.conn == Conn::Connected));
     let (Some(address), Some(live)) = (attached, snap.live.as_ref()) else {
-        let device = if snap.prefs.last_used.is_some_and(is_max) { Device::Max } else { Device::Buds };
-        return (Glyph { light, connected: false, device, level: None, charging: false, percent: false }, t("status.notConnected"));
+        return (Glyph { light, connected: false, level: None, charging: false, percent: false }, t("status.notConnected"));
     };
-    let (shown, device) = if live.headphone.percent.is_some() || is_max(address) {
-        (live.headphone, Device::Max)
+    let shown = if live.headphone.percent.is_some() || is_max(address) {
+        live.headphone
     } else {
         let (left, right) = (live.left, live.right);
         let reported = left.percent.is_some() || right.percent.is_some();
         if (live.buds_in_case || !reported) && live.case.percent.is_some() {
-            (live.case, Device::Case)
+            live.case
         } else {
-            let lower = match (left.percent, right.percent) {
+            // The lower bud.
+            match (left.percent, right.percent) {
                 (_, None) => left,
                 (Some(l), Some(r)) if l <= r => left,
                 _ => right,
-            };
-            (lower, Device::Buds)
+            }
         }
     };
     let charging = shown.status == BatteryStatus::Charging;
-    let glyph = Glyph { light, connected: true, device, level: shown.percent, charging, percent: snap.prefs.tray_percent };
+    let glyph = Glyph { light, connected: true, level: shown.percent, charging, percent: snap.prefs.tray_percent };
 
     let parts: Vec<String> = [("battery.left", live.left), ("battery.right", live.right), ("battery.case", live.case), ("battery.max", live.headphone)]
         .into_iter()
@@ -354,9 +291,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_mark_parses() {
+        let b = mark().expect("mark.d parses").bounds();
+        assert!(b.width() > 100.0 && b.height() > 100.0 && b.right() <= 256.0 && b.bottom() <= 256.0, "{b:?}");
+    }
+
+    #[test]
     fn every_size_renders_a_full_bitmap() {
         for percent in [false, true] {
-            let glyph = Glyph { light: false, connected: true, device: Device::Buds, level: Some(64), charging: false, percent };
+            let glyph = Glyph { light: false, connected: true, level: Some(64), charging: false, percent };
             for size in SIZES {
                 let px = render(glyph, size);
                 assert_eq!(px.len(), (size * size * 4) as usize);
@@ -372,20 +315,20 @@ mod tests {
     fn dump_glyphs() {
         let dir = std::path::PathBuf::from(std::env::var("WAIR_GLYPH_DUMP").expect("WAIR_GLYPH_DUMP"));
         let cases = [
-            ("idle", false, Device::Buds, None, false),
-            ("buds64", true, Device::Buds, Some(64), false),
-            ("buds7", true, Device::Buds, Some(7), false),
-            ("case100", true, Device::Case, Some(100), false),
-            ("charging40", true, Device::Buds, Some(40), true),
-            ("max30", true, Device::Max, Some(30), false),
+            ("idle", false, None, false),
+            ("level64", true, Some(64), false),
+            ("level7", true, Some(7), false),
+            ("full100", true, Some(100), false),
+            ("charging40", true, Some(40), true),
+            ("level30", true, Some(30), false),
         ];
         let numbers = [("pct64", Some(64), false), ("pct7", Some(7), false), ("pct85c", Some(85), true), ("pct10", Some(10), false), ("pct23", Some(23), false), ("pct59", Some(59), false)];
         for light in [false, true] {
-            let all = cases.iter().map(|&(n, c, d, l, ch)| (n, c, d, l, ch, false))
-                .chain(numbers.iter().map(|&(n, l, ch)| (n, true, Device::Buds, l, ch, true)));
-            for (name, connected, device, level, charging, percent) in all {
+            let all = cases.iter().map(|&(n, c, l, ch)| (n, c, l, ch, false))
+                .chain(numbers.iter().map(|&(n, l, ch)| (n, true, l, ch, true)));
+            for (name, connected, level, charging, percent) in all {
                 for size in SIZES {
-                    let glyph = Glyph { light, connected, device, level, charging, percent };
+                    let glyph = Glyph { light, connected, level, charging, percent };
                     let theme = if light { "light" } else { "dark" };
                     std::fs::write(dir.join(format!("{theme}-{name}-{size}.rgba")), render(glyph, size)).unwrap();
                 }

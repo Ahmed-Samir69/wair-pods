@@ -9,7 +9,7 @@ use rune::{Align, Color, El, Shadow, TextStyle, col, el, icon, row, text};
 
 use crate::backend::{Live, Pair, Prefs};
 use crate::i18n::{self, t, tf};
-use crate::ui::{self, Pal, blue, glass, label};
+use crate::ui::{self, Pal, blue, label, surface};
 use crate::{Page, State, command, switch};
 use wair_core::session::Session;
 use wair_core::settings::{Capabilities, MicSide, StemModes};
@@ -32,25 +32,34 @@ fn write(what: &'static str, f: impl FnOnce(&Session) -> bool + Send + 'static) 
 
 // ---- building blocks --------------------------------------------------------------------------
 
-/// A titled group of rows on glass; nothing when it has no rows.
+/// A titled group of rows on one surface, hairlines between them (an inset grouped list);
+/// nothing when it has no rows.
 fn group(key: &str, title: Option<&str>, rows: Vec<El>, p: &Pal) -> Option<El> {
     if rows.is_empty() {
         return None;
     }
-    let mut g = col().key(key.to_string()).w_full().gap(8.0);
+    let mut g = col().key(key.to_string()).w_full().gap(7.0);
     if let Some(title) = title {
-        g = g.child(label(&t(title), 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0));
+        g = g.child(label(&t(title), 13.0, 600.0, p.label2).px(16.0));
     }
-    Some(g.child(glass(col().w_full().py(4.0), 20.0, p).children(rows)))
+    let n = rows.len();
+    let mut body = surface(col().w_full(), 12.0, p);
+    for (i, r) in rows.into_iter().enumerate() {
+        body = body.child(r);
+        if i + 1 < n {
+            body = body.child(row().w_full().pl(16.0).child(el().grow(1.0).h(0.5).fill(p.sep)));
+        }
+    }
+    Some(g.child(body))
 }
 
 /// A row's title over its description.
 fn texts(title: &str, desc: Option<&str>) -> El {
     // Both wrap: translated titles can be longer than the row.
     let mut c = col().grow(1.0).min_w(0.0).gap(2.0)
-        .child(text(title).font(TextStyle::new(14.0, 560.0)).color(ui::ink().alpha(0.88)).wrap());
+        .child(text(title).font(TextStyle::new(15.0, 500.0)).color(ui::ink().alpha(0.92)).wrap());
     if let Some(desc) = desc {
-        c = c.child(text(desc).font(TextStyle::new(12.0, 500.0)).color(ui::ink().alpha(0.55)).wrap());
+        c = c.child(text(desc).font(TextStyle::new(13.0, 450.0)).color(ui::ink().alpha(0.56)).wrap());
     }
     c
 }
@@ -60,7 +69,7 @@ fn switch_row(key: &str, title: &str, desc: Option<&str>, on: bool, press: impl 
 }
 
 fn switch_base(key: &str, title: &str, desc: Option<&str>, on: bool) -> El {
-    row().key(key.to_string()).w_full().min_h(52.0).px(16.0).py(10.0).gap(14.0).center_y()
+    row().key(key.to_string()).w_full().min_h(48.0).px(16.0).py(11.0).gap(14.0).center_y()
         .role("switch").label(title).checked(on)
         .child(texts(title, desc))
         .child(switch(on))
@@ -73,18 +82,18 @@ fn switch_disabled(key: &str, title: &str, desc: Option<&str>, on: bool) -> El {
 fn segmented(key: &str, names: &[String], at: Option<usize>, pick: fn(&mut State, usize)) -> El {
     let options = names.iter().enumerate().map(|(i, name)| {
         let on = at == Some(i);
-        let mut o = row().key(format!("{key}-{i}")).grow(1.0).flex_basis(0.0).h(32.0).center().radius(10.0).continuous_corners()
+        let mut o = row().key(format!("{key}-{i}")).grow(1.0).flex_basis(0.0).h(28.0).center().radius(7.0).continuous_corners()
             .role("radio").label(name.as_str()).checked(on)
             .on_press(move |s: &mut State| pick(s, i))
             .motion(motion::SNAPPY)
-            .child(label(name, 12.5, if on { 640.0 } else { 520.0 }, ui::ink().alpha(if on { 0.9 } else { 0.62 })));
+            .child(label(name, 13.0, if on { 600.0 } else { 500.0 }, ui::ink().alpha(if on { 0.92 } else { 0.7 })));
         if on {
-            o = o.fill(ui::knob().alpha(0.95)).box_shadow(Shadow::core_animation(0.0, 1.0, 4.0, ui::shade(0.14)));
+            o = o.fill(ui::knob()).box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, ui::shade(0.12)));
         }
         o
     });
-    row().key(key.to_string()).w_full().padding(3.0).gap(3.0).radius(13.0).continuous_corners()
-        .fill(ui::ink().alpha(0.06)).role("radiogroup").children(options)
+    row().key(key.to_string()).w_full().padding(2.0).gap(2.0).radius(9.0).continuous_corners()
+        .fill(ui::fill()).role("radiogroup").children(options)
 }
 
 /// A row with a title and description over a segmented choice.
@@ -96,11 +105,11 @@ fn choice_row(key: &str, title: &str, desc: &str, names: &[String], at: Option<u
 
 /// A row that opens a page.
 fn nav_row(key: &str, title: &str, desc: Option<&str>, to: Page) -> El {
-    row().key(key.to_string()).w_full().min_h(52.0).px(16.0).py(10.0).gap(12.0).center_y()
+    row().key(key.to_string()).w_full().min_h(48.0).px(16.0).py(11.0).gap(12.0).center_y()
         .hover_fill(ui::ink().alpha(0.04)).role("link").label(title)
         .on_press(move |s: &mut State| s.page = to)
         .child(texts(title, desc))
-        .child(icon(&ui::CHEVRON, 16.0).color(ui::ink().alpha(0.35)))
+        .child(icon(&ui::CHEVRON, 14.0).color(ui::ink().alpha(0.3)))
 }
 
 fn names(keys: &[&str]) -> Vec<String> { keys.iter().map(|k| t(k)).collect() }
@@ -631,7 +640,7 @@ fn legal_section(key: &str, title: &str, body: &str, open: Option<OpenRow>, p: &
 
 /// The adapter note, then who owns what, the licence, the warranty and where to ask.
 pub fn legal(p: &Pal) -> Vec<El> {
-    let adapter = glass(col().key("legal-adapter").w_full().padding(18.0).gap(6.0), 20.0, p)
+    let adapter = surface(col().key("legal-adapter").w_full().padding(18.0).gap(6.0), 12.0, p)
         .child(label(&t("legal.adapterTitle"), 15.0, 650.0, ui::ink().alpha(0.9)))
         .child(text(t("legal.adapterBody")).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.7)).wrap());
     let sections = [
@@ -673,7 +682,7 @@ pub fn first_run(prefs: &Prefs, p: &Pal) -> Vec<El> {
     let welcome = col().key("welcome").w_full().gap(10.0).px(6.0).pt(12.0)
         .child(text(t("firstRun.title")).font(TextStyle::new(26.0, 700.0)).color(ui::ink().alpha(0.92)).wrap())
         .child(text(t("firstRun.body")).font(TextStyle::new(14.0, 500.0)).color(ui::ink().alpha(0.65)).wrap());
-    let facts = glass(col().key("facts").w_full().padding(18.0).gap(18.0), 20.0, p)
+    let facts = surface(col().key("facts").w_full().padding(18.0).gap(18.0), 12.0, p)
         .child(fact("fact-tray", &ui::TRAY, &t("firstRun.trayTitle"), &t("firstRun.trayDesc"), None))
         .child(fact("fact-startup", &ui::POWER, &t("windows.startup"), &t("firstRun.startupDesc"),
             Some(row().key("startup-switch").role("switch").label(t("windows.startup")).checked(startup)
@@ -683,7 +692,7 @@ pub fn first_run(prefs: &Prefs, p: &Pal) -> Vec<El> {
                     crate::refresh_tray();
                 })
                 .child(switch(startup)))));
-    let terms = glass(col().key("terms").w_full().padding(18.0).gap(8.0), 20.0, p)
+    let terms = surface(col().key("terms").w_full().padding(18.0).gap(8.0), 12.0, p)
         .child(label(&t("legal.firstRunTitle"), 15.0, 650.0, ui::ink().alpha(0.9)))
         .child(text(t("legal.firstRunBody")).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.7)).wrap())
         .child(row().key("read-terms").pt(4.0)
@@ -706,7 +715,7 @@ pub fn pair_guide(p: &Pal) -> Vec<El> {
                 .child(label(&n.to_string(), 14.0, 700.0, blue())))
             .child(texts(&t(title), Some(&t(desc))))
     };
-    let steps = glass(col().key("pair-steps").w_full().padding(18.0).gap(18.0), 20.0, p)
+    let steps = surface(col().key("pair-steps").w_full().padding(18.0).gap(18.0), 12.0, p)
         .child(step(1, "pair.step1Title", "pair.step1Desc"))
         .child(step(2, "pair.step2Title", "pair.step2Desc"))
         .child(step(3, "pair.step3Title", "pair.step3Desc"));
@@ -734,5 +743,5 @@ pub fn pair_picker(pairs: &[Pair], shown: u64, p: &Pal) -> Option<El> {
         .role("link").label(t("menu.pairNew"))
         .on_press(|s: &mut State| s.page = Page::Pair)
         .child(icon(&ui::PLUS, 14.0).color(blue()));
-    Some(glass(row().key("pair-picker").w_full().padding(4.0).gap(4.0).center_y().wrap(), 18.0, p).children(chips).child(add))
+    Some(surface(row().key("pair-picker").w_full().padding(4.0).gap(4.0).center_y().wrap(), 12.0, p).children(chips).child(add))
 }

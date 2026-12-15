@@ -66,8 +66,6 @@ pub struct Prefs {
     pub startup: bool,
     /// The welcome page shows until its terms are accepted.
     pub first_run: bool,
-    /// The last pair that attached.
-    pub last_used: Option<u64>,
     /// "auto", "light" or "dark".
     pub theme: String,
 }
@@ -401,7 +399,6 @@ impl Core {
                 language: ui.language.clone(),
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
-                last_used: store.settings.last_used,
                 theme: ui.theme.clone(),
             }
         };

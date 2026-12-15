@@ -185,10 +185,10 @@ Added on 2026-12-14/15:
 
 | Piece | Where | Checked by |
 | --- | --- | --- |
-| Tray icon with the battery (`TrayIconRenderer.cs`): ring, arc, device or bolt, light and dark taskbar, 16 to 48 px; tooltip with every level. Optional percentage inside the ring from 20 px (issue #15) | `wair-app::tray_glyph` | glyph sheets (`dump_glyphs`); not yet seen in the real tray |
+| Tray icon with the battery (after `TrayIconRenderer.cs`): ring, arc (green while charging), wair-pods' mark inside so the icon is recognisable, light and dark taskbar, 16 to 48 px; tooltip with every level. Optional percentage inside the ring from 20 px (issue #15). The popup demos are in its menu only with `--demo` | `wair-app::tray_glyph` | glyph sheets (`dump_glyphs`); seen in the real tray (before the mark) |
 | Global hotkeys (`Hotkeys.cs`): the 22 actions that need no audio pipeline, defaults, conflicts, taken keys, the notification card (`osd.tsx`) | `wair-app::hotkeys`, `wair-app::osd` | 5 tests, OSD scenes; not yet pressed live |
 | Dark theme and the Theme setting (light, dark, auto) | `wair-app::ui`, Windows page | snapshots in both themes |
-| Liquid glass cards (liquidGL): rune-fx lens per card, refraction, frost, rim, veil | `wair-app::glass`, `ui::glass` | snapshots; not yet seen in the real window |
+| Interface after Apple's HIG (apple-design-skill): grouped background, solid inset-grouped surfaces with hairlines, system colours, green switches, the listening modes with icons; Liquid Glass only on the floating bar (Rune's backdrop blur, 24 pt, 1.4x saturation, 72 % veil), as the HIG keeps glass off content. Replaces the per-card lens, which the user found heavy | `wair-app::ui`, `pages`, `main` | snapshots in both themes, scrolled; not yet seen in the real window |
 | Heart rate row: switch, reading, note | `wair-app::pages` | `--demo` snapshot |
 | Connect when the case opens (issue #55), opt-in | Windows page, `backend::connect_on_case_open` | build; needs AirPods and a phone |
 | `state.json` and `--listening-mode` for other apps (issue #54); the app now runs once | `wair-app::external` | second launch handed over, file written |
