@@ -27,7 +27,7 @@ RNNoise 0.2 (with its built-in model)
   License:   BSD-3-Clause (text below)
 
 liblc3 1.1.3 (commit 96a3af0beb5487aca3b98a4b992a539a1f6d80d1), unmodified
-  Files:     wpods_native.dll (liblc3 statically linked, together with WPods' own C wrapper)
+  Files:     wair-pods.exe (liblc3 statically linked; source vendored in crates/wair-audio/liblc3)
   Copyright: Copyright 2022 Google LLC
   License:   Apache License 2.0 (text below)
   Source:    https://github.com/google/liblc3 (tag v1.1.3)
@@ -50,25 +50,11 @@ webrtc-audio-processing 2.1 and abseil-cpp 20240722.0
              pffft (Julien Pommier; FFTPACK, UCAR), RNNoise (copy in webrtc\third_party\rnnoise),
              Ooura FFT (Takuya Ooura), fft (Mark Olesen), spl_sqrt_floor (Wilco Dijkstra, public domain)
 
-.NET libraries System.ServiceProcess.ServiceController 10.0.0 and System.Diagnostics.EventLog 10.0.0
-  Files:     System.ServiceProcess.ServiceController.dll, System.Diagnostics.EventLog.dll,
-             System.Diagnostics.EventLog.Messages.dll (NuGet packages, unmodified)
-  Copyright: Copyright (c) .NET Foundation and Contributors
-             (c) Microsoft Corporation. All rights reserved.
-  License:   MIT License (text below)
-  Notices:   THIRD-PARTY-NOTICES.TXT of these packages, shipped as dotnet-THIRD-PARTY-NOTICES.txt
-
 ONNX Runtime 1.31.0 (commit 402979ac1bef89dcd55add41eaa7277c407599eb)
   Files:     onnxruntime.dll
   Copyright: Copyright (c) Microsoft Corporation
   License:   MIT License (text below). Third-party code compiled into onnxruntime.dll is listed in
              "ONNX Runtime third-party notices" below.
-
-Microsoft.Web.WebView2 1.0.4258.31
-  Files:     Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.WinForms.dll, WebView2Loader.dll
-  Copyright: Copyright (C) Microsoft Corporation. All rights reserved.
-  License:   BSD-style license of the Microsoft.Web.WebView2 package (text below)
-  Notices:   NOTICE.txt of the Microsoft.Web.WebView2 package (text below)
 
 DPDFNet (Ceva), Hugging Face Ceva-IP/DPDFNet revision dd6818d00f50c836fed43a6243ebe49116de5964
   Files:     models\dpdfnet2_48khz_hr.onnx, models\dpdfnet8_48khz_hr.onnx (unmodified)
@@ -1607,156 +1593,6 @@ Just wonder if there's any copyright information with your Successive
 approximation routines, or if I can freely use it for any purpose.
 Thanks.
 Kevin
-
--------------------------------------------------------------------------------
-MIT License: System.ServiceProcess.ServiceController, System.Diagnostics.EventLog (.NET)
--------------------------------------------------------------------------------
-
-The MIT License (MIT)
-
-Copyright (c) .NET Foundation and Contributors
-
-All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
--------------------------------------------------------------------------------
-Microsoft.Web.WebView2 license
--------------------------------------------------------------------------------
-
-Copyright (C) Microsoft Corporation. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-   * The name of Microsoft Corporation, or the names of its contributors 
-may not be used to endorse or promote products derived from this
-software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
--------------------------------------------------------------------------------
-Microsoft.Web.WebView2 NOTICE.txt (verbatim NOTICE.txt of the Microsoft.Web.WebView2 1.0.4258.31 package)
--------------------------------------------------------------------------------
-
-NOTICES AND INFORMATION
-Do Not Translate or Localize
-
-This software incorporates material from third parties. Microsoft makes certain
-open source code available at https://3rdpartysource.microsoft.com, or you may
-send a check or money order for US $5.00, including the product name, the open
-source component name, and version number, to:
-
-Source Code Compliance Team
-Microsoft Corporation
-One Microsoft Way
-Redmond, WA 98052
-USA
-
-Notwithstanding any other terms, you may reverse engineer this software to the
-extent required to debug changes to any libraries licensed under the GNU Lesser
-General Public License.
-
-----------------------------------------------------------------
-
-Antlr3.Runtime 3.5.2-rc1 - BSD 3-Clause
-
-[The "BSD license"]
-Copyright (c) 2011 The ANTLR Project
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
- 1. Redistributions of source code must retain the above copyright
-    notice, this list of conditions and the following disclaimer.
- 2. Redistributions in binary form must reproduce the above copyright
-    notice, this list of conditions and the following disclaimer in the
-    documentation and/or other materials provided with the distribution.
- 3. Neither the name of the copyright holder nor the names of its
-    contributors may be used to endorse or promote products derived from
-    this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
-IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
-OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
-IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
-INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
-NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
----------------------------------------------------------
-
----------------------------------------------------------
-
-StringTemplate4 4.0.9-rc1 - BSD 3-Clause
-
-[The "BSD license"]
-Copyright (c) 2011 The ANTLR Project
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
- 1. Redistributions of source code must retain the above copyright
-    notice, this list of conditions and the following disclaimer.
- 2. Redistributions in binary form must reproduce the above copyright
-    notice, this list of conditions and the following disclaimer in the
-    documentation and/or other materials provided with the distribution.
- 3. Neither the name of the copyright holder nor the names of its
-    contributors may be used to endorse or promote products derived from
-    this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
-IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
-OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
-IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
-INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
-NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
----------------------------------------------------------
 
 -------------------------------------------------------------------------------
 MIT License: ONNX Runtime

@@ -154,9 +154,17 @@ pub fn find_enhancement(id: &str) -> Option<&'static MicOption> {
 }
 
 /// The app folder: the running exe's folder (holds the DLLs, DeepFilterNet3_onnx.tar.gz and `models`).
+/// A debug build without them there uses the native build's output (`.build\native\bin`).
 pub fn app_dir() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
-    exe.parent().map(Path::to_path_buf).ok_or_else(|| io::Error::other("the exe has no folder"))
+    let dir = exe.parent().map(Path::to_path_buf).ok_or_else(|| io::Error::other("the exe has no folder"))?;
+    if cfg!(debug_assertions) && !dir.join("onnxruntime.dll").is_file() {
+        let native = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.build/native/bin");
+        if native.is_dir() {
+            return Ok(native);
+        }
+    }
+    Ok(dir)
 }
 
 /// Loads the DLL `name` from `dir` (its own dependencies are looked up next to it first).
@@ -252,10 +260,10 @@ mod native_tests {
     use crate::models::deepfilter::DeepFilter;
     use crate::stage::FRAME;
 
-    /// The C# Release output, or the folder in `WAIR_NATIVE_DIR`.
+    /// The native build's output, or the folder in `WAIR_NATIVE_DIR`.
     fn native_dir() -> PathBuf {
         std::env::var_os("WAIR_NATIVE_DIR").map(PathBuf::from).unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/WPods/bin/Release/net10.0-windows/win-x64")
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.build/native/bin")
         })
     }
 

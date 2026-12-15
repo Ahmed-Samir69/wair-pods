@@ -1,0 +1,6 @@
+liblc3 1.1.3 (Google, Apache-2.0: LICENSE), from
+https://github.com/google/liblc3/archive/refs/tags/v1.1.3.tar.gz
+SHA-256 276752FF54CE6A77D54EC133397B9D7E71F90CAF3D9AFA32D8B0E891B8ECB8AF.
+Kept: include/lc3.h, include/lc3_private.h, src/*.c, src/*.h, unchanged.
+no_export.h is ours: force-included so the static library exports nothing.
+Built by ../build.rs with upstream's MSVC options (meson.build): /fp:fast, C4244 and C4305 off.

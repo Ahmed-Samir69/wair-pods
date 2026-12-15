@@ -12,7 +12,9 @@ pub mod dsp;
 pub mod enhance;
 pub mod media;
 pub mod models;
+pub mod pipeline;
 pub mod stage;
+pub mod virtual_mic;
 
 #[cfg(windows)]
 pub mod mixer;

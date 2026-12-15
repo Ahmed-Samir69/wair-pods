@@ -885,7 +885,7 @@ impl Engine {
 
 /// Takes the calling thread out of power throttling and keeps it on the performance cores
 /// (highest EfficiencyClass); on CPUs whose cores are all one class there is nothing to restrict.
-fn use_performance_cores() {
+pub(crate) fn use_performance_cores() {
     // SAFETY: plain thread information calls on the current thread with sized buffers.
     unsafe {
         let throttling = THREAD_POWER_THROTTLING_STATE {

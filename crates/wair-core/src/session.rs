@@ -262,6 +262,9 @@ impl Session {
     /// Call audio is being set up or is up on this link.
     pub fn call_audio(&self) -> bool { lock(&self.inner.aux).call_audio }
 
+    /// The session was closed (by the app or itself); writes are skipped.
+    pub fn is_closed(&self) -> bool { self.inner.is_closed() }
+
     /// Writes a raw AAP packet. False when closed, or the write failed or timed out.
     pub fn write(&self, packet: &[u8]) -> bool { self.inner.write(packet) }
 

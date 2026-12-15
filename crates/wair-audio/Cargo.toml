@@ -9,6 +9,7 @@ version.workspace = true
 log = "0.4"
 libloading = "0.8"
 wair-core = { path = "../wair-core" }
+wair-ipc = { path = "../wair-ipc" }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"
@@ -32,3 +33,6 @@ windows = { version = "0.62", features = [
     "Win32_System_Variant",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
+
+[build-dependencies]
+cc = "1"

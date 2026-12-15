@@ -127,7 +127,6 @@ macro_rules! symbol {
         *unsafe { $lib.get(concat!(stringify!($name), "\0").as_bytes()) }.map_err(|e| format!("{} missing: {e}", stringify!($name)))?
     };
 }
-pub(crate) use symbol;
 
 impl Ffmpeg {
     fn open(dir: Option<&Path>) -> Result<Self, String> {
@@ -195,10 +194,10 @@ impl Ffmpeg {
     }
 }
 
-/// The DLLs' folder in this repository's C# build, for the tests that need them.
+/// The native build's output (`.build\native\bin`), for the tests that need the DLLs.
 #[cfg(test)]
 pub(crate) fn test_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/WPods/bin/Release/net10.0-windows/win-x64")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.build/native/bin")
 }
 
 #[cfg(test)]

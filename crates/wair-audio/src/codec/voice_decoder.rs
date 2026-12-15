@@ -557,7 +557,7 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::codec::aac_decoder::tests::{sine, tone};
-    use crate::codec::{ffmpeg as ff, lc3};
+    use crate::codec::ffmpeg as ff;
 
     #[test]
     fn eld_configs_are_the_expected_audio_specific_configs() {
@@ -642,9 +642,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs wpods_native.dll of the C# build"]
     fn lc3_uplink_decodes_and_conceals() {
-        lc3::load(Some(&ff::test_dir())).unwrap();
         let mut d = VoiceDecoder::create(lc3_link()).unwrap().unwrap();
         let silence = d.take_silence().unwrap().to_vec();
         assert_eq!(silence.len(), 60);

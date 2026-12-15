@@ -1,18 +1,14 @@
 //! HD voice downlink encoding (`VoiceEncoder.cs`).
 
-use std::ffi::c_void;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use libloading::Library;
 
 use super::aac_decoder::FfmpegEncoder;
-use super::ffmpeg::symbol;
-use super::lc3::{Lc3Encoder, NATIVE_DLL};
+use super::lc3::Lc3Encoder;
 use super::voice_decoder::{
     CODEC_CVSD, CODEC_LC3, CODEC_LC3_SPREAD, CODEC_MSBC, CVSD_RATE, LC3_FRAME_BYTES, LC3_FRAME_SAMPLES, LC3_FRAME_US, LC3_RATE, MSBC_FRAME_BYTES,
     MSBC_PACKET_BYTES, MSBC_RATE, OUTPUT_RATE, UNIT_HEADER, VoiceLink,
@@ -77,79 +73,37 @@ pub trait Loopback: Send {
 /// Opens the downlink's capture; a negative HRESULT when it cannot (retried every second).
 pub type OpenLoopback = Box<dyn FnMut() -> Result<Box<dyn Loopback>, i32> + Send>;
 
-type LoopbackOpen = unsafe extern "system" fn(u64, *mut *mut c_void, *mut u32) -> i32;
-type LoopbackRead = unsafe extern "system" fn(*mut c_void, *mut f32, u32, u32) -> i32;
-type LoopbackClose = unsafe extern "system" fn(*mut c_void);
-
-struct LoopbackApi {
-    open: LoopbackOpen,
-    read: LoopbackRead,
-    close: LoopbackClose,
-    _library: Library,
-}
-
-static LOOPBACK_API: Mutex<Option<&'static LoopbackApi>> = Mutex::new(None);
-
-/// The `wpn_loopback_*` capture of wpods_native.dll (mixer.cpp) for the paired device with this
-/// Bluetooth address (its A2DP output, else its Hands-Free one), loaded from `dir` or (None) the
-/// standard DLL search. An error when the DLL is missing.
-pub fn native_loopback(dir: Option<&Path>, address: u64) -> Result<OpenLoopback, String> {
-    let api = {
-        let mut loaded = LOOPBACK_API.lock().unwrap_or_else(|e| e.into_inner());
-        match *loaded {
-            Some(api) => api,
-            None => {
-                let path = dir.map_or_else(|| NATIVE_DLL.into(), |d| d.join(NATIVE_DLL));
-                // SAFETY: wpods_native's DllMain does nothing that could conflict with this process.
-                let library = unsafe { Library::new(&path) }.map_err(|e| format!("{NATIVE_DLL} not loaded: {e}"))?;
-                let api = LoopbackApi {
-                    open: symbol!(library, wpn_loopback_open),
-                    read: symbol!(library, wpn_loopback_read),
-                    close: symbol!(library, wpn_loopback_close),
-                    _library: library,
-                };
-                let api: &'static LoopbackApi = Box::leak(Box::new(api));
-                *loaded = Some(api);
-                api
-            }
+/// The Windows loopback capture ([`crate::mixer::Loopback`], mono 48 kHz) of the pair whose audio
+/// endpoints share this container ID (`wair_win::bluetooth::container_id`): its A2DP output, else
+/// its Hands-Free one. The capture thread joins the multithreaded COM apartment on first open.
+#[cfg(windows)]
+pub fn windows_loopback(container: Option<windows::core::GUID>) -> OpenLoopback {
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    Box::new(move || {
+        // SAFETY: joins the MTA (S_FALSE when the thread already did); never left, as the thread
+        // ends with the encoder.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        match crate::mixer::Loopback::open(container) {
+            Ok(capture) => Ok(Box::new(WindowsLoopback(capture)) as Box<dyn Loopback>),
+            Err(e) => Err(e.code().0),
         }
-    };
-    Ok(Box::new(move || {
-        let mut capture = std::ptr::null_mut();
-        let mut period = 0;
-        // SAFETY: out-pointers to locals.
-        let hr = unsafe { (api.open)(address, &mut capture, &mut period) };
-        if hr < 0 {
-            return Err(hr);
-        }
-        Ok(Box::new(NativeLoopback { api, capture, period }) as Box<dyn Loopback>)
-    }))
+    })
 }
 
-struct NativeLoopback {
-    api: &'static LoopbackApi,
-    capture: *mut c_void,
-    period: u32,
-}
+#[cfg(windows)]
+struct WindowsLoopback(crate::mixer::Loopback);
 
-// SAFETY: a capture is used by one thread at a time, as wpn_loopback_read requires.
-unsafe impl Send for NativeLoopback {}
-
-impl Loopback for NativeLoopback {
+#[cfg(windows)]
+impl Loopback for WindowsLoopback {
     fn period(&self) -> u32 {
-        self.period
+        self.0.period()
     }
 
     fn read(&mut self, out: &mut [f32], timeout_ms: u32) -> i32 {
-        // SAFETY: an open capture; the capacity is `out`'s length.
-        unsafe { (self.api.read)(self.capture, out.as_mut_ptr(), out.len() as u32, timeout_ms) }
-    }
-}
-
-impl Drop for NativeLoopback {
-    fn drop(&mut self) {
-        // SAFETY: opened by wpn_loopback_open, closed once.
-        unsafe { (self.api.close)(self.capture) };
+        match self.0.read(out, timeout_ms) {
+            Ok(n) => n as i32,
+            Err(e) => e.code().0.min(-1),
+        }
     }
 }
 
@@ -593,8 +547,8 @@ mod tests {
     use super::*;
     use crate::codec::aac_decoder::tests::{sine, tone};
     use crate::codec::ffmpeg::{self as ff, test_dir};
-    use crate::codec::lc3;
     use crate::codec::voice_decoder::{MAX_UNIT_SAMPLES, VoiceDecoder};
+    use std::sync::Mutex;
     use std::time::Instant;
 
     #[derive(Default)]
@@ -680,9 +634,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs wpods_native.dll of the C# build"]
     fn lc3_downlink_carries_the_capture() {
-        lc3::load(Some(&test_dir())).unwrap();
         let link = VoiceLink { codec: CODEC_LC3, interval: 12, packet_in: 60, packet_out: 60 };
         let data = run(link, 100);
         assert!(data.len() >= 60 * 100, "{}", data.len());

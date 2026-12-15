@@ -31,6 +31,8 @@ use windows::core::{GUID, HRESULT, Result};
 
 pub use loopback::{LOOPBACK_RATE, Loopback};
 
+pub(crate) use engine::use_performance_cores;
+
 use book::{Book, EngineOps};
 use engine::{EngineEvent, EngineHandle, EngineShared};
 
