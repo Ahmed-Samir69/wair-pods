@@ -222,8 +222,16 @@ real adapter yet.
 | Installer without .NET/WebView2, upgrade from the C# install by `--stop` handover | `installer/wair-pods.iss`, `build.ps1` | ISCC compile on a dummy tree |
 | Icon, version info, manifest | `build.rs` of app and service | exe properties |
 
-`wpods_native.dll` is no longer used by anything. Left: the live swap of the service (needs the
-user's go-ahead and the adapter), removing the C#, C++ helper and TypeScript code, new screenshots.
+`wpods_native.dll` is no longer used by anything. Since then:
+
+- The Rust service runs on the real adapter: takeover, usbip attach, virtual mic, AAP, listening
+  modes, ear pause and a Google Meet call. With the release app the mic conceals 0.15 % of the
+  audio (2 dropouts in 39 s, 71 ms delay); a debug build conceals about 13 %.
+- The C#, C++ helper and TypeScript code are removed (phase 6).
+- Hotkeys keep the layout's virtual keys and register through the active layout's scan codes;
+  punctuation keycaps show the layout's characters; "Also runs" lists use ICU's list format; no
+  nearby offers while the adapter is unsupported.
+- The README screenshots come from the Rust app (`--demo` and the overlay scenes, at 2x).
 
 ## Risks
 

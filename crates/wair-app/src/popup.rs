@@ -608,12 +608,18 @@ fn failed(p: &Pal) -> El {
 
 pub type Scene = (&'static str, fn(&mut PopupState));
 
+/// A demo's first state for a still picture (the README's): without the "simulated batteries" note.
+fn still(s: &mut PopupState, demo: Demo) {
+    apply(s, demo);
+    s.preview = false;
+}
+
 pub const SCENES: &[Scene] = &[
-    ("case-open", |s| apply(s, Demo::CaseOpen)),
-    ("nearby", |s| apply(s, Demo::Nearby)),
-    ("connecting", |s| { apply(s, Demo::Nearby); s.view = View::Connecting; }),
-    ("connected", |s| { apply(s, Demo::Nearby); s.view = View::Connected; }),
-    ("failed", |s| { apply(s, Demo::Fails); s.view = View::Failed; }),
-    ("several", |s| apply(s, Demo::Several)),
-    ("max", |s| apply(s, Demo::NearbyMax)),
+    ("case-open", |s| still(s, Demo::CaseOpen)),
+    ("nearby", |s| still(s, Demo::Nearby)),
+    ("connecting", |s| { still(s, Demo::Nearby); s.view = View::Connecting; }),
+    ("connected", |s| { still(s, Demo::Nearby); s.view = View::Connected; }),
+    ("failed", |s| { still(s, Demo::Fails); s.view = View::Failed; }),
+    ("several", |s| still(s, Demo::Several)),
+    ("max", |s| still(s, Demo::NearbyMax)),
 ];

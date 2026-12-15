@@ -581,7 +581,7 @@ fn demo_service(s: &mut State, which: Option<&str>) {
     use wair_win::service_status::{State as Service, UpdateStatus};
     let svc = &mut s.snap.service;
     svc.state = Some(Service::Running);
-    svc.update.installed = "1.3.2".into();
+    svc.update.installed = env!("CARGO_PKG_VERSION").into();
     svc.update.checked = true;
     let available = |svc: &mut backend::ServiceView, status| {
         svc.update.available = "1.4.0".into();
