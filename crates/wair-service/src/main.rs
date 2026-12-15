@@ -5,7 +5,6 @@
 mod engine;
 mod hci;
 mod hfp_ag;
-mod jitter;
 mod log_file;
 mod mic_device;
 mod pipes;

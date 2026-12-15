@@ -1,11 +1,8 @@
 //! Jitter buffer for the WPods mic (`native/helper/jitter.cpp`), shared by the service's virtual
-//! USB mic. The AirPods send 30 ms of audio per packet, unevenly; every block pushed carries its
+//! USB mic and the app's direct mic path. The AirPods send 30 ms of audio per packet, unevenly; every block pushed carries its
 //! position on the AirPods' clock. Playout runs a measured delay behind that clock (covering the
 //! latest arrival of the last 10 s), holds it by playing up to 0.5 % faster or slower, and conceals
 //! only audio that has not arrived when it is due.
-
-// Called by the virtual mic, which the engine (ported later) wires in.
-#![allow(dead_code)]
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};

@@ -17,6 +17,7 @@
 pub mod aap;
 pub mod connection;
 pub mod device;
+pub mod jitter;
 pub mod locale;
 pub mod mac;
 pub mod models;
