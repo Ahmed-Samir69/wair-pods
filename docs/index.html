@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>wair-pods: your AirPods' features on Windows</title>
-  <meta name="description" content="A free, open-source app that brings your AirPods' features to Windows 10 and 11: battery, noise control, stereo sound with the mic on, mic modes, hotkeys and the nearby popup. No Test Mode." />
+  <meta name="description" content="A free, open-source app that gives your AirPods on Windows 10 and 11 the controls they have on an iPhone: battery, noise control, mic modes, hotkeys, stereo sound while the mic is on and a popup when they're nearby. No Test Mode." />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="brand/web/apple-touch-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="wair-pods: your AirPods' features on Windows" />
-  <meta property="og:description" content="Free and open source. Battery, noise control, stereo sound with the mic on, mic modes and the nearby popup, on Windows 10 and 11. No Test Mode." />
+  <meta property="og:description" content="Your AirPods' battery, noise control and mic modes on Windows 10 and 11, with stereo sound while the mic is on. Free, open source, and no Test Mode." />
   <meta property="og:url" content="https://yurcek.github.io/wair-pods/" />
   <meta property="og:image" content="https://yurcek.github.io/wair-pods/screenshots/popup-desktop-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -172,7 +172,6 @@
 
     .again { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; font: 600 15px/1 var(--font); color: var(--ink); background: color-mix(in srgb, var(--cell) 80%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 10px 30px -12px rgba(8, 28, 70, 0.4); cursor: pointer; white-space: nowrap; animation: fade 0.4s var(--ease) both; }
     .again svg { width: 16px; height: 16px; color: var(--blue); }
-    .scene-cap { margin-top: 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
 
     /* the entrance: the words rise, then the popup slides up from the taskbar as it does on Windows */
     @keyframes rise { from { opacity: 0; transform: translateY(22px); } }
@@ -388,7 +387,9 @@
     .track i { display: block; height: 100%; border-radius: 8px; background: var(--blue); transform-origin: left; transform: scaleX(var(--v)); transition: transform 1.2s var(--ease) 0.15s; }
     .track.them i { background: var(--ink-3); opacity: 0.6; }
     .js .card:not(.in) .track i { transform: scaleX(0); }
-    .method { margin-top: 18px; font-size: 13.5px; color: var(--ink-3); max-width: 60em; }
+    /* the footnote mark on a measured claim; the note itself sits in the footer with the legal text */
+    .fn { margin-left: 0.08em; font-size: 0.42em; font-weight: 600; vertical-align: 1.1em; color: var(--ink-3); text-decoration: none; }
+    .fn:hover { color: var(--blue); }
     .friendly { margin-top: 42px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; background: var(--blue-soft); border-radius: 28px; padding: 24px 28px; }
     .friendly p { flex: 1 1 360px; font-size: 16px; color: var(--ink-2); }
     .friendly p b { color: var(--ink); }
@@ -480,7 +481,7 @@
     <div class="hero wrap">
       <div class="hero-copy">
         <h1 class="up" style="--i:1">Your AirPods,<br /> <span class="blue">at home</span> on Windows.</h1>
-        <p class="lead up" style="--i:2">A free, open-source app that brings your AirPods' features to Windows 10 and 11. Battery, noise control, stereo sound with the mic on, mic modes and a popup when your AirPods are near.</p>
+        <p class="lead up" style="--i:2">A free, open-source app that gives your AirPods on Windows 10 and 11 the controls they have on an iPhone: battery, noise control and mic modes, stereo sound while the mic is on, and a popup when they're nearby.</p>
 
         <div class="up" style="--i:3" data-cta>
           <div data-when="windows">
@@ -494,8 +495,8 @@
             <p class="meta"><span data-version>Latest release</span> · GPL-3.0 · <a href="#install">Before you install</a></p>
           </div>
           <div class="away" data-when="elsewhere" hidden>
-            <h2>wair-pods runs on your Windows PC</h2>
-            <p>You're not on Windows right now. Send yourself the link and download it when you're at your PC.</p>
+            <h2>wair-pods is a Windows app</h2>
+            <p>This device isn't running Windows, so send yourself the link and grab the installer when you're back at your PC.</p>
             <div class="cta">
               <button class="btn btn-blue" type="button" data-share><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14" /></svg>Send the link to my PC</button>
               <button class="btn btn-fill" type="button" data-copy>Copy link</button>
@@ -551,7 +552,6 @@
             <time>10:24</time>
           </div>
         </div>
-        <figcaption class="scene-cap">The nearby popup, rebuilt for this page. Try Connect, or drag the AirPods.</figcaption>
       </figure>
     </div>
 
@@ -559,7 +559,7 @@
     <section class="tour" id="features" aria-label="A tour of the home screen">
       <div class="wrap tour-intro head center rv">
         <span class="kicker">The home screen</span>
-        <h2>Everything at a glance.</h2>
+        <h2>The window you'll open most.</h2>
       </div>
 
       <div class="stage" data-stage>
@@ -616,23 +616,23 @@
             <div class="beats">
               <article class="beat first" data-beat>
                 <span class="kicker">Battery</span>
-                <h2>Every charge, at a glance.</h2>
-                <p>Left, Right and Case battery with rings and charging state, and a message when the battery is low. Connect, disconnect and reconnect from the Home screen.</p>
+                <h2>How much is left in each bud.</h2>
+                <p>Rings for Left, Right and Case show the charge and whether it's charging, and you get a warning when the battery runs low. Connecting, disconnecting and reconnecting happen on the same screen.</p>
               </article>
               <article class="beat" data-beat>
                 <span class="kicker">Noise control</span>
-                <h2>Switch modes without your phone.</h2>
-                <p>Off, Transparency, Adaptive and Noise Cancellation, on models that support them. Plus conversation awareness, Personalized Volume and ear detection that pauses audio when you take an AirPod out.</p>
+                <h2>Change modes without picking up your phone.</h2>
+                <p>Off, Transparency, Adaptive and Noise Cancellation on the models that have them, along with conversation awareness and Personalized Volume. Take an AirPod out and the audio pauses.</p>
               </article>
               <article class="beat" data-beat>
                 <span class="kicker">Microphone</span>
                 <h2>Stereo sound with the mic on.</h2>
-                <p>Your AirPods mic shows up in Windows as its own device. Music and game audio stay stereo instead of dropping to the low-quality hands-free mode. On AirPods 4, 4 (ANC), 5, Pro 2, Pro 3 and Max 2.</p>
+                <p>Windows sees your AirPods mic as a device of its own, so music and game audio stay in stereo instead of falling back to the muffled hands-free mode. Works on AirPods 4, 4 (ANC), 5, Pro 2, Pro 3 and Max 2.</p>
               </article>
               <article class="beat" data-beat>
                 <span class="kicker">Every pair</span>
-                <h2>From the first AirPods to AirPods Max.</h2>
-                <p>Battery works on all of them, and features show only when your model supports them. AirPods Max show one battery value. Several pairs? Switch between them from the Home header.</p>
+                <h2>Works with the pair you already own.</h2>
+                <p>Every model gets its battery; the other controls appear only if your model has them, and AirPods Max show a single battery value. Got more than one pair? Switch from the Home header.</p>
               </article>
             </div>
           </div>
@@ -646,12 +646,11 @@
         <svg class="shield" viewBox="0 0 120 140" aria-hidden="true"><path d="M60 6l46 18v40c0 32-20 56-46 70C34 120 14 96 14 64V24z" fill="var(--blue-soft)" stroke="currentColor" stroke-width="6" stroke-linejoin="round" /><path d="M40 70l14 14 28-30" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         <div>
           <span class="kicker">Installs like any other app</span>
-          <h2 id="safe-h">No Test Mode. No Secure Boot changes.</h2>
-          <p>Most AirPods apps for Windows ask you to switch Windows into Test Mode to get all their features, which lowers your PC's security. wair-pods doesn't: you install it like any other app, and Secure Boot stays on.</p>
+          <h2 id="safe-h">No Test Mode, and Secure Boot stays on.</h2>
+          <p>To unlock every feature, most AirPods apps for Windows make you put Windows into Test Mode, which weakens your PC's security. wair-pods installs like any other app and leaves Secure Boot alone.</p>
           <ul>
-            <li>One installer</li>
-            <li>Microsoft-signed USB/IP drivers</li>
-            <li>Reversible when you uninstall</li>
+            <li>One installer, with Microsoft-signed USB/IP drivers</li>
+            <li>Uninstalling undoes all of it</li>
           </ul>
         </div>
       </div>
@@ -661,8 +660,8 @@
     <section class="wrap" aria-labelledby="feat-h">
       <div class="head rv">
         <span class="kicker">Features</span>
-        <h2 id="feat-h">Made for calls, games and music.</h2>
-        <p>Features show only when your AirPods model supports them.</p>
+        <h2 id="feat-h">Made for calls and games.</h2>
+        <p>You only see the features your AirPods model supports.</p>
       </div>
 
       <div class="rows">
@@ -673,13 +672,13 @@
           <div class="copy rv">
             <span class="kicker">Microphone</span>
             <h3>Mic modes you can tune.</h3>
-            <p>Standard, Voice Isolation and Wide Spectrum, each with a choice of noise-suppression models that run locally on your PC. Over a dozen models, plus Raw. Every model shows how heavy it is and how much delay it adds.</p>
+            <p>Standard, Voice Isolation and Wide Spectrum each let you pick a noise-suppression model that runs on your PC. There are more than a dozen, plus Raw, and each one tells you how heavy it is and how much delay it adds.</p>
             <ul class="list">
               <li><b>Voice enhancement:</b> Off, Apple-inspired, Clear voice auto level or Clear voice full-range level.</li>
               <li><b>Microphone side:</b> Automatic, Always Left or Always Right.</li>
-              <li><b>HD voice for older AirPods</b> (experimental): their mic in the best voice codec your AirPods and Bluetooth adapter manage.</li>
+              <li><b>HD voice for older AirPods</b> (experimental): sends their mic in the best voice codec your AirPods and Bluetooth adapter can manage.</li>
             </ul>
-            <p class="aside">Mic modes are wair-pods' own processing, not Apple's. wair-pods runs open noise-suppression models on your PC and uses Apple's mode names for them.</p>
+            <p class="aside">The mic modes are wair-pods' own processing, not Apple's: open noise-suppression models running on your PC, under Apple's mode names.</p>
           </div>
         </div>
 
@@ -689,8 +688,8 @@
           </div>
           <div class="copy rv">
             <span class="kicker">Controls</span>
-            <h3>Full AirPods controls.</h3>
-            <p>The settings you'd find on an iPhone, grouped the same way.</p>
+            <h3>The controls from your iPhone.</h3>
+            <p>Same settings, grouped the way iOS groups them.</p>
             <ul class="list">
               <li><b>Press speed and hold duration:</b> Default, Slower or Slowest; Default, Shorter or Shortest.</li>
               <li><b>Press and hold cycles through</b> at least 2 of Off, Transparency, Adaptive and Noise Cancellation.</li>
@@ -707,13 +706,13 @@
           <div class="copy rv">
             <span class="kicker">Hotkeys</span>
             <h3>Hotkeys that work anywhere.</h3>
-            <p>Switch noise control and mic modes, connect or disconnect, or turn the mixer, low latency, Hearing Aid and more on and off, without leaving your game or call. A small notification shows each change.</p>
+            <p>Switch noise control or mic modes, connect and disconnect, or flip the mixer, low latency, Hearing Aid and more without leaving your game or call; a small notification confirms each change.</p>
             <div class="keys">
               <div class="key"><kbd><kbd>Win</kbd><kbd>Alt</kbd><kbd>N</kbd></kbd>switches noise control</div>
               <div class="key"><kbd><kbd>Win</kbd><kbd>Alt</kbd><kbd>V</kbd></kbd>switches mic modes</div>
               <div class="key"><kbd><kbd>Win</kbd><kbd>Alt</kbd><kbd>L</kbd></kbd>turns low mic latency on and off</div>
             </div>
-            <p class="aside">Ready to use, and you can change or remove them any time.</p>
+            <p class="aside">They work out of the box, and you can change or remove any of them.</p>
           </div>
         </div>
 
@@ -724,10 +723,10 @@
           <div class="copy rv">
             <span class="kicker">Mixer</span>
             <h3>Hear your mic, or a second device.</h3>
-            <p>Hear your AirPods mic, another microphone or any other output in your AirPods, on top of Windows audio, each at its own volume. Handy for checking how you sound, or for listening to a second device.</p>
+            <p>Play your AirPods mic, another microphone or any other output through your AirPods, on top of Windows audio and each at its own volume. Useful for checking how you sound, or for keeping an ear on a second device.</p>
             <ul class="list">
-              <li>Tick a device to add it and set its own volume.</li>
-              <li>"Play ticked devices" turns them all off at once and keeps your picks for next time.</li>
+              <li>Tick a device to add it, then set its volume.</li>
+              <li>"Play ticked devices" switches them all off at once and remembers your picks.</li>
             </ul>
           </div>
         </div>
@@ -739,7 +738,7 @@
           <div class="copy rv">
             <span class="kicker">Windows settings</span>
             <h3>Low latency for games and calls.</h3>
-            <p>Each keeps its side awake: game sounds don't arrive late, and your voice comes through the moment you start talking. Both may use more battery.</p>
+            <p>Each one keeps its side of the connection awake, so game sounds land on time and your first word isn't cut off. Expect a little more battery drain.</p>
             <ul class="list">
               <li><b>Low audio latency</b> keeps your AirPods' sound awake, so sounds play right away.</li>
               <li><b>Low mic latency</b> keeps the AirPods mic awake, so it's live the moment an app opens it.</li>
@@ -753,32 +752,32 @@
         <div class="tile rv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z" /></svg>
           <h3>Hearing and health</h3>
-          <p>Hearing Aid and Media Assist on AirPods Pro 2 and Pro 3, using the hearing settings from your iPhone or iPad. Heart rate on AirPods Pro 3, which can stay on screen above games. Not a medical device.</p>
+          <p>Hearing Aid and Media Assist on AirPods Pro 2 and Pro 3, with the hearing settings from your iPhone or iPad. AirPods Pro 3 add heart rate, which can stay on screen over a game; it isn't a medical device.</p>
         </div>
         <div class="tile rv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /><rect x="13" y="9" width="5" height="5" rx="1" /></svg>
           <h3>Nearby popup and tray</h3>
-          <p>When your AirPods are near and connected to another device, a popup shows them with their battery. Several pairs nearby get a list. Closing the window keeps wair-pods in the tray.</p>
+          <p>When your AirPods are nearby but connected to something else, a popup shows them with their battery, and several pairs get a list. Close the window and wair-pods stays in the tray.</p>
         </div>
         <div class="tile rv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" /></svg>
           <h3>45 languages</h3>
-          <p>Choose "Same as Windows" or pick one; it switches right away. Arabic, Hebrew and Urdu use a right-to-left layout.</p>
+          <p>Pick one or choose "Same as Windows", and the app switches without a restart. Arabic, Hebrew and Urdu get a right-to-left layout.</p>
         </div>
         <div class="tile rv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3v18" /><path d="M12 3a9 9 0 010 18z" fill="currentColor" /></svg>
           <h3>Light, Dark or Auto</h3>
-          <p>Grouped settings in the style of the AirPods settings on iPhone. Auto follows Windows, and you can use your Windows accent color.</p>
+          <p>Settings grouped like the AirPods page on an iPhone. Auto follows Windows, and the app can take your Windows accent color.</p>
         </div>
         <div class="tile rv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
           <h3>Keeps itself up to date</h3>
-          <p>It downloads new versions in the background and installs them the next time it starts. Or click Update now. You can turn this off.</p>
+          <p>New versions download in the background and install the next time wair-pods starts, unless you click Update now first. You can switch this off.</p>
         </div>
         <div class="tile rv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
           <h3>Ear detection</h3>
-          <p>See each AirPod's state: In ear, Out or In case. Audio pauses when you take an AirPod out (AirPods Max: when you take them off).</p>
+          <p>Each AirPod shows In ear, Out or In case, and audio pauses when you take one out (or take AirPods Max off).</p>
         </div>
       </div>
     </section>
@@ -788,28 +787,28 @@
       <div class="head rv">
         <span class="kicker">wair-pods and wpods</span>
         <h2 id="wpods-h">Grown from wpods, <span class="blue">rebuilt in Rust.</span></h2>
-        <p>wair-pods is a modified version of <a href="https://github.com/FPNDev/wpods">wpods</a> by fpndev, released under the GPL-3.0. The two share almost everything: the Bluetooth service, the AirPods features, the mic modes and the design. Fixes from wpods keep coming over. A few things are different in wair-pods:</p>
+        <p>wair-pods is a modified version of <a href="https://github.com/FPNDev/wpods">wpods</a> by fpndev, released under the GPL-3.0. The Bluetooth service, the AirPods features, the mic modes and the design all come from wpods, and its fixes keep coming over. Here's what wair-pods does differently:</p>
       </div>
 
       <div class="diff">
-        <div class="tile rv"><h3>A native app</h3><p>Written in Rust with the <a href="https://github.com/anomalyco/rune">Rune</a> interface toolkit.</p></div>
-        <div class="tile rv"><h3>Limited mode on other adapters</h3><p>On Bluetooth adapters that aren't connected over USB, you still get the battery and the case popup, connecting and disconnecting, the mixer and low audio latency.</p></div>
-        <div class="tile rv"><h3>Heart rate overlay</h3><p>On AirPods Pro 3, your pulse can stay on screen, above games and other apps.</p></div>
-        <div class="tile rv"><h3>3D animations</h3><p>Of each AirPods model, on the home page and in the popup.</p></div>
+        <div class="tile rv"><h3>A native app</h3><p>Written in Rust, with an interface drawn by the <a href="https://github.com/anomalyco/rune">Rune</a> toolkit.</p></div>
+        <div class="tile rv"><h3>Limited mode on other adapters</h3><p>If your Bluetooth adapter isn't on USB, you still get the battery, the case popup, connecting and disconnecting, the mixer and low audio latency.</p></div>
+        <div class="tile rv"><h3>Heart rate overlay</h3><p>On AirPods Pro 3 your pulse can sit on top of games and other apps.</p></div>
+        <div class="tile rv"><h3>3D animations</h3><p>Each AirPods model turns in 3D on the home page and in the popup.</p></div>
       </div>
 
       <div class="rust">
         <div class="side rv">
           <span class="kicker">What Rust and Rune bring</span>
-          <h3>The same parts, one language.</h3>
-          <p>wpods is a C# (.NET) app with a C++ helper, and its interface is a React web page shown in WebView2. wair-pods has the same parts, rebuilt in Rust.</p>
+          <h3>Same parts, all in Rust.</h3>
+          <p>wpods is a C# (.NET) app with a C++ helper, and its interface is a React page running in WebView2. wair-pods keeps those parts and rewrites every one of them in Rust.</p>
         </div>
         <ul class="points rv">
-          <li><b>No runtimes to install</b>There's no .NET and no WebView2. Setup copies wair-pods, its service and usbip-win2, and that's all it needs.</li>
-          <li><b>The interface is drawn by the app itself</b>Rune draws it on the GPU through wgpu (Direct3D 12) in the app's own process. No browser engine beside it.</li>
-          <li><b>One language from the Bluetooth packets to the pixels</b>The service, the AirPods protocol, the audio pipeline and the interface are all Rust, and the interface is rebuilt from one snapshot of the app's state.</li>
-          <li><b>No garbage collector in the audio path</b>The mic stream, the codecs' glue and the mixer run without GC pauses.</li>
-          <li><b>Threads checked by the compiler</b>The Bluetooth proxy, the AirPods session, the nearby scan and the audio each run on their own threads, and Rust refuses to build code that shares data between them unsafely.</li>
+          <li><b>No runtimes to install</b>No .NET and no WebView2: Setup copies wair-pods, its service and usbip-win2, and that's everything it needs.</li>
+          <li><b>The app draws its own interface</b>Rune renders it on the GPU through wgpu (Direct3D 12), inside the app's own process, with no browser engine running alongside.</li>
+          <li><b>One language for the Bluetooth packets and the pixels</b>The service, the AirPods protocol, the audio pipeline and the interface are all Rust, and every frame of the interface comes from one snapshot of the app's state.</li>
+          <li><b>No garbage collector in the audio path</b>Nothing stops the mic stream, the codec glue or the mixer to collect garbage.</li>
+          <li><b>Threads checked by the compiler</b>The Bluetooth proxy, the AirPods session, the nearby scan and the audio each get a thread, and Rust won't build code that shares data between them unsafely.</li>
           <li><b>Tested without hardware</b>Nearly 500 automated tests replay AirPods packets, Bluetooth traffic and connection sequences.</li>
         </ul>
       </div>
@@ -817,7 +816,7 @@
       <div class="measured">
         <div class="head rv">
           <span class="kicker">Measured</span>
-          <h3 style="font-size:clamp(28px,3.4vw,44px);letter-spacing:-0.035em;line-height:1.05;margin-top:12px">Lighter and faster.</h3>
+          <h3 style="font-size:clamp(28px,3.4vw,44px);letter-spacing:-0.035em;line-height:1.05;margin-top:12px">Lighter and faster.<a class="fn" href="#fn-measured" aria-label="How this was measured">*</a></h3>
         </div>
         <div class="bench num">
           <div class="card rv">
@@ -853,10 +852,8 @@
             </div>
           </div>
         </div>
-        <p class="method">Measured on 2026-12-15 on one Windows 11 PC (NVIDIA GPU), against wpods v0.4.5, with the AirPods paired but not connected. Each figure is the median of 5 launches, or of 3 minutes in the tray. Memory is what Task Manager shows, added up over every process of the app. The window's content is drawn 40% sooner (0.47 s instead of 0.77 s), and with the window open the app and its service run in one process instead of seven.</p>
-
         <div class="friendly rv">
-          <p><b>If you like how wpods does things, it's a great app too.</b> Both are free and open source. Almost all of the Bluetooth, audio and interface work in wair-pods comes from wpods.</p>
+          <p><b>If you prefer how wpods does things, use it; it's a great app.</b> Both are free and open source, and nearly all of the Bluetooth, audio and interface work in wair-pods started there.</p>
           <a class="pill pill-fill" href="https://github.com/FPNDev/wpods"><svg aria-hidden="true"><use href="#gh" /></svg>wpods on GitHub</a>
         </div>
       </div>
@@ -867,7 +864,7 @@
       <div class="head rv">
         <span class="kicker">Supported AirPods</span>
         <h2 id="air-h">Every pair gets its battery.</h2>
-        <p>Battery works on all of them. Other features depend on the model.</p>
+        <p>Battery works on every model; the other features depend on which one you have.</p>
       </div>
       <div class="models">
         <div class="model rv">
@@ -877,17 +874,17 @@
         <div class="model rv">
           <h3>Stereo mic, mic modes and voice enhancement</h3>
           <ul><li>AirPods 4</li><li>AirPods 4 (ANC)</li><li>AirPods 5</li><li>Pro 2</li><li>Pro 3</li><li>Max 2</li></ul>
-          <p>Older models send their mic through Windows' Hands-Free mode, or through wair-pods with HD voice (experimental). Sound turns mono while an app uses it.</p>
+          <p>Older models send their mic through Windows' Hands-Free mode, or through wair-pods with HD voice (experimental), and the sound goes mono while an app uses the mic.</p>
         </div>
         <div class="model rv">
           <h3>Hearing Aid and Media Assist</h3>
           <ul><li>Pro 2</li><li>Pro 3</li></ul>
-          <p>"Allow 'Off' in listening modes" works on these too. Heart rate is on AirPods Pro 3.</p>
+          <p>"Allow 'Off' in listening modes" works on these as well, and AirPods Pro 3 add heart rate.</p>
         </div>
         <div class="model rv">
           <h3>Noise cancellation with one AirPod</h3>
           <ul><li>AirPods 4 (ANC)</li><li>AirPods 5</li><li>All AirPods Pro</li></ul>
-          <p>AirPods (1st and 2nd gen) also get the microphone side setting. AirPods Max use head detection.</p>
+          <p>AirPods (1st and 2nd gen) also get the microphone side setting, while AirPods Max use head detection.</p>
         </div>
       </div>
     </section>
@@ -896,15 +893,15 @@
     <section class="wrap" id="install" aria-labelledby="inst-h">
       <div class="head rv">
         <span class="kicker">Install</span>
-        <h2 id="inst-h">Five steps, one installer.</h2>
-        <p>Setup installs wair-pods, its background service and usbip-win2.</p>
+        <h2 id="inst-h">Installing takes five steps.</h2>
+        <p>Setup puts wair-pods, its background service and usbip-win2 on your PC.</p>
       </div>
       <div class="install">
         <ol class="steps rv">
           <li><div><b>Download</b> <code>wair-pods-Setup.exe</code> from the <a href="https://github.com/Yurcek/wair-pods/releases/latest">latest release</a>.</div></li>
-          <li><div><b>Run it.</b> Read and accept the terms. They explain the Bluetooth adapter takeover.</div></li>
+          <li><div><b>Run it</b>, then read and accept the terms, which explain how wair-pods takes over your Bluetooth adapter.</div></li>
           <li><div><b>Choose your options:</b><ul><li>Create a desktop shortcut (off by default).</li><li>Start wair-pods when I sign in (on by default).</li><li>Keep wair-pods up to date automatically (on by default).</li></ul></div></li>
-          <li><div>Setup installs everything. <b>Restart</b> if Setup asks you to.</div></li>
+          <li><div>Setup installs everything; <b>restart</b> if it asks you to.</div></li>
           <li><div><b>Open wair-pods</b> and accept the terms on the welcome screen. Open your AirPods case near your PC (AirPods Max: take them out of the Smart Case) and click <b>Connect</b>.</div></li>
         </ol>
         <div class="stack">
@@ -918,12 +915,12 @@
           </div>
           <div class="box rv">
             <h3>What Setup changes</h3>
-            <p><b>Your Bluetooth adapter:</b> the background service takes it over with WinUSB (built into Windows) and hands it back to Windows as a virtual adapter. Your Bluetooth devices keep working.</p>
-            <p><b>Reversible:</b> the adapter goes back to Windows' own driver when you uninstall, and on its own if the takeover fails 3 times in 10 minutes. You do this at your own risk; wair-pods comes with no warranty.</p>
+            <p><b>Your Bluetooth adapter:</b> the background service takes it over with WinUSB (built into Windows) and hands it back to Windows as a virtual adapter, so your other Bluetooth devices keep working.</p>
+            <p><b>Reversible:</b> uninstalling gives the adapter back to Windows' own driver, and so does a takeover that fails 3 times in 10 minutes. You do this at your own risk; wair-pods comes with no warranty.</p>
           </div>
           <div class="box rv">
-            <h3>Your adapter helps everyone</h3>
-            <p>Every Bluetooth adapter is a little different. Tell us how wair-pods works with yours, even if everything just works: <a href="https://github.com/Yurcek/wair-pods/issues/new?template=adapter_report.yml">send an adapter report</a>.</p>
+            <h3>Tell us about your adapter</h3>
+            <p>Bluetooth adapters all behave a bit differently, so a report helps even when everything works: <a href="https://github.com/Yurcek/wair-pods/issues/new?template=adapter_report.yml">send an adapter report</a>.</p>
           </div>
         </div>
       </div>
@@ -933,9 +930,9 @@
     <section class="wrap final" aria-labelledby="final-h">
       <svg class="mark-big rv" aria-hidden="true"><use href="#mark" /></svg>
       <h2 id="final-h" class="rv">Free, for every pair.</h2>
-      <p class="rv">GPL-3.0, no trial, no subscription. Found a bug or have an idea? <a href="https://github.com/Yurcek/wair-pods/issues/new/choose">Open an issue</a>.</p>
+      <p class="rv">GPL-3.0, with no trial and no subscription. Found a bug or have an idea? <a href="https://github.com/Yurcek/wair-pods/issues/new/choose">Open an issue</a>.</p>
       <div data-cta class="rv"></div>
-      <p class="credit rv">wair-pods is built on <a href="https://github.com/FPNDev/wpods">wpods</a> by fpndev. If it's useful to you, you can support both on Ko-fi: <a href="https://ko-fi.com/fpndev">fpndev</a>, whose donations buy the test AirPods that make both apps better, and <a href="https://ko-fi.com/yurcek">Yurcek</a>, who makes wair-pods.</p>
+      <p class="credit rv">wair-pods is built on <a href="https://github.com/FPNDev/wpods">wpods</a> by fpndev. If it's useful to you, you can support both on Ko-fi: <a href="https://ko-fi.com/fpndev">fpndev</a>, whose donations pay for the test AirPods both apps rely on, and <a href="https://ko-fi.com/yurcek">Yurcek</a>, who makes wair-pods.</p>
     </section>
   </main>
 
@@ -950,6 +947,7 @@
         <a href="https://github.com/FPNDev/wpods">Based on wpods by fpndev</a>
       </div>
       <div class="legal">
+        <p id="fn-measured">*Measured on 2026-12-15 on one Windows 11 PC (NVIDIA GPU), against wpods v0.4.5, with the AirPods paired but not connected. Each figure is the median of 5 launches, or of 3 minutes in the tray. Memory is what Task Manager shows, added up over every process of the app. The window's content is drawn 40% sooner (0.47 s instead of 0.77 s), and with the window open the app and its service run in one process instead of seven.</p>
         <p>wair-pods is an independent project. It is not made, affiliated with, sponsored, endorsed or supported by Apple Inc. Apple product and feature names are used only to describe compatibility.</p>
         <p>Apple, AirPods, AirPods Pro, AirPods Max, iPhone, iPad and Mac are trademarks of Apple Inc., registered in the U.S. and other countries. Windows is a trademark of Microsoft. wair-pods is provided as is, without warranty of any kind. Heart rate is not a medical device and is not for medical use.</p>
       </div>
@@ -974,7 +972,7 @@
 
       function toast(msg) { document.querySelectorAll("[data-toast]").forEach(function (t) { t.textContent = msg; }); }
       function copy() {
-        var done = function () { toast("Link copied. Open it on your PC."); };
+        var done = function () { toast("Link copied; open it on your PC."); };
         if (navigator.clipboard) navigator.clipboard.writeText(PAGE).then(done, function () { toast(PAGE); });
         else toast(PAGE);
       }
