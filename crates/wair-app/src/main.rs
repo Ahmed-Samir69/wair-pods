@@ -33,12 +33,12 @@ mod sounds;
 mod tray_glyph;
 mod ui;
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use rune::tok::motion;
 use rune::{
-    Align, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, Icon, Image, ImageCache, ImageLimits, KeyPolicy,
+    Align, AnimationControl, App, AppHandle, AppSpec, Color, Cx, DisplayTarget, El, Icon, Image, ImageCache, ImageLimits, KeyPolicy, Pixels,
     OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScrollSpec, Shadow, SurfaceFit, TextStyle, Titlebar, Tray, TrayEvent,
     TrayItem, TraySpec, Tx, Waker, col, el, icon, row, text,
 };
@@ -125,7 +125,8 @@ struct State {
     /// The slider being dragged, whose value the snapshots don't have yet.
     slide: Option<pages::Slide>,
     _cache: Option<ImageCache>,
-    animations: Vec<(&'static str, Image)>,
+    /// Each art's animation and its view played by `HOME_TURN`, made once (each view takes an atlas slot).
+    animations: Vec<(&'static str, Image, Pixels)>,
     /// The restart page asks before restarting.
     restart_confirm: bool,
     /// The Hotkeys page's row recording a shortcut.
@@ -150,12 +151,17 @@ fn setup(s: &mut State, waker: Waker) {
     // Stream the animations instead of keeping every decoded frame (90 MB eager, under 2 MB streamed).
     let cache = ImageCache::new(waker)
         .with_default_limits(ImageLimits::new().with_stream_animations_over(4 << 20).with_mips(false));
-    s.animations = popup::ARTS.iter().map(|(art, bytes)| (*art, cache.load(*bytes))).collect();
+    s.animations = popup::ARTS.iter().map(|(art, bytes)| {
+        let img = cache.load(*bytes);
+        let turn = img.controlled(&HOME_TURN);
+        (*art, img, turn)
+    }).collect();
     s._cache = Some(cache);
 }
 
 /// A new snapshot from the core.
 fn apply(s: &mut State, mut snap: Snapshot) {
+    let before = s.selected;
     if let Some(slide) = &s.slide {
         slide.patch(&mut snap);
     }
@@ -164,6 +170,9 @@ fn apply(s: &mut State, mut snap: Snapshot) {
     }
     if !s.selected.is_some_and(|a| snap.pair(a).is_some()) {
         s.selected = snap.attached.or_else(|| snap.pairs.first().map(|p| p.address));
+    }
+    if s.selected != before {
+        turn_home();
     }
     ui::set_theme(&snap.prefs.theme);
     s.snap = snap;
@@ -183,11 +192,26 @@ fn command(f: impl FnOnce(&Arc<Core>)) {
 /// The grouped background behind everything.
 fn backdrop(w: f32, h: f32, p: &ui::Pal) -> El { el().key("backdrop").absolute(0.0, 0.0).size(w, h).fill(p.bg) }
 
+/// The home card's animation: one turn, then it rests on its first pose (the loop is seamless), so
+/// an open window costs no frames once it was shown.
+static HOME_TURN: LazyLock<AnimationControl> = LazyLock::new(|| {
+    let c = AnimationControl::new();
+    c.set_looping(false);
+    c
+});
+
+/// Plays the home card's turn again from the start: the window came to the front, the home page
+/// came back, or another pair shows.
+pub(crate) fn turn_home() {
+    HOME_TURN.seek(0.0);
+    HOME_TURN.play();
+}
+
 fn animation(s: &State, art: &str, w: f32, h: f32) -> El {
     let art = popup::art_of(art);
     let e = el().key(format!("animation-{art}")).size(w, h);
-    match s.animations.iter().find(|(a, _)| *a == art) {
-        Some((_, img)) => e.pixels_fit(img.pixels(), SurfaceFit::Fit),
+    match s.animations.iter().find(|(a, ..)| *a == art) {
+        Some((_, _, turn)) => e.pixels_fit(turn, SurfaceFit::Fit),
         None => e,
     }
 }
@@ -209,6 +233,9 @@ fn header(trailing: f32, page: Page, p: &ui::Pal) -> El {
                 .on_press(move |s: &mut State| {
                     pages::stop_recording(s);
                     s.page = page.parent();
+                    if s.page == Page::Home {
+                        turn_home();
+                    }
                 })
                 .child(icon(&ui::BACK, 20.0).color(ui::ink().alpha(0.75))))
             .child(label(&t(title), 15.0, 620.0, ui::ink().alpha(0.85))),
@@ -443,7 +470,15 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         content = content.child(pages::legal_foot());
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
-    el().key("root").w_full().h_full().child(backdrop(w, h, &p))
+    el().key("root").w_full().h_full()
+        .on_window_focus(|_: &mut State, focused, tx| {
+            // In the background no animation advances (none costs frames there).
+            tx.set_animated_images_paused(!focused);
+            if focused {
+                turn_home();
+            }
+        })
+        .child(backdrop(w, h, &p))
         .child(col().w_full().h_full()
             .child(scroller)
             .children(toast_bar(s).map(|t| row().w_full().px(16.0).pb(16.0).child(t))))
@@ -852,6 +887,8 @@ fn main() {
         // The Hotkeys page shows the modifiers held while it records.
         .modifier_keys()
         .keep_running()
+        // In the tray the app holds no GPU device, window or renderer (about 90 MB with them).
+        .release_gpu_when_closed()
         .on_open_args(|_, launch, _| {
             let args: Vec<String> = launch.args().iter().map(|a| a.to_string_lossy().into_owned()).collect();
             log::info!("second launch: {} argument(s)", args.len());
@@ -880,12 +917,15 @@ fn main() {
                 // Only the card takes clicks; the transparent rest of the window lets them through.
                 input: OverlayInput::Regions,
                 keys: KeyPolicy::None,
-                prewarm: true,
+                // Not made ahead: a prewarmed overlay keeps a GPU device for good (about 40 MB in the
+                // tray). Its first show after five idle minutes makes one, about 0.3 s.
+                prewarm: false,
                 ..Default::default()
             })
             .setup(popup::setup)
             .poll(popup::poll)
-            .scenes(popup::SCENES),
+            .scenes(popup::SCENES)
+            .release_gpu_when_hidden(),
         popup::PopupState::default(),
     );
     popup::HANDLE.set(overlay).ok();
@@ -897,11 +937,12 @@ fn main() {
                 // It never takes clicks, keys or focus.
                 input: OverlayInput::None,
                 keys: KeyPolicy::None,
-                prewarm: true,
+                prewarm: false,
                 ..Default::default()
             })
             .poll(osd::poll)
-            .scenes(osd::SCENES),
+            .scenes(osd::SCENES)
+            .release_gpu_when_hidden(),
         osd::OsdState::default(),
     );
     osd::HANDLE.set(osd_overlay).ok();
@@ -917,7 +958,8 @@ fn main() {
                 ..Default::default()
             })
             .poll(heart_overlay::poll)
-            .scenes(heart_overlay::SCENES),
+            .scenes(heart_overlay::SCENES)
+            .release_gpu_when_hidden(),
         heart_overlay::HeartState::default(),
     );
     heart_overlay::HANDLE.set(heart).ok();

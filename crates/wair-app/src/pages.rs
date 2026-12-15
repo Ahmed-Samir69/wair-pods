@@ -1223,6 +1223,7 @@ pub fn first_run(prefs: &Prefs, p: &Pal) -> Vec<El> {
         .on_press(|s: &mut State| {
             s.snap.prefs.first_run = false;
             s.page = Page::Home;
+            crate::turn_home();
             command(|c| c.finish_first_run());
         });
     vec![welcome, facts, terms, agree]
