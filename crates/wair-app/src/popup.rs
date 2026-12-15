@@ -505,10 +505,17 @@ fn batteries(d: &Device, p: &Pal) -> El {
     if let Some(b) = d.headphone {
         return row().key("batteries").child(battery(&t("battery.max"), Mark::Glyph(&ui::HEADPHONES), "popup.metaCase", b, p));
     }
-    let buds: Vec<El> = [("battery.left", "popup.metaLeft", d.left), ("battery.right", "popup.metaRight", d.right)]
-        .into_iter()
-        .filter_map(|(name, meta, b)| b.map(|b| battery(&t(name), Mark::Letter, meta, b, p)))
-        .collect();
+    let buds: Vec<El> = match (d.left, d.right) {
+        // Both buds charging in the case: one ring for the pair, at the lower level, as iOS has it.
+        (Some(l), Some(r)) if l.charging && r.charging => {
+            let pair = Bat { pct: l.pct.min(r.pct), charging: true };
+            vec![battery(&d.name, Mark::Glyph(&ui::PAIR), "popup.metaCase", pair, p)]
+        }
+        _ => [("battery.left", "popup.metaLeft", d.left), ("battery.right", "popup.metaRight", d.right)]
+            .into_iter()
+            .filter_map(|(name, meta, b)| b.map(|b| battery(&t(name), Mark::Letter, meta, b, p)))
+            .collect(),
+    };
     let case = d.case.map(|b| battery(&t("battery.case"), Mark::Glyph(&ui::CASE), "popup.metaCase", b, p));
     let half = |key: &str| row().key(key.to_string()).w(ART_W / 2.0).gap(16.0).center();
     match case {
