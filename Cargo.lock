@@ -3211,6 +3211,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wair-audio"
+version = "0.5.0"
+dependencies = [
+ "libloading",
+ "log",
+ "wair-core",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "wair-core"
 version = "0.5.0"
 dependencies = [

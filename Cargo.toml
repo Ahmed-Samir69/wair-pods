@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/wair-app", "crates/wair-core", "crates/wair-ipc", "crates/wair-win"]
+members = ["crates/wair-app", "crates/wair-audio", "crates/wair-core", "crates/wair-ipc", "crates/wair-win"]
 
 [workspace.package]
 edition = "2024"
