@@ -6,6 +6,7 @@
 #define UsbipSetup "USBip-0.9.8.1-x64.exe"
 
 [Setup]
+; The AppId of the C# versions (WPods 0.4.x and older), so this updates them in place.
 AppId={{08E1B0A8-4D58-46F6-B9EC-006F5CC3A69F}
 AppName=wair-pods
 AppVersion={#AppVersion}
@@ -17,21 +18,22 @@ AppCopyright=Copyright (C) 2026 fpndev (rimjoeh) <rimjoeh@gmail.com>; modificati
 LicenseFile=TERMS.rtf
 VersionInfoVersion={#AppVersion}
 UninstallDisplayName=wair-pods
-UninstallDisplayIcon={app}\WPods.exe
+UninstallDisplayIcon={app}\wair-pods.exe
 DefaultDirName={autopf}\wair-pods
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.19041
-SetupIconFile=..\src\WPods\Assets\WPods.ico
+SetupIconFile=..\crates\wair-app\assets\app.ico
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
-; Restart Manager closes only the app and never restarts it (it would run elevated). The service keeps running
-; through the copy (see MoveServiceFilesAside); stopped by Restart Manager, it would leave the adapter on WinUSB.
+; Restart Manager closes only the app (this one or the C# WPods.exe) and never restarts it (it would run elevated).
+; The service keeps running through the copy (see MoveServiceFilesAside); stopped by Restart Manager, it would leave
+; the adapter on WinUSB.
 CloseApplications=yes
-CloseApplicationsFilter=WPods.exe
+CloseApplicationsFilter=wair-pods.exe,WPods.exe
 RestartApplications=no
 ; Only NeedRestart offers a restart; a Test Mode change applies at the user's next restart.
 RestartIfNeededByRun=no
@@ -50,9 +52,30 @@ Type: files; Name: "{app}\*.old-*"
 ; Left by an older service version that rotated its log; nothing writes it any more.
 Type: files; Name: "{commonappdata}\WPods\logs\service.1.log"
 ; Folders fully owned by the app: drop files a previous version had (e.g. a removed locale would stay selectable).
-Type: filesandordirs; Name: "{app}\web"
 Type: filesandordirs; Name: "{app}\locales"
 Type: filesandordirs; Name: "{app}\licenses"
+; The C# version's own files: its app and .NET service (stopped first, see HandOverLegacyService), the .NET and
+; WebView2 libraries they shipped, its C++ helper, its web interface and its shortcuts. The other native DLLs and the
+; models are replaced.
+Type: files; Name: "{app}\WPods.exe"
+Type: files; Name: "{app}\WPods.dll"
+Type: files; Name: "{app}\WPods.deps.json"
+Type: files; Name: "{app}\WPods.runtimeconfig.json"
+Type: files; Name: "{app}\WPods.Service.exe"
+Type: files; Name: "{app}\WPods.Service.dll"
+Type: files; Name: "{app}\WPods.Service.deps.json"
+Type: files; Name: "{app}\WPods.Service.runtimeconfig.json"
+Type: files; Name: "{app}\Microsoft.Web.WebView2.Core.dll"
+Type: files; Name: "{app}\Microsoft.Web.WebView2.WinForms.dll"
+Type: files; Name: "{app}\WebView2Loader.dll"
+Type: files; Name: "{app}\System.ServiceProcess.ServiceController.dll"
+Type: files; Name: "{app}\System.Diagnostics.EventLog.dll"
+Type: files; Name: "{app}\System.Diagnostics.EventLog.Messages.dll"
+Type: files; Name: "{app}\dotnet-THIRD-PARTY-NOTICES.txt"
+Type: files; Name: "{app}\wpods_native.dll"
+Type: filesandordirs; Name: "{app}\web"
+Type: files; Name: "{autoprograms}\WPods.lnk"
+Type: files; Name: "{autodesktop}\WPods.lnk"
 
 [Files]
 Source: "..\.build\publish\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -70,13 +93,15 @@ Type: files; Name: "{app}\drivers\installed.txt"
 Type: filesandordirs; Name: "{commonappdata}\WPods\updates"
 
 [Icons]
-Name: "{autoprograms}\WPods"; Filename: "{app}\WPods.exe"
-Name: "{autodesktop}\WPods"; Filename: "{app}\WPods.exe"; Tasks: desktopicon
+Name: "{autoprograms}\wair-pods"; Filename: "{app}\wair-pods.exe"
+Name: "{autodesktop}\wair-pods"; Filename: "{app}\wair-pods.exe"; Tasks: desktopicon
 
 [Run]
 ; The app writes the HKCU Run value itself, as the user who started Setup (never the elevating admin).
-Filename: "{app}\WPods.exe"; Parameters: "--register-startup"; Tasks: startup; Check: IsFirstInstall; Flags: runasoriginaluser waituntilterminated
-Filename: "{app}\WPods.exe"; Description: "{cm:LaunchProgram,WPods}"; Check: not FromService; Flags: postinstall runasoriginaluser nowait
+Filename: "{app}\wair-pods.exe"; Parameters: "--register-startup"; Tasks: startup; Check: IsFirstInstall; Flags: runasoriginaluser waituntilterminated
+; An update from the C# version moves "start with Windows" from its WPods Run value to the app's own.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:MoveStartupParams}"; Check: MovesStartup; Flags: runasoriginaluser runhidden waituntilterminated
+Filename: "{app}\wair-pods.exe"; Description: "{cm:LaunchProgram,wair-pods}"; Check: not FromService; Flags: postinstall runasoriginaluser nowait
 
 [UninstallRun]
 ; Runs before the service and usbip-win2 are removed (usPostUninstall); the RunOnceId matches the
@@ -85,18 +110,14 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 [Code]
 const
-  DotNetUrl = 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe';
-  DotNetFile = 'windowsdesktop-runtime-win-x64.exe';
-  WebView2Url = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
-  WebView2File = 'MicrosoftEdgeWebview2Setup.exe';
-  WebView2Key = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   UsbipSetup = '{#UsbipSetup}';
   ServiceName = 'WPodsService';
+  ServiceExe = 'wair-service.exe';
+  // The C# version's service program (WPods 0.4.x and older).
+  LegacyServiceExe = 'WPods.Service.exe';
   // HKLM 64-bit view: TestSigningByWPods (WPods 0.2.x turned Test Mode on), UsbipInstalledByWPods.
   WPodsKey = 'SOFTWARE\WPods';
-  // Exit code of RunMicrosoftInstaller when the file is not validly signed by Microsoft Corporation.
-  NotMicrosoftSigned = 22352;
   SystemCodeIntegrityInformation = 103;
   CodeIntegrityOptionTestSign = 2;
   BitLockerOff = 0;
@@ -113,7 +134,7 @@ type
   end;
 
 var
-  DownloadPage: TDownloadWizardPage;
+  ProgressPage: TOutputProgressWizardPage;
   BluetoothPage: TOutputMsgWizardPage;
   AdapterChecked: Boolean;
   // "Leave Test Mode" page and its controls; nil when the page is not needed (see NeedsLeavePage).
@@ -151,6 +172,10 @@ var
   FilesInstalled: Boolean;
   // The Select Tasks page was shown (it shows the current auto-update choice, see CurPageChanged).
   TasksPageShown: Boolean;
+  // This run updates the C# version (its WPods.exe or WPods.Service.exe was in {app} when the install started).
+  LegacyInstall: Boolean;
+  // HandOverLegacyService stopped the C# service with the adapter kept on WinUSB; a copy of it is in {tmp}\legacy.
+  LegacyStopped: Boolean;
 
 function InitializeSetup: Boolean;
 begin
@@ -170,7 +195,7 @@ begin
   Result := FirstInstall;
 end;
 
-// Started silently as SYSTEM by the WPods service to install an update; the service reopens the app.
+// Started silently as SYSTEM by the wair-pods service to install an update; the service reopens the app.
 function FromService: Boolean;
 begin
   Result := ExpandConstant('{param:FROMSERVICE|0}') = '1';
@@ -387,44 +412,6 @@ begin
   end;
 end;
 
-{ Mirrors the .NET host lookup: registered x64 install location (32-bit registry view), else Program Files\dotnet.
-  Preview runtimes (folder names with '-') cannot run a release build, so they don't count. }
-function DotNetInstalled: Boolean;
-var
-  Root: String;
-  FindRec: TFindRec;
-begin
-  Result := False;
-  if not RegQueryStringValue(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', Root) or (Root = '') then begin
-    Root := ExpandConstant('{commonpf64}\dotnet');
-  end;
-  if FindFirst(AddBackslash(Root) + 'shared\Microsoft.WindowsDesktop.App\10.*', FindRec) then begin
-    try
-      repeat
-        if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (Pos('-', FindRec.Name) = 0) then begin
-          Result := True;
-          Exit;
-        end;
-      until not FindNext(FindRec);
-    finally
-      FindClose(FindRec);
-    end;
-  end;
-end;
-
-function WebView2InstalledIn(RootKey: Integer): Boolean;
-var
-  Version: String;
-begin
-  Result := RegQueryStringValue(RootKey, WebView2Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
-end;
-
-function WebView2Installed: Boolean;
-begin
-  // HKLM32 = HKLM\SOFTWARE\WOW6432Node (per-machine install); HKCU = per-user install.
-  Result := WebView2InstalledIn(HKLM32) or WebView2InstalledIn(HKCU);
-end;
-
 function UsbipInstalled: Boolean;
 begin
   Result := FileExists(ExpandConstant('{commonpf64}\USBip\usbip.exe'));
@@ -443,43 +430,6 @@ begin
   Result := RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\' + ServiceName);
 end;
 
-// Runs a downloaded installer only if validly signed with O=Microsoft Corporation (.NET's signer is CN=.NET). The
-// file is held open, write and delete denied, until the installer exits, so it cannot be swapped after the check.
-function RunMicrosoftInstaller(const FileName, Params: String; var ResultCode: Integer): Boolean;
-var
-  Script: String;
-begin
-  Script :=
-    '$f = [IO.File]::Open(' + PSString(FileName) + ', ''Open'', ''Read'', ''Read''); ' +
-    'try { ' +
-    '$s = Get-AuthenticodeSignature -LiteralPath ' + PSString(FileName) + '; ' +
-    'if ($s.Status -ne ''Valid'' -or ($s.SignerCertificate.SubjectName.Format($true) -split ''\r?\n'') ' +
-    '-cnotcontains ''O=Microsoft Corporation'') { exit ' + IntToStr(NotMicrosoftSigned) + ' } ' +
-    '$p = [Diagnostics.Process]::Start(' + PSString(FileName) + ', ' + PSString(Params) + '); ' +
-    '$p.WaitForExit(); exit $p.ExitCode ' +
-    '} finally { $f.Dispose() }';
-  Result := Exec(PowerShell, '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"', '',
-    SW_HIDE, ewWaitUntilTerminated, ResultCode);
-end;
-
-// Returns '' on success, else the error to show.
-function InstallPrerequisite(const Name, FileName, Params: String): String;
-var
-  Code: Integer;
-begin
-  DownloadPage.SetText('Installing ' + Name + '...', '');
-  if not RunMicrosoftInstaller(ExpandConstant('{tmp}\' + FileName), Params, Code) then
-    Result := 'Setup could not verify the ' + Name + ' installer: ' + SysErrorMessage(Code)
-  else if Code = NotMicrosoftSigned then
-    Result := 'The downloaded ' + Name + ' installer is not signed by Microsoft Corporation. Setup did not run it.'
-  else begin
-    Log(Format('%s installer exit code: %d', [Name, Code]));
-    Result := '';
-    if ((FileName = DotNetFile) and not DotNetInstalled) or ((FileName = WebView2File) and not WebView2Installed) then
-      Result := Format('%s could not be installed (installer exit code %d).', [Name, Code]);
-  end;
-end;
-
 // Installs the bundled usbip-win2 and records it for Uninstall. Returns '' on success, else the error to show.
 function InstallUsbip: String;
 var
@@ -488,12 +438,12 @@ var
   Lines: TArrayOfString;
 begin
   Result := '';
-  DownloadPage.SetText('Preparing Bluetooth...', '');
-  DownloadPage.Show;
+  ProgressPage.SetText('Preparing Bluetooth...', '');
+  ProgressPage.Show;
   try
     ExtractTemporaryFile(UsbipSetup);
     LogFile := ExpandConstant('{tmp}\usbip-setup.log');
-    // No desktop shortcut: usbip-win2 is a part of WPods, not an app the user opens.
+    // No desktop shortcut: usbip-win2 is a part of wair-pods, not an app the user opens.
     if not Exec(ExpandConstant('{tmp}\' + UsbipSetup), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS="!desktopicon" ' +
       '/LOG="' + LogFile + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
       Result := 'Setup could not install a part wair-pods needs for Bluetooth (usbip-win2): ' + SysErrorMessage(Code) +
@@ -514,37 +464,41 @@ begin
       end;
     end;
   finally
-    DownloadPage.Hide;
+    ProgressPage.Hide;
   end;
+end;
+
+// Runs a service program with Params; True when it exits with 0.
+function RunService(const Exe, Params: String): Boolean;
+var
+  Code: Integer;
+begin
+  Result := False;
+  if not ExecAndLogOutput(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Code, nil) then
+    Log('Could not run ' + Exe + ' ' + Params + ': ' + SysErrorMessage(Code))
+  else if Code <> 0 then
+    Log(Format('%s %s exit code: %d', [Exe, Params, Code]))
+  else
+    Result := True;
 end;
 
 // Stops the old service with the adapter kept on WinUSB, so InstallService starts the new one without a driver switch.
 procedure StopService;
 var
-  Code: Integer;
   Exe: String;
 begin
-  Exe := ExpandConstant('{app}\WPods.Service.exe');
-  if not FileExists(Exe) then
-    Exit;
-  if not ExecAndLogOutput(Exe, '--stop', '', SW_HIDE, ewWaitUntilTerminated, Code, nil) then
-    Log('Could not run WPods.Service.exe --stop: ' + SysErrorMessage(Code))
-  else if Code <> 0 then
-    Log(Format('WPods.Service.exe --stop exit code: %d', [Code]));
+  Exe := ExpandConstant('{app}\' + ServiceExe);
+  if FileExists(Exe) then
+    RunService(Exe, '--stop');
 end;
 
 // Files the running service keeps open. Files in use can be renamed, so they are moved aside before the copy or
 // delete and the service (and Bluetooth) keeps running until the end; if a rename fails, it is stopped first.
+// wair-service.exe loads no DLL of its own.
 function ServiceFiles: TArrayOfString;
 begin
-  SetArrayLength(Result, 6);
-  Result[0] := 'WPods.Service.exe';
-  Result[1] := 'WPods.Service.dll';
-  Result[2] := 'System.ServiceProcess.ServiceController.dll';
-  Result[3] := 'System.Diagnostics.EventLog.dll';
-  Result[4] := 'System.Diagnostics.EventLog.Messages.dll';
-  // The mic's shared jitter buffer.
-  Result[5] := 'wpods_native.dll';
+  SetArrayLength(Result, 1);
+  Result[0] := ServiceExe;
 end;
 
 // Puts moved-aside files back where nothing replaced them: after a partial move or a cancelled or failed install.
@@ -606,6 +560,77 @@ begin
     finally
       FindClose(F);
     end;
+end;
+
+// The C# version's .NET service program and the files it runs with.
+function LegacyServiceFiles: TArrayOfString;
+begin
+  SetArrayLength(Result, 8);
+  Result[0] := LegacyServiceExe;
+  Result[1] := 'WPods.Service.dll';
+  Result[2] := 'WPods.Service.deps.json';
+  Result[3] := 'WPods.Service.runtimeconfig.json';
+  Result[4] := 'System.ServiceProcess.ServiceController.dll';
+  Result[5] := 'System.Diagnostics.EventLog.dll';
+  Result[6] := 'System.Diagnostics.EventLog.Messages.dll';
+  // Its jitter buffer.
+  Result[7] := 'wpods_native.dll';
+end;
+
+// Copies the C# service to {tmp}\legacy: [InstallDelete] removes it from {app}, and a rollback still needs it.
+function CopyLegacyService: Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  Dir: String;
+begin
+  Result := True;
+  Dir := ExpandConstant('{tmp}\legacy');
+  ForceDirectories(Dir);
+  Names := LegacyServiceFiles;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if FileExists(ExpandConstant('{app}\') + Names[I]) and
+      not FileCopy(ExpandConstant('{app}\') + Names[I], Dir + '\' + Names[I], False) then begin
+      Log('Could not copy ' + Names[I] + ' to ' + Dir + '.');
+      Result := False;
+      Exit;
+    end;
+end;
+
+// Removes the C# service with its copy in {tmp}\legacy, which gives the adapter back to Windows' own driver.
+procedure UninstallLegacyCopy;
+var
+  Exe: String;
+begin
+  Exe := ExpandConstant('{tmp}\legacy\' + LegacyServiceExe);
+  if not RunService(Exe, '--uninstall') then
+    RunService(Exe, '--restore-native');
+end;
+
+// Update from the C# version, before [InstallDelete] removes its files: the old program stops its service with the
+// adapter kept on WinUSB and the service's settings (HKLM\SOFTWARE\WPods\Service) kept, as on any update;
+// InstallService then points the service at wair-service.exe. Without a copy for a rollback, or if it does not stop,
+// the old service is uninstalled instead: the adapter goes back to Windows' own driver (its settings with it) and
+// wair-service.exe takes it over as on a first install.
+procedure HandOverLegacyService;
+var
+  Exe: String;
+begin
+  Exe := ExpandConstant('{app}\' + LegacyServiceExe);
+  if CopyLegacyService and RunService(Exe, '--stop') then begin
+    LegacyStopped := True;
+    Exit;
+  end;
+  if not RunService(Exe, '--uninstall') then
+    RunService(Exe, '--restore-native');
+end;
+
+// A rolled-back update from the C# version: its service starts again if its files are still in {app}, else it is
+// removed so Bluetooth works on Windows' own driver until Setup runs again.
+procedure RestoreLegacyService;
+begin
+  if not RunService(ExpandConstant('{app}\' + LegacyServiceExe), '--install') then
+    UninstallLegacyCopy;
 end;
 
 // Logs the Bluetooth LE, input and paired classic devices to the Setup log and C:\ProgramData\WPods-bluetooth.txt,
@@ -776,8 +801,7 @@ end;
 
 procedure InitializeWizard;
 begin
-  DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
-  DownloadPage.ShowBaseNameInsteadOfUrl := True;
+  ProgressPage := CreateOutputProgressPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc));
   BluetoothPage := CreateOutputMsgPage(wpLicense, 'Bluetooth', 'What happens to your Bluetooth.',
     'wair-pods works through your PC''s Bluetooth. Your other Bluetooth devices (headphones, speakers, mice, ' +
     'keyboards, controllers) keep working as before, and you don''t need to pair them again.' + #13#10#13#10 +
@@ -798,8 +822,8 @@ begin
   Result := (PageID = BluetoothPage.ID) and ServiceRegistered;
 end;
 
-// The PC's Bluetooth adapters: 0 = a USB adapter WPods can use (or none at all), 3 = only adapters not connected over
-// USB (UART, SDIO). Same rule as the service (code B3).
+// The PC's Bluetooth adapters: 0 = a USB adapter wair-pods can use (or none at all), 3 = only adapters not connected
+// over USB (UART, SDIO). Same rule as the service (code B3).
 function AdapterProblem: Integer;
 begin
   if not Exec(PowerShell, '-NoProfile -NonInteractive -Command "' +
@@ -845,50 +869,42 @@ begin
     Confirm := False;
 end;
 
-// Before any file is copied: installs the .NET 10 Desktop Runtime, WebView2 Runtime and usbip-win2 when missing.
+// Before any file is copied: installs usbip-win2 when missing.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  NeedDotNet, NeedWebView2: Boolean;
 begin
   Result := '';
-  NeedDotNet := not DotNetInstalled;
-  NeedWebView2 := not WebView2Installed;
-  if NeedDotNet or NeedWebView2 then begin
-    DownloadPage.Clear;
-    if NeedDotNet then
-      DownloadPage.Add(DotNetUrl, DotNetFile, '');
-    if NeedWebView2 then
-      DownloadPage.Add(WebView2Url, WebView2File, '');
-    DownloadPage.Show;
-    try
-      try
-        DownloadPage.Download;
-      except
-        if DownloadPage.AbortedByUser then
-          Result := 'The download was canceled.'
-        else
-          Result := 'Setup could not download ' + DownloadPage.LastBaseNameOrUrl + ': ' + GetExceptionMessage;
-      end;
-      if (Result = '') and NeedDotNet then
-        Result := InstallPrerequisite('the .NET 10 Desktop Runtime', DotNetFile, '/install /quiet /norestart');
-      if (Result = '') and NeedWebView2 then
-        Result := InstallPrerequisite('the Microsoft Edge WebView2 Runtime', WebView2File, '/silent /install');
-    finally
-      DownloadPage.Hide;
-    end;
-  end;
-  if (Result = '') and not UsbipInstalled then
+  if not UsbipInstalled then
     Result := InstallUsbip;
 end;
 
-// Ends WPods.exe from this install folder if Restart Manager did not close it.
-procedure StopWPods;
+// Ends the app (wair-pods.exe, or the C# version's WPods.exe) from this install folder if Restart Manager did not
+// close it.
+procedure StopApps;
 var
   Code: Integer;
 begin
-  Exec(PowerShell, '-NoProfile -NonInteractive -Command "Get-Process WPods -ErrorAction Ignore | ' +
-    'Where-Object Path -eq ' + PSString(ExpandConstant('{app}\WPods.exe')) + ' | ' +
+  Exec(PowerShell, '-NoProfile -NonInteractive -Command "Get-Process wair-pods, WPods -ErrorAction Ignore | ' +
+    'Where-Object { $_.Path -eq ' + PSString(ExpandConstant('{app}\wair-pods.exe')) + ' -or $_.Path -eq ' +
+    PSString(ExpandConstant('{app}\WPods.exe')) + ' } | ' +
     'ForEach-Object { $_.Kill(); $_.WaitForExit(10000) | Out-Null }"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+// Moves "start with Windows" of the C# version (HKCU Run value WPods, which starts its WPods.exe) to the app's own
+// value; never for an update the service runs (as SYSTEM, HKCU is not the user's).
+function MovesStartup: Boolean;
+begin
+  Result := LegacyInstall and not FromService;
+end;
+
+function MoveStartupParams(Param: String): String;
+begin
+  Result := '-NoProfile -NonInteractive -Command "' +
+    '$k = ''HKCU:\Software\Microsoft\Windows\CurrentVersion\Run''; ' +
+    '$v = (Get-ItemProperty -LiteralPath $k -Name WPods -ErrorAction Ignore).WPods; ' +
+    'if ($v -and $v.ToLower().Contains(' + PSString(Lowercase(ExpandConstant('{app}\WPods.exe'))) + ')) { ' +
+    'Remove-ItemProperty -LiteralPath $k -Name WPods; ' +
+    'Start-Process -FilePath ' + PSString(ExpandConstant('{app}\wair-pods.exe')) +
+    ' -ArgumentList ''--register-startup'' -Wait }"';
 end;
 
 // WPods 0.2.x left its driver packages or their record behind (drivers.ps1 removes them once it succeeds).
@@ -941,17 +957,18 @@ begin
 end;
 
 // A failure keeps the app installed. Until the restart usbip-win2 needs, the service only starts with Windows, as a
-// takeover before it would leave every Bluetooth device without a working adapter.
-procedure InstallService;
+// takeover before it would leave every Bluetooth device without a working adapter. True when the service is set up.
+function InstallService: Boolean;
 var
   Code: Integer;
   Params: String;
 begin
+  Result := False;
   WizardForm.StatusLabel.Caption := 'Setting up the Bluetooth adapter...';
   Params := '--install';
   if UsbipJustInstalled or ServiceWaitsForRestart then
     Params := '--install --no-start';
-  if not ExecAndLogOutput(ExpandConstant('{app}\WPods.Service.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated,
+  if not ExecAndLogOutput(ExpandConstant('{app}\' + ServiceExe), Params, '', SW_HIDE, ewWaitUntilTerminated,
     Code, nil) then
     SuppressibleMsgBox('wair-pods was installed, but Setup could not start setting up its background service: ' +
       SysErrorMessage(Code) + #13#10#13#10 + 'Run Setup again to retry.', mbError, MB_OK, IDOK)
@@ -959,7 +976,9 @@ begin
     SuppressibleMsgBox(Format('wair-pods was installed, but its background service could not be set up (error %d). ' +
       'wair-pods cannot connect to your AirPods until it is.' + #13#10#13#10 +
       'Run Setup again to retry. Details are in the setup log:' + #13#10 + '%s', [Code, ExpandConstant('{log}')]),
-      mbError, MB_OK, IDOK);
+      mbError, MB_OK, IDOK)
+  else
+    Result := True;
 end;
 
 // The service reads this value and the app's switch changes it; a silent update keeps the current choice.
@@ -980,9 +999,13 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then begin
-    StopWPods;
+    StopApps;
     LogBluetoothDevices('install: before');
-    if not MoveServiceFilesAside then
+    LegacyInstall := FileExists(ExpandConstant('{app}\WPods.exe')) or
+      FileExists(ExpandConstant('{app}\' + LegacyServiceExe));
+    if FileExists(ExpandConstant('{app}\' + LegacyServiceExe)) then
+      HandOverLegacyService
+    else if not MoveServiceFilesAside then
       StopService;
   end else if CurStep = ssPostInstall then begin
     FilesInstalled := True;
@@ -992,7 +1015,10 @@ begin
     // The old service still runs from the renamed files: restart it as the new one.
     StopService;
     RunUpdateSteps;
-    InstallService;
+    // From the C# version, a failure leaves the service pointing at the removed WPods.Service.exe with the adapter on
+    // WinUSB: the old service then goes, so Bluetooth works on Windows' own driver until Setup runs again.
+    if not InstallService and LegacyStopped then
+      UninstallLegacyCopy;
     if LeavePage <> nil then
       if LeaveTestModeBox.Checked and not TestModeTurnedOff then begin
         WizardForm.StatusLabel.Caption := 'Turning Windows Test Mode off...';
@@ -1004,14 +1030,18 @@ begin
 end;
 
 // A cancelled or failed install rolled back the new service files: the old service keeps running from the files moved
-// aside, and gets them back under their names, or it would not start again after a restart.
+// aside, and gets them back under their names, or it would not start again after a restart. An update from the C#
+// version restarts (or removes) the C# service it stopped.
 procedure DeinitializeSetup;
 begin
-  if not FilesInstalled then
-    MoveServiceFilesBack;
+  if FilesInstalled then
+    Exit;
+  MoveServiceFilesBack;
+  if LegacyStopped then
+    RestoreLegacyService;
 end;
 
-// Offers the restart usbip-win2 needs before Bluetooth works through WPods; never for an update the service runs.
+// Offers the restart usbip-win2 needs before Bluetooth works through wair-pods; never for an update the service runs.
 function NeedRestart: Boolean;
 begin
   Result := (UsbipJustInstalled or ServiceWaitsForRestart) and not FromService;
@@ -1025,15 +1055,12 @@ var
   I: Integer;
   Dir: String;
 begin
-  Result := FileExists(ExpandConstant('{app}\WPods.Service.exe'));
+  Result := FileExists(ExpandConstant('{app}\' + ServiceExe));
   if not Result then
     Exit;
   Dir := ExpandConstant('{tmp}\svc');
   ForceDirectories(Dir);
   Names := ServiceFiles;
-  SetArrayLength(Names, GetArrayLength(Names) + 2);
-  Names[GetArrayLength(Names) - 2] := 'WPods.Service.deps.json';
-  Names[GetArrayLength(Names) - 1] := 'WPods.Service.runtimeconfig.json';
   for I := 0 to GetArrayLength(Names) - 1 do
     if FileExists(ExpandConstant('{app}\') + Names[I]) and
       not FileCopy(ExpandConstant('{app}\') + Names[I], Dir + '\' + Names[I], False) then begin
@@ -1044,8 +1071,8 @@ begin
   Result := MoveServiceFilesAside;
 end;
 
-// Stops and deletes the WPods service, which gives the Bluetooth adapter back to Windows' own driver. If that fails,
-// it still tries to give the adapter back (--restore-native). AdapterRestored stays False when both fail.
+// Stops and deletes the wair-pods service, which gives the Bluetooth adapter back to Windows' own driver. If that
+// fails, it still tries to give the adapter back (--restore-native). AdapterRestored stays False when both fail.
 procedure UninstallService(const Exe: String);
 var
   Code, RestoreCode: Integer;
@@ -1055,7 +1082,7 @@ begin
     // No service program but a registered service: nothing here can give the adapter back.
     AdapterRestored := not ServiceRegistered;
     if not AdapterRestored then begin
-      Log('WPods.Service.exe is missing but the service is registered: the adapter cannot be given back.');
+      Log(ServiceExe + ' is missing but the service is registered: the adapter cannot be given back.');
       SuppressibleMsgBox('Uninstall could not give your Bluetooth adapter back to Windows: a wair-pods file is missing. ' +
         'It kept usbip-win2. Install wair-pods again, then uninstall it.', mbError, MB_OK, IDOK);
     end;
@@ -1063,7 +1090,7 @@ begin
   end;
   if Exec(Exe, '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
     Exit;
-  Log(Format('WPods.Service.exe --uninstall failed (code %d).', [Code]));
+  Log(Format('%s --uninstall failed (code %d).', [ServiceExe, Code]));
   if not Exec(Exe, '--restore-native', '', SW_HIDE, ewWaitUntilTerminated, RestoreCode) then
     RestoreCode := 1;
   AdapterRestored := RestoreCode = 0;
@@ -1071,7 +1098,7 @@ begin
     SuppressibleMsgBox(Format('Uninstall could not remove the wair-pods background service (error %d), but it gave your ' +
       'Bluetooth adapter back to Windows.', [Code]), mbError, MB_OK, IDOK)
   else begin
-    Log(Format('WPods.Service.exe --restore-native failed (code %d).', [RestoreCode]));
+    Log(Format('%s --restore-native failed (code %d).', [ServiceExe, RestoreCode]));
     SuppressibleMsgBox(Format('Uninstall could not give your Bluetooth adapter back to Windows (error %d), so it ' +
       'kept usbip-win2. If Bluetooth does not work after you restart Windows, install wair-pods again.', [Code]),
       mbError, MB_OK, IDOK);
@@ -1103,32 +1130,40 @@ begin
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+// Deletes the HKCU Run value Name when it starts Exe from this install folder.
+procedure DeleteRunValue(const Name, Exe: String);
 var
   Startup: String;
+begin
+  if RegQueryStringValue(HKCU, RunKey, Name, Startup) and
+    (Pos(Lowercase(ExpandConstant('{app}\') + Exe), Lowercase(Startup)) > 0) then
+    RegDeleteValue(HKCU, RunKey, Name);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
   ReplugCode: Integer;
 begin
   if CurUninstallStep = usUninstall then begin
     RemoveSettings := SuppressibleMsgBox('Also remove your wair-pods settings?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2,
       IDNO) = IDYES;
-    StopWPods;
+    StopApps;
     LogBluetoothDevices('uninstall: before');
     // The service (and Bluetooth through it) keeps running until the end; if its files cannot be kept for that, it
     // goes now, before [UninstallRun] and the files.
     ServiceKeptForLater := KeepServiceForLater;
     if not ServiceKeptForLater then
-      UninstallService(ExpandConstant('{app}\WPods.Service.exe'));
+      UninstallService(ExpandConstant('{app}\' + ServiceExe));
   end else if CurUninstallStep = usPostUninstall then begin
     if ServiceKeptForLater then begin
-      UninstallService(ExpandConstant('{tmp}\svc\WPods.Service.exe'));
+      UninstallService(ExpandConstant('{tmp}\svc\' + ServiceExe));
       DeleteServiceFilesAside;
     end;
     LogBluetoothDevices('uninstall: adapter back on its own driver');
     // {localappdata} and HKCU belong to the account Uninstall runs as (the signed-in user when they approve the
-    // UAC prompt themselves; the admin's when another account elevates it).
-    if RegQueryStringValue(HKCU, RunKey, 'WPods', Startup) and
-      (Pos(Lowercase(ExpandConstant('{app}\WPods.exe')), Lowercase(Startup)) > 0) then
-      RegDeleteValue(HKCU, RunKey, 'WPods');
+    // UAC prompt themselves; the admin's when another account elevates it). The C# version's value may be left too.
+    DeleteRunValue('wair-pods', 'wair-pods.exe');
+    DeleteRunValue('WPods', 'WPods.exe');
     if RemoveSettings then begin
       DelTree(ExpandConstant('{localappdata}\WPods'), True, True, True);
       RegDeleteValue(HKCU, 'SOFTWARE\WPods', 'AutoUpdate');
@@ -1138,7 +1173,7 @@ begin
     // The native driver sets paired devices up while usbip-win2 still removes the virtual adapter's nodes, which can
     // leave one failed ("driver error"); a re-plug sets them all up again.
     if UsbipRemoved and ServiceKeptForLater then
-      Exec(ExpandConstant('{tmp}\svc\WPods.Service.exe'), '--replug', '', SW_HIDE, ewWaitUntilTerminated, ReplugCode);
+      Exec(ExpandConstant('{tmp}\svc\' + ServiceExe), '--replug', '', SW_HIDE, ewWaitUntilTerminated, ReplugCode);
     LogBluetoothDevices('uninstall: after usbip-win2');
     // Offer to undo the Test Mode WPods 0.2.x turned on (its drivers are gone by now).
     if TestSigningByWPods then begin

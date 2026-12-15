@@ -296,6 +296,14 @@ pub fn container_id(address: u64) -> Option<GUID> {
     })
 }
 
+/// A container ID as the `windows` crate types it (`wair_audio::mixer::PairSource` takes this one).
+pub type ContainerGuid = windows_core::GUID;
+
+/// [`container_id`] as a [`ContainerGuid`].
+pub fn container_guid(address: u64) -> Option<ContainerGuid> {
+    container_id(address).map(|g| ContainerGuid::from_values(g.data1, g.data2, g.data3, g.data4))
+}
+
 /// Whether any of the device's entries, present or not (one per radio used), has install date `date`.
 pub fn has_entry_dated(address: u64, date: u64) -> bool {
     device_ids(&entry_prefix(address), false).iter().filter_map(|id| locate(id, true)).any(|node| install_date_of(node) == Some(date))

@@ -11,9 +11,11 @@
 //!   wair-pods --snap main.png --at 1 --realtime
 //!   wair-pods --window "wair-pods popup" --scene several --snap popup.png --at 1 --realtime
 //!   wair-pods --demo --page controls --lang it-IT --snap controls.png --at 1 --realtime
+//!   wair-pods --demo --page mixer --size 400x880 --snap mixer.png --at 1 --realtime
 
 #![forbid(unsafe_code)]
 
+mod audio;
 mod backend;
 mod case_popup;
 mod external;
@@ -73,6 +75,7 @@ enum Page {
     Language,
     Legal,
     Pair,
+    Mixer,
 }
 
 impl Page {
@@ -85,13 +88,14 @@ impl Page {
             Page::Language => Some("lang.title"),
             Page::Legal => Some("legal.title"),
             Page::Pair => Some("pair.title"),
+            Page::Mixer => Some("mixer.title"),
         }
     }
 
     /// Where back goes.
     fn parent(self) -> Page {
         match self {
-            Page::Language => Page::Windows,
+            Page::Language | Page::Mixer => Page::Windows,
             _ => Page::Home,
         }
     }
@@ -106,11 +110,15 @@ struct State {
     /// The pair the window shows; the attached one whenever that changes.
     selected: Option<u64>,
     toast: Option<(Toast, Instant)>,
+    /// The slider being dragged, whose value the snapshots don't have yet.
+    slide: Option<pages::Slide>,
     _cache: Option<ImageCache>,
     animations: Vec<(&'static str, Image)>,
 }
 
-fn state() -> State { State { snap: Snapshot::default(), page: Page::Home, selected: None, toast: None, _cache: None, animations: Vec::new() } }
+fn state() -> State {
+    State { snap: Snapshot::default(), page: Page::Home, selected: None, toast: None, slide: None, _cache: None, animations: Vec::new() }
+}
 
 fn setup(s: &mut State, waker: Waker) {
     // Stream the animations instead of keeping every decoded frame (90 MB eager, under 2 MB streamed).
@@ -121,7 +129,10 @@ fn setup(s: &mut State, waker: Waker) {
 }
 
 /// A new snapshot from the core.
-fn apply(s: &mut State, snap: Snapshot) {
+fn apply(s: &mut State, mut snap: Snapshot) {
+    if let Some(slide) = &s.slide {
+        slide.patch(&mut snap);
+    }
     if snap.attached.is_some() && snap.attached != s.snap.attached {
         s.selected = snap.attached;
     }
@@ -321,6 +332,7 @@ fn toast_bar(s: &State) -> Option<El> {
         Toast::BluetoothOff => "toast.bluetoothOff",
         Toast::DisconnectFailed => "toast.disconnectFailed",
         Toast::NoResponse => "toast.noResponse",
+        Toast::LowLatencyFailed => "toast.lowLatencyFailed",
     });
     Some(row().key("toast").w_full().padding(12.0).radius(14.0).continuous_corners().fill(ui::toast_fill())
         .role("status").label(words.clone())
@@ -344,11 +356,12 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     match (page, shown(s), live) {
         _ if welcome => content = content.children(pages::first_run(&s.snap.prefs, &p)),
         (Page::Pair, ..) => content = content.children(pages::pair_guide(&p)),
-        (Page::Controls, _, Some(live)) => content = content.children(pages::controls(live, &p)),
+        (Page::Controls, d, Some(live)) => content = content.children(pages::controls(live, d, &p)),
         (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
         (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &p)),
         (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
         (Page::Legal, ..) => content = content.children(pages::legal(&p)),
+        (Page::Mixer, ..) => content = content.children(pages::mixer(&s.snap.mixer, &p)),
         (_, Some(d), _) => {
             content = content.children(pages::pair_picker(&s.snap.pairs, d.address, &p)).child(device_card(s, d, &p));
             if let Some(live) = live {
@@ -374,7 +387,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 /// `--demo`: a connected AirPods Pro 3 with every setting, to look at the screens without a
-/// pair; `--page controls` opens that page.
+/// pair; `--page controls` (or hearing, windows, language, legal, pair, mixer) opens that page,
+/// `--no-mixer` shows the Mixer page with no endpoints and its engine off.
 fn demo_state() -> State {
     use backend::Live;
     use wair_core::settings::{MicSide, StemModes};
@@ -385,7 +399,17 @@ fn demo_state() -> State {
     let model = wair_core::models::from_proximity_id(0x2027).unwrap_or(&wair_core::models::UNKNOWN);
     let address = 0x0011_2233_4455;
     let snap = Snapshot {
-        pairs: vec![Pair { address, name: "AirPods Pro".into(), model, conn: Conn::Connected, hands_free_off: true, stereo_mic: true }],
+        pairs: vec![Pair {
+            address,
+            name: "AirPods Pro".into(),
+            model,
+            conn: Conn::Connected,
+            hands_free_off: true,
+            stereo_mic: true,
+            low_latency: true,
+            duck_percent: wair_core::settings::DEFAULT_DUCK_PERCENT,
+        }],
+        mixer: demo_mixer(),
         prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, theme: theme_arg() },
         attached: Some(address),
         live: Some(Live {
@@ -425,20 +449,63 @@ fn demo_state() -> State {
         Some("language") => Page::Language,
         Some("legal") => Page::Legal,
         Some("pair") => Page::Pair,
+        Some("mixer") => Page::Mixer,
         _ => Page::Home,
     };
     let mut s = State { page, ..state_from(snap) };
     s.snap.prefs.first_run = args.iter().any(|a| a == "--first-run");
     if args.iter().any(|a| a == "--two-pairs") {
         let max = wair_core::models::from_proximity_id(0x200A).unwrap_or(&wair_core::models::UNKNOWN);
-        s.snap.pairs.push(Pair { address: 0x0066_7788_99AA, name: "AirPods Max".into(), model: max, conn: Conn::NotConnected, hands_free_off: false, stereo_mic: false });
+        s.snap.pairs.push(Pair {
+            address: 0x0066_7788_99AA,
+            name: "AirPods Max".into(),
+            model: max,
+            conn: Conn::NotConnected,
+            hands_free_off: false,
+            stereo_mic: false,
+            low_latency: false,
+            duck_percent: wair_core::settings::DEFAULT_DUCK_PERCENT,
+        });
     }
     if args.iter().any(|a| a == "--no-pairs") {
         s.snap.pairs.clear();
         s.snap.live = None;
         s.selected = None;
     }
+    // The Mixer page when Windows lists no endpoints and the engine did not start.
+    if args.iter().any(|a| a == "--no-mixer") {
+        s.snap.mixer = backend::MixerView { enabled: true, ..Default::default() };
+    }
     s
+}
+
+/// The demo's Mixer page: a few inputs and outputs, two of them ticked, one disabled and two
+/// unplugged.
+fn demo_mixer() -> backend::MixerView {
+    use wair_audio::mixer::MixerState;
+    let item = |id: &str, name: &str, input: bool, state: MixerState, on: bool, volume: i32| backend::MixerItem {
+        id: id.into(),
+        name: name.into(),
+        input,
+        state,
+        on,
+        volume,
+    };
+    backend::MixerView {
+        available: true,
+        enabled: true,
+        hide_disconnected: false,
+        hide_disabled: false,
+        devices: vec![
+            item("in-usb", "Microphone (USB Audio Device)", true, MixerState::Active, true, 80),
+            item("in-wair", "wair-pods Microphone", true, MixerState::Active, false, 100),
+            item("in-line", "Line In (Realtek Audio)", true, MixerState::Unplugged, false, 100),
+            item("in-mix", "Stereo Mix (Realtek Audio)", true, MixerState::Disabled, false, 100),
+            item("out-usb", "Headphones (USB DAC)", false, MixerState::Active, false, 100),
+            item("out-speakers", "Speakers (Realtek Audio)", false, MixerState::Active, true, 45),
+            item("out-hdmi", "Monitor (HDMI Audio)", false, MixerState::Unplugged, false, 100),
+        ],
+    }
 }
 
 fn state_from(snap: Snapshot) -> State {
@@ -587,12 +654,28 @@ fn main() {
     if let Err(e) = rune::set_app_icon(include_bytes!("../assets/app-icon-256.png").as_slice()) {
         log::warn!("app icon: {e}");
     }
+    // Setup's "Start wair-pods when I sign in": register and end at once, with no UI.
+    if std::env::args().any(|a| a == "--register-startup") {
+        if let Err(e) = wair_win::startup::set_enabled(true) {
+            log::warn!("startup: {e}");
+        }
+        return;
+    }
     let demo = std::env::args().any(|a| a == "--demo");
     let headless = std::env::args().any(|a| a == "--snap" || a == "--scene");
+    // Started with Windows: the tray only, no window.
+    let startup = std::env::args().any(|a| a == "--startup");
     // One running app: a second launch hands its arguments to this one and ends.
     if !demo && !headless && !rune::single_instance(APP_ID) {
         log::info!("another wair-pods runs; arguments handed to it");
         return;
+    }
+    if !demo && !headless {
+        match wair_win::startup::adopt_legacy() {
+            Ok(true) => log::info!("startup: the C# app's Run value moved to wair-pods"),
+            Ok(false) => {}
+            Err(e) => log::warn!("startup: the C# app's Run value not moved: {e}"),
+        }
     }
     let make: fn() -> State = if demo { demo_state } else { state };
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
@@ -602,6 +685,10 @@ fn main() {
         .on_open_args(|_, launch, _| {
             let args: Vec<String> = launch.args().iter().map(|a| a.to_string_lossy().into_owned()).collect();
             log::info!("second launch: {} argument(s)", args.len());
+            // A background launch never surfaces the window of the running app.
+            if args.iter().any(|a| a == "--startup") {
+                return;
+            }
             match external::listening_mode_action(&args) {
                 Some(action) => hotkeys::run_action(action),
                 // A plain second launch opens the window, as the tray icon does.
@@ -612,6 +699,9 @@ fn main() {
                 }
             }
         });
+    if startup && !demo && !headless {
+        app = app.windowless();
+    }
     let overlay = app.overlay(
         OverlaySpec::new("wair-pods popup", popup::WINDOW, popup::view)
             .options(OverlayOptions {

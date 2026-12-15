@@ -3,7 +3,7 @@
 //! Turn on and Turn off of one setting on one shortcut switch between them. Each press shows the
 //! OSD with one line per setting it changed.
 //!
-//! The mic modes, the mixer and low latency come with the audio (phase 4): their bindings are
+//! The mic modes and low mic latency wait for the mic pipeline (phase 4): their bindings are
 //! kept in settings.json but not registered yet, so their keys stay free. So do the sounds.
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -30,8 +30,8 @@ pub const ACTIONS: [&str; 26] = [
     "window.toggle",
 ];
 
-/// Settings whose actions wait for the audio (phase 4).
-const LATER: [&str; 4] = ["mic", "mixer", "lowLatency", "lowLatencyMic"];
+/// Settings whose actions wait for the mic pipeline (phase 4).
+const LATER: [&str; 2] = ["mic", "lowLatencyMic"];
 
 pub const ALT: i32 = 1;
 pub const CTRL: i32 = 2;
@@ -300,6 +300,7 @@ fn run(core: &Arc<Core>, rt: &Runtime, groups: Vec<Vec<&'static str>>) {
         let item = match setting_of(group[0]) {
             "noise" => noise(core, rt, group[0], &mut card, slot),
             "connection" => connection(core, rt, &group, &mut card, slot),
+            "mixer" => mixer(core, &group, &mut card, slot),
             setting => toggle(core, rt, setting, &group, &mut card, slot),
         };
         card.set(slot, item);
@@ -456,6 +457,7 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
         "conversation" => (t("features.conversation"), &ui::CONVERSATION),
         "hearingAid" => (t("features.hearingAid"), &ui::EAR),
         "mediaAssist" => (t("hearing.mediaAssist"), &ui::MEDIA_ASSIST),
+        "lowLatency" => (t("windows.latency"), &ui::LATENCY),
         _ => return fail(&t("app.name"), "osd.notSupported"),
     };
     let Some(session) = rt.manager.session() else { return fail(&title, "osd.notConnected") };
@@ -473,6 +475,7 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
         }
         match setting {
             "handsFree" => Some(!core.profile().host_settings(address).disable_hands_free),
+            "lowLatency" => Some(core.profile().host_settings(address).low_latency),
             "conversation" if caps.has(Capabilities::CONVERSATION_AWARENESS) => Some(s.conversation_awareness() == Some(true)),
             "hearingAid" if caps.has(Capabilities::HEARING_AID) => Some(s.hearing_aid_enabled()),
             "mediaAssist" if caps.has(Capabilities::MEDIA_ASSIST) => s.media_assist_media(),
@@ -493,12 +496,27 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
             }
             (result.is_ok(), "toast.handsFreeFailed")
         }
+        "lowLatency" => (core.apply_low_latency(rt, address, on), if on { "toast.lowLatencyFailed" } else { "toast.noResponse" }),
         "conversation" => (session.set_conversation_awareness(on), "toast.noResponse"),
         "hearingAid" => (session.set_hearing_aid(on).unwrap_or(false), "toast.noResponse"),
         _ => (session.set_media_assist_media(on).unwrap_or(false), "toast.noResponse"),
     };
     core.mark();
     if ok { done } else { fail(&title, failure) }
+}
+
+/// The mixer's on/off: needs no pair, as the Mixer page's switch.
+fn mixer(core: &Arc<Core>, group: &[&str], card: &mut Card, slot: usize) -> Item {
+    let title = t("mixer.title");
+    if core.media().is_none() {
+        return fail(&title, "osd.notSupported");
+    }
+    let was = core.profile().lock().settings.mixer.enabled;
+    let on = if group.len() == 2 { !was } else { group[0].ends_with(".on") };
+    let done = Item::new(&ui::MIXER, title, t(if on { "osd.on" } else { "osd.off" }), if on { Tone::On } else { Tone::Off });
+    card.set(slot, done.clone().pending());
+    core.set_mixer_enabled(on);
+    done
 }
 
 // ---- connection ---------------------------------------------------------------------------------

@@ -5,16 +5,21 @@
 //! what the AirPods reported.
 
 use rune::tok::motion;
-use rune::{Align, Color, El, Shadow, TextStyle, col, el, icon, row, text};
+use rune::{Align, Color, Drag, El, Phase, Shadow, TextStyle, Tx, col, el, icon, row, text};
 
-use crate::backend::{Live, Pair, Prefs};
+use crate::backend::{Conn, Live, MixerItem, MixerView, Pair, Prefs};
 use crate::i18n::{self, t, tf};
 use crate::ui::{self, Pal, blue, label, surface};
 use crate::{Page, State, command, switch};
 use wair_core::session::Session;
-use wair_core::settings::{Capabilities, MicSide, StemModes};
+use wair_audio::mixer::MixerState;
+use wair_core::settings::{Capabilities, MAX_DUCK_PERCENT, MIN_DUCK_PERCENT, MicSide, StemModes};
 
 const TONE_MIN: u8 = 15;
+/// "Lower media to" moves in steps of 5, as the TS slider does.
+const DUCK_STEP: i32 = 5;
+/// A slider's knob, in points.
+const KNOB: f32 = 22.0;
 const TONE_MAX: u8 = 100;
 const TONE_STEP: u8 = 5;
 /// The press-and-hold cycle keeps at least this many modes, as on iPhone.
@@ -113,6 +118,73 @@ fn nav_row(key: &str, title: &str, desc: Option<&str>, to: Page) -> El {
 }
 
 fn names(keys: &[&str]) -> Vec<String> { keys.iter().map(|k| t(k)).collect() }
+
+/// A value between `min` and `max` in steps of `step`.
+#[derive(Clone, Copy)]
+struct Range {
+    min: i32,
+    max: i32,
+    step: i32,
+}
+
+impl Range {
+    fn share(self, value: i32) -> f32 { ((value - self.min) as f32 / (self.max - self.min) as f32).clamp(0.0, 1.0) }
+
+    fn snap(self, value: f32) -> i32 {
+        let steps = ((value - self.min as f32) / self.step as f32).round() as i32;
+        (self.min + steps * self.step).clamp(self.min, self.max)
+    }
+
+    /// The value under `x` on a slider `w` points wide (the knob's centre travels inside it).
+    fn at(self, x: f32, w: f32) -> i32 {
+        let share = ((x - KNOB / 2.0) / (w - KNOB).max(1.0)).clamp(0.0, 1.0);
+        self.snap(self.min as f32 + share * (self.max - self.min) as f32)
+    }
+}
+
+/// A slider in the tone volume row's look (a 6-point track, blue up to the value) with Apple's
+/// white knob: drag or click it, or step it with the arrow keys. `change(state, value, done)`
+/// runs while dragging with `done` false, and once more when the value is let go (or stepped).
+fn slider(key: &str, a11y: &str, value: i32, range: Range, change: impl Fn(&mut State, i32, bool) + Clone + 'static) -> El {
+    let share = range.share(value);
+    let drag = change.clone();
+    let track = |part: &str, grow: f32, fill: Color| {
+        el().key(format!("{key}-{part}")).grow(grow).flex_basis(0.0).h(6.0).radius(3.0).fill(fill)
+    };
+    row().key(key.to_string()).grow(1.0).min_w(0.0).h(28.0).center_y()
+        .role("slider").label(a11y).range_value(f64::from(value), f64::from(range.min), f64::from(range.max))
+        .on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                d.data = value as f32;
+                drag(s, range.at(d.x, d.w), false);
+            }
+            Phase::Move => {
+                drag(s, range.at(d.x, d.w), false);
+                tx.instant();
+            }
+            Phase::Up if d.cancelled() => drag(s, d.data as i32, true),
+            Phase::Up => drag(s, range.at(d.x, d.w), true),
+        })
+        .on_step(move |s: &mut State, delta, _| change(s, (value + delta * range.step).clamp(range.min, range.max), true))
+        .child(track("fill", share, blue()))
+        .child(el().key(format!("{key}-knob")).size(KNOB, KNOB).radius(KNOB / 2.0).fill(Color::WHITE)
+            .box_shadow(Shadow::core_animation(0.0, 1.5, 4.0, Color::BLACK.alpha(0.22))))
+        .child(track("rest", 1.0 - share, ui::ink().alpha(0.1)))
+}
+
+/// A slider row's value at its end, as the tone row shows it.
+fn slider_value(value: i32) -> El {
+    label(&tf("battery.pct", &[("pct", &value.to_string())]), 13.0, 600.0, ui::ink().alpha(0.7)).w(44.0).align(Align::End)
+}
+
+/// A dimmed note inside a group, under the row it belongs to; `warning` adds the warning sign.
+fn note_row(key: &str, words: &str, warning: bool) -> El {
+    let mut r = row().key(key.to_string()).w_full().px(16.0).pb(12.0).gap(8.0);
+    if warning {
+        r = r.child(icon(&ui::WARN16, 14.0).color(ui::amber()));
+    }
+    r.child(text(words).font(TextStyle::new(12.0, 500.0)).color(ui::ink().alpha(0.55)).wrap().grow(1.0).min_w(0.0))
+}
 
 // ---- home -------------------------------------------------------------------------------------
 
@@ -328,9 +400,10 @@ pub fn hearing(live: &Live, p: &Pal) -> Vec<El> {
 
 // ---- controls ---------------------------------------------------------------------------------
 
-/// The stem's press speed and hold duration, the modes press-and-hold cycles through, and the
-/// tone volume.
-pub fn controls(live: &Live, p: &Pal) -> Vec<El> {
+/// The stem's press speed and hold duration, the modes press-and-hold cycles through,
+/// conversation awareness with how low it takes media (a host setting of `pair`), and the tone
+/// volume.
+pub fn controls(live: &Live, pair: Option<&Pair>, p: &Pal) -> Vec<El> {
     let mut press = Vec::new();
     if live.caps.has(Capabilities::PRESS_SPEED) {
         press.push(choice_row(
@@ -361,9 +434,13 @@ pub fn controls(live: &Live, p: &Pal) -> Vec<El> {
         ));
     }
 
-    let conversation: Vec<El> = feature_row(live, Feature::Conversation, Capabilities::CONVERSATION_AWARENESS, "features.conversation", "features.conversationDesc")
+    let mut conversation: Vec<El> = feature_row(live, Feature::Conversation, Capabilities::CONVERSATION_AWARENESS, "features.conversation", "features.conversationDesc")
         .into_iter()
         .collect();
+    // Set while the feature is off too, as in the TS page.
+    if let (true, Some(d)) = (live.caps.has(Capabilities::CONVERSATION_AWARENESS), pair) {
+        conversation.push(duck_row(d.address, d.duck_percent));
+    }
 
     let mut sounds = Vec::new();
     if let (true, Some(volume)) = (live.caps.has(Capabilities::TONE_VOLUME), live.tone_volume) {
@@ -403,11 +480,61 @@ fn stem(live: &Live, p: &Pal) -> Option<El> {
             .on_press(move |s: &mut State| pick_stem(s, bit))
             .child(label(&name, 14.0, 560.0, ui::ink().alpha(0.88)))
             .child(el().grow(1.0))
-            .child(el().size(22.0, 22.0).center().radius(11.0).fill(if on { blue() } else { ui::ink().alpha(0.08) }).motion(motion::SNAPPY)
-                .children(on.then(|| icon(&ui::CHECK, 14.0).color(Color::WHITE))))
+            .child(check(on))
     })
     .collect();
     group("stem", Some("stem.title"), rows, p)
+}
+
+/// A checkbox's round mark at a row's end: filled with a check when on.
+fn check(on: bool) -> El {
+    el().size(22.0, 22.0).center().radius(11.0).fill(if on { blue() } else { ui::ink().alpha(0.08) }).motion(motion::SNAPPY)
+        .children(on.then(|| icon(&ui::CHECK, 14.0).color(Color::WHITE)))
+}
+
+/// A slider being dragged: the snapshots that arrive meanwhile keep its value, since it is
+/// stored only when let go.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Slide {
+    /// A pair's "Lower media to".
+    Duck(u64, i32),
+    /// A mixer endpoint's volume.
+    Mixer(String, i32),
+}
+
+impl Slide {
+    pub fn patch(&self, snap: &mut crate::backend::Snapshot) {
+        match self {
+            Slide::Duck(address, v) => {
+                if let Some(d) = snap.pairs.iter_mut().find(|d| d.address == *address) {
+                    d.duck_percent = *v;
+                }
+            }
+            Slide::Mixer(id, v) => {
+                if let Some(d) = snap.mixer.devices.iter_mut().find(|d| d.id == *id) {
+                    d.volume = *v;
+                }
+            }
+        }
+    }
+}
+
+/// Conversation awareness' "Lower media to", 10 to 90 % of the volume before; stored when let go.
+fn duck_row(address: u64, percent: i32) -> El {
+    let range = Range { min: MIN_DUCK_PERCENT, max: MAX_DUCK_PERCENT, step: DUCK_STEP };
+    let title = t("features.duck");
+    col().key("duck-row").w_full().px(16.0).py(12.0).gap(10.0)
+        .child(texts(&title, Some(&t("features.duckDesc"))))
+        .child(row().w_full().gap(12.0).center_y()
+            .child(slider("duck", &title, percent, range, move |s, v, done| {
+                let slide = Slide::Duck(address, v);
+                slide.patch(&mut s.snap);
+                s.slide = (!done).then_some(slide);
+                if done {
+                    command(move |c| c.set_duck_percent(address, v));
+                }
+            }))
+            .child(slider_value(percent)))
 }
 
 /// Turns a mode in the press-and-hold cycle on or off; one that would leave fewer than
@@ -458,8 +585,9 @@ fn tone(s: &mut State, delta: i16) {
 
 // ---- Windows settings -------------------------------------------------------------------------
 
-/// The pair's Hands-Free setting, and the app's own: start with Windows, the case card, language.
-/// The audio settings (mic modes, mixer, HD voice, latency) and hotkeys come with phase 4.
+/// The pair's Hands-Free and Low audio latency settings, and the app's own: the mixer, start with
+/// Windows, the case card, language. The mic settings (mic modes, low mic latency, HD voice) and
+/// the hotkeys page come with the mic pipeline.
 pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
     let mut out = Vec::new();
     if let Some(d) = pair {
@@ -472,7 +600,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
             }
             command(move |c| c.set_hands_free_off(address, !off));
         });
-        out.extend(group("pair-settings", None, vec![row], p).map(|g| {
+        out.extend(group("pair-settings", None, vec![row, low_latency_row(d)], p).map(|g| {
             col().key("pair-group").w_full().gap(8.0).child(label(&d.name, 13.0, 600.0, ui::ink().alpha(0.6)).px(6.0)).child(g)
         }));
     }
@@ -486,6 +614,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
         .find(|l| l.code == prefs.language)
         .map_or_else(|| t("lang.sameAsWindows"), |l| l.name);
     let rows = vec![
+        nav_row("to-mixer", &t("mixer.title"), Some(&t("mixer.desc")), Page::Mixer),
         switch_row("startup", &t("windows.startup"), Some(&t("windows.startupDesc")), startup, move |s| {
             s.snap.prefs.startup = !startup;
             command(move |c| c.set_startup(!startup));
@@ -511,6 +640,116 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
     if pair.is_some_and(|d| d.model.capabilities.has(Capabilities::HEART_RATE)) {
         out.extend(group("heart-overlay", Some("overlay.group"), heart_overlay_rows(&prefs.heart_overlay), p));
     }
+    out
+}
+
+/// Low audio latency: the keep-alive holds Windows' sound stream to the pair open. Changes only
+/// while the pair is connected here; the battery note shows while it is on.
+fn low_latency_row(d: &Pair) -> El {
+    let address = d.address;
+    let on = d.low_latency;
+    let (title, desc) = (t("windows.latency"), t("windows.latencyDesc"));
+    let switch = if d.conn == Conn::Connected {
+        switch_row("low-latency", &title, Some(&desc), on, move |s| {
+            if let Some(pair) = s.snap.pairs.iter_mut().find(|p| p.address == address) {
+                pair.low_latency = !on;
+            }
+            command(move |c| c.set_low_latency(address, !on));
+        })
+    } else {
+        switch_disabled("low-latency", &title, Some(&desc), on)
+    };
+    col().key("low-latency-cell").w_full()
+        .child(switch)
+        .children(on.then(|| note_row("low-latency-note", &t("windows.latencyNote"), true)))
+}
+
+// ---- mixer ------------------------------------------------------------------------------------
+
+/// Shown whatever the filters: ticked or active. Else disabled endpoints follow "Show disabled
+/// devices", unplugged ones "Show disconnected devices".
+fn mixer_shown(m: &MixerView, d: &MixerItem) -> bool {
+    if d.on || d.state == MixerState::Active {
+        return true;
+    }
+    if d.state == MixerState::Disabled { !m.hide_disabled } else { !m.hide_disconnected }
+}
+
+/// One endpoint: its tick, and its volume while ticked.
+fn mixer_row(d: &MixerItem) -> El {
+    let active = d.state == MixerState::Active;
+    let on = d.on;
+    let id = d.id.clone();
+    let desc = (!active).then(|| t(if d.state == MixerState::Disabled { "mixer.disabled" } else { "mixer.notConnected" }));
+    let mut texts = col().grow(1.0).min_w(0.0).gap(2.0)
+        .child(text(d.name.as_str()).font(TextStyle::new(15.0, 500.0)).color(ui::ink().alpha(if active { 0.92 } else { 0.5 })).wrap());
+    if let Some(desc) = desc {
+        texts = texts.child(text(desc).font(TextStyle::new(13.0, 450.0)).color(ui::ink().alpha(0.45)).wrap());
+    }
+    let pick_id = id.clone();
+    let pick = row().key(format!("mixer-pick-{id}")).w_full().min_h(48.0).px(16.0).py(10.0).gap(12.0).center_y()
+        .role("checkbox").label(d.name.as_str()).checked(on)
+        .on_press(move |s: &mut State| {
+            if let Some(d) = s.snap.mixer.devices.iter_mut().find(|d| d.id == pick_id) {
+                d.on = !on;
+            }
+            let id = pick_id.clone();
+            command(move |c| c.set_mixer_picked(&id, !on));
+        })
+        .child(texts)
+        .child(check(on));
+    let mut cell = col().key(format!("mixer-{id}")).w_full().child(pick);
+    if on {
+        let a11y = tf("mixer.volume", &[("name", &d.name)]);
+        let range = Range { min: 0, max: 100, step: 1 };
+        cell = cell.child(row().key(format!("mixer-volume-{id}")).w_full().px(16.0).pb(10.0).gap(12.0).center_y()
+            .child(slider(&format!("mixer-slider-{id}"), &a11y, d.volume, range, move |s, v, done| {
+                let slide = Slide::Mixer(id.clone(), v);
+                slide.patch(&mut s.snap);
+                s.slide = (!done).then_some(slide);
+                let id = id.clone();
+                command(move |c| c.set_mixer_volume(&id, v, done));
+            }))
+            .child(slider_value(d.volume)));
+    }
+    cell
+}
+
+/// The Mixer page (`pages/mixer.tsx`): what it does, its on/off, the filters, then the input and
+/// output endpoints. While it is off the picks stay editable but look inactive.
+pub fn mixer(m: &MixerView, p: &Pal) -> Vec<El> {
+    let mut out = vec![text(t("mixer.note")).key("mixer-note").font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.6)).wrap().px(6.0)];
+    if !m.available {
+        out.push(surface(row().key("mixer-unavailable").w_full().padding(16.0).gap(10.0), 12.0, p)
+            .child(icon(&ui::WARN16, 16.0).color(ui::amber()))
+            .child(text(t("mixer.unavailable")).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.75)).wrap().grow(1.0).min_w(0.0)));
+    }
+    let enabled = m.enabled;
+    out.extend(group("mixer-on", None, vec![switch_row("mixer-enabled", &t("mixer.enabled"), Some(&t("mixer.enabledDesc")), enabled, move |s| {
+        s.snap.mixer.enabled = !enabled;
+        command(move |c| c.set_mixer_enabled(!enabled));
+    })], p));
+    let (disconnected, disabled) = (!m.hide_disconnected, !m.hide_disabled);
+    out.extend(group("mixer-filters", None, vec![
+        switch_row("mixer-show-disconnected", &t("mixer.showDisconnected"), None, disconnected, move |s| {
+            s.snap.mixer.hide_disconnected = disconnected;
+            command(move |c| c.set_mixer_filter(false, !disconnected));
+        }),
+        switch_row("mixer-show-disabled", &t("mixer.showDisabled"), None, disabled, move |s| {
+            s.snap.mixer.hide_disabled = disabled;
+            command(move |c| c.set_mixer_filter(true, !disabled));
+        }),
+    ], p));
+    let list = |input: bool| -> Vec<El> { m.devices.iter().filter(|d| d.input == input && mixer_shown(m, d)).map(mixer_row).collect() };
+    let (inputs, outputs) = (list(true), list(false));
+    if inputs.is_empty() && outputs.is_empty() {
+        out.push(surface(col().key("mixer-empty").w_full().padding(20.0).items_center(), 12.0, p)
+            .child(text(t("mixer.empty")).font(TextStyle::new(13.0, 500.0)).color(ui::ink().alpha(0.6)).wrap().align(Align::Center)));
+        return out;
+    }
+    let dim = |g: El| if enabled { g } else { g.opacity(0.5) };
+    out.extend(group("mixer-inputs", Some("mixer.inputs"), inputs, p).map(dim));
+    out.extend(group("mixer-outputs", Some("mixer.outputs"), outputs, p).map(dim));
     out
 }
 

@@ -142,6 +142,8 @@
     "mixer.volume": "Volume di {name}",
     "mixer.enabled": "Riproduci i dispositivi selezionati",
     "mixer.enabledDesc": "Disattiva per silenziarli tutti in una volta. Selezioni e volumi restano salvati.",
+    "mixer.unavailable": "Il mixer non si è avviato, quindi i dispositivi selezionati non vengono riprodotti. Selezioni e volumi restano salvati.",
+    "mixer.empty": "Windows non elenca dispositivi audio da aggiungere.",
     "hotkeys.title": "Scorciatoie da tastiera",
     "hotkeys.desc": "Cambia modalità di ascolto, modalità microfono e altro da qualsiasi app",
     "hotkeys.note": "Le scorciatoie funzionano ovunque in Windows, anche con wair-pods nell'area di notifica. Per attivare e disattivare qualcosa con un solo tasto, assegna la stessa scorciatoia ad Attiva e Disattiva.",

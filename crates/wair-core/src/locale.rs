@@ -151,7 +151,7 @@ mod tests {
     use super::*;
 
     fn repo_locales() -> Locales {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/WPods/locales");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../wair-app/locales");
         let (locales, skipped) = Locales::load(&dir).expect("repo locales");
         assert!(skipped.is_empty(), "{skipped:?}");
         locales

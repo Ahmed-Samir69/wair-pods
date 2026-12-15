@@ -142,6 +142,8 @@
     "mixer.volume": "{name} volume",
     "mixer.enabled": "Play ticked devices",
     "mixer.enabledDesc": "Turn off to silence them all at once. Your picks and volumes stay.",
+    "mixer.unavailable": "The mixer couldn't start, so ticked devices don't play. Your picks and volumes stay.",
+    "mixer.empty": "Windows lists no audio devices to add.",
     "hotkeys.title": "Hotkeys",
     "hotkeys.desc": "Change noise control, mic modes and more from any app",
     "hotkeys.note": "Hotkeys work anywhere in Windows, even with wair-pods in the tray. To switch something on and off with one key, give Turn on and Turn off the same hotkey.",

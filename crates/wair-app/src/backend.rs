@@ -4,9 +4,14 @@
 //! Core events arrive on many threads, often from inside the core's own locks, so they only mark
 //! the snapshot dirty; one thread builds it 40 ms later and hands it to the windows. Commands that
 //! block (connect, disconnect, AAP writes) run on their own threads.
+//!
+//! The audio helpers ([`crate::audio`]: mixer, ear pause, ducking, low-latency keep-alive) are
+//! created before the connection manager starts and fed its attach, detach, device and session
+//! events, as `Program.cs` wires them; they stop with the core.
 
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,10 +21,12 @@ use wair_core::device::{Battery, EarStatus, ListeningMode};
 use wair_core::models::{self, AirPodsModel};
 use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer, OfferState};
 use wair_core::profile::Profile;
-use wair_core::session::{Event, Timings};
-use wair_core::settings::{Capabilities, MicSide, SettingsStore};
+use wair_audio::mixer::{MixerFlow, MixerState};
+use wair_core::session::{Event, Session, Timings};
+use wair_core::settings::{Capabilities, HostSettings, MicSide, SettingsStore};
 use wair_win::runtime::{AppEvent, Connected, Runtime};
 
+use crate::audio::Media;
 use crate::case_popup::CasePopup;
 
 /// How a pair stands, for its status line.
@@ -47,6 +54,35 @@ pub struct Pair {
     pub hands_free_off: bool,
     /// The pair can send its microphone in stereo, so it has one with Hands-Free off.
     pub stereo_mic: bool,
+    /// `HostSettings.low_latency`: Windows' sound stream to the pair is kept running.
+    pub low_latency: bool,
+    /// `HostSettings.duck_percent`: media volume during a conversation, in percent (10 to 90).
+    pub duck_percent: i32,
+}
+
+/// One endpoint on the Mixer page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MixerItem {
+    pub id: String,
+    pub name: String,
+    pub input: bool,
+    pub state: MixerState,
+    /// Ticked: it plays in the AirPods while the mixer is on.
+    pub on: bool,
+    /// Percent, 0 to 100.
+    pub volume: i32,
+}
+
+/// The Mixer page: Windows' endpoints with their picks and volumes, and the page's switches.
+#[derive(Clone, Debug, Default)]
+pub struct MixerView {
+    /// The engine runs; without it only the list and the settings work.
+    pub available: bool,
+    pub enabled: bool,
+    pub hide_disconnected: bool,
+    pub hide_disabled: bool,
+    /// Inputs first, then outputs; in each, active endpoints first, then by name.
+    pub devices: Vec<MixerItem>,
 }
 
 /// The app's own settings.
@@ -137,6 +173,7 @@ pub struct Snapshot {
     /// The case popup: the pair's last advert and the presentation number.
     pub case: Option<(CaseAdvertisement, u64)>,
     pub prefs: Prefs,
+    pub mixer: MixerView,
 }
 
 impl Snapshot {
@@ -152,6 +189,8 @@ pub enum Toast {
     BluetoothOff,
     DisconnectFailed,
     NoResponse,
+    /// Windows refused the low-latency keep-alive's sound.
+    LowLatencyFailed,
 }
 
 type Sink = Box<dyn Fn(&Snapshot) + Send + Sync>;
@@ -166,6 +205,7 @@ struct Dirty {
 pub struct Core {
     profile: Arc<Profile>,
     runtime: Mutex<Option<Arc<Runtime>>>,
+    media: Mutex<Option<Arc<Media>>>,
     dirty: Mutex<Dirty>,
     wake: Condvar,
     case: Mutex<(CasePopup, Option<CaseAdvertisement>)>,
@@ -212,6 +252,7 @@ pub fn start() -> io::Result<String> {
     let core = Arc::new(Core {
         profile: profile.clone(),
         runtime: Mutex::new(None),
+        media: Mutex::new(None),
         dirty: Mutex::default(),
         wake: Condvar::new(),
         case: Mutex::default(),
@@ -219,10 +260,15 @@ pub fn start() -> io::Result<String> {
         toasts: Mutex::default(),
     });
     CORE.set(core.clone()).map_err(|_| io::Error::other("core started twice"))?;
+    // Before the manager starts, so they see its first attach.
+    *lock(&core.media) = Some(Media::start(profile.clone()));
 
     let c = core.clone();
     let runtime = Runtime::start(profile, |w| Arc::new(w), Timings::default(), move |e| c.on_event(e));
     *lock(&core.runtime) = Some(Arc::new(runtime));
+    if let Some(m) = core.media() {
+        m.resync();
+    }
     let c = core.clone();
     thread::Builder::new().name("snapshots".into()).spawn(move || c.snapshots())?;
     core.mark();
@@ -244,6 +290,12 @@ impl Core {
         }
     }
 
+    /// A toast about the attached pair (any pair while none is).
+    pub(crate) fn toast_attached(&self, t: Toast) {
+        let address = self.session().map_or(0, |s| s.address());
+        self.toast(t, address);
+    }
+
     pub fn mark(&self) {
         lock(&self.dirty).dirty = true;
         self.wake.notify_all();
@@ -253,8 +305,29 @@ impl Core {
         match e {
             AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_))) => {}
             AppEvent::Manager(ManagerEvent::Attached(a)) => {
+                if let Some(m) = self.media() {
+                    m.attached(a);
+                }
                 check_render_format(a);
                 self.heart_overlay_auto_start(a);
+                self.mark();
+            }
+            AppEvent::Manager(ManagerEvent::Detached(a)) => {
+                if let Some(m) = self.media() {
+                    m.detached(a);
+                }
+                self.mark();
+            }
+            AppEvent::Manager(ManagerEvent::DevicesChanged) => {
+                if let Some(m) = self.media() {
+                    m.pairs_changed();
+                }
+                self.mark();
+            }
+            AppEvent::Manager(ManagerEvent::Session(a, Event::Changed(c))) => {
+                if let Some(m) = self.media() {
+                    m.changed(a, c);
+                }
                 self.mark();
             }
             AppEvent::Nearby(NearbyEvent::CaseOpened(a)) => {
@@ -348,9 +421,18 @@ impl Core {
                     Conn::NotConnected
                 };
                 let model = d.model_number.as_deref().and_then(models::from_model_number).unwrap_or(&models::UNKNOWN);
-                let hands_free_off = self.profile.host_settings(d.address).disable_hands_free;
+                let host = self.profile.host_settings(d.address);
                 let stereo_mic = models::has_stereo_mic(d.model_number.as_deref());
-                Pair { address: d.address, name: d.name, model, conn, hands_free_off, stereo_mic }
+                Pair {
+                    address: d.address,
+                    name: d.name,
+                    model,
+                    conn,
+                    hands_free_off: host.disable_hands_free,
+                    stereo_mic,
+                    low_latency: host.low_latency,
+                    duck_percent: host.duck_percent,
+                }
             })
             .collect();
         let live = session.map(|s| {
@@ -409,16 +491,62 @@ impl Core {
             *last = None;
         }
         // Only for a pair connected here: the others get the nearby offer instead.
-        let case = match (popup.address, last.as_ref()) {
+        let case_card = match (popup.address, last.as_ref()) {
             (Some(a), Some(adv)) if prefs.case_popup && adv.address == a && pairs.iter().any(|p| p.address == a && p.conn == Conn::Connected) => {
                 Some((adv.clone(), popup.presentation))
             }
             _ => None,
         };
-        Snapshot { pairs, attached, live, offers, case, prefs }
+        drop(case);
+        let mixer = self.mixer_view();
+        Snapshot { pairs, attached, live, offers, case: case_card, prefs, mixer }
+    }
+
+    /// As `MessageWriter.WriteMixer` lists it: a pair's Hands-Free mic shows only while Windows'
+    /// Hands-Free is on for that pair, or while it is ticked.
+    fn mixer_view(&self) -> MixerView {
+        let Some(media) = self.media() else { return MixerView::default() };
+        let devices = media.mixer.devices();
+        let store = self.profile.lock();
+        let config = &store.settings.mixer;
+        let hands_free_off = |pair: u64| store.settings.devices.get(&pair).is_none_or(|h| h.disable_hands_free);
+        let devices = devices
+            .iter()
+            .filter_map(|d| {
+                let on = config.sources.contains(&d.id);
+                if d.pair != 0 && !on && hands_free_off(d.pair) {
+                    return None;
+                }
+                Some(MixerItem {
+                    id: d.id.clone(),
+                    name: d.name.clone(),
+                    input: d.flow == MixerFlow::Input,
+                    state: d.state,
+                    on,
+                    volume: config.volumes.get(&d.id).copied().unwrap_or(100),
+                })
+            })
+            .collect();
+        MixerView {
+            available: media.mixer.available(),
+            enabled: config.enabled,
+            hide_disconnected: store.settings.ui.mixer_hide_disconnected,
+            hide_disabled: store.settings.ui.mixer_hide_disabled,
+            devices,
+        }
     }
 
     fn runtime(&self) -> Option<Arc<Runtime>> { lock(&self.runtime).clone() }
+
+    pub(crate) fn media(&self) -> Option<Arc<Media>> { lock(&self.media).clone() }
+
+    /// The attached pair's session.
+    pub(crate) fn session(&self) -> Option<Arc<Session>> { self.runtime().and_then(|rt| rt.manager.session()) }
+
+    /// The connection manager's pairs.
+    pub(crate) fn pair_addresses(&self) -> Vec<u64> {
+        self.runtime().map(|rt| rt.manager.devices().into_iter().map(|d| d.address).collect()).unwrap_or_default()
+    }
 
     fn with_runtime<T>(&self, f: impl FnOnce(&Runtime) -> T) -> Option<T> { self.runtime().map(|rt| f(&rt)) }
 
@@ -500,13 +628,102 @@ impl Core {
     /// on its own thread.
     pub fn set_hands_free_off(self: &Arc<Self>, address: u64, off: bool) {
         self.spawn("hands-free", move |core, rt| {
-            let mut settings = core.profile.host_settings(address);
-            settings.disable_hands_free = off;
-            if let Err(e) = rt.manager.set_host_settings(address, settings) {
+            if let Err(e) = core.change_host_settings(rt, address, |h| h.disable_hands_free = off) {
                 log::warn!("hands-free {off}: {e}");
                 core.toast(Toast::NoResponse, address);
             }
             core.mark();
+        });
+    }
+
+    /// Changes a pair's host settings through the manager (Windows' side applies at once while it
+    /// is attached) and tells the audio helpers, as `SettingsStore.HostSettingsChanged` did.
+    fn change_host_settings(&self, rt: &Runtime, address: u64, f: impl FnOnce(&mut HostSettings)) -> io::Result<()> {
+        let before = self.profile.host_settings(address);
+        let mut settings = before.clone();
+        f(&mut settings);
+        if settings == before {
+            return Ok(());
+        }
+        rt.manager.set_host_settings(address, settings.clone())?;
+        if let Some(m) = self.media() {
+            m.host_settings_changed(address, &settings);
+        }
+        Ok(())
+    }
+
+    /// Low audio latency for the attached pair (`ApplyHostSettingsAsync`): false when the pair is
+    /// not attached, or when Windows refused the keep-alive's sound (the setting goes back off;
+    /// the keep-alive's toast says why).
+    pub(crate) fn apply_low_latency(&self, rt: &Runtime, address: u64, on: bool) -> bool {
+        if !rt.manager.session().is_some_and(|s| s.address() == address) {
+            return false;
+        }
+        let failures = |m: &Media| m.keep_alive_failures.load(Ordering::SeqCst);
+        let before = self.media().map(|m| failures(&m));
+        if let Err(e) = self.change_host_settings(rt, address, |h| h.low_latency = on) {
+            log::warn!("low latency {on}: {e}");
+            return false;
+        }
+        let refused = on && self.media().zip(before).is_some_and(|(m, n)| failures(&m) != n);
+        if refused && let Err(e) = self.change_host_settings(rt, address, |h| h.low_latency = false) {
+            log::warn!("low latency: not turned back off: {e}");
+        }
+        self.mark();
+        !refused
+    }
+
+    /// The Windows page's Low audio latency switch.
+    pub fn set_low_latency(self: &Arc<Self>, address: u64, on: bool) {
+        self.spawn("low-latency", move |core, rt| {
+            core.apply_low_latency(rt, address, on);
+            core.mark();
+        });
+    }
+
+    /// Conversation awareness' "Lower media to", in percent (10 to 90); ducking reads it at its
+    /// next level change.
+    pub fn set_duck_percent(self: &Arc<Self>, address: u64, percent: i32) {
+        let percent = percent.clamp(wair_core::settings::MIN_DUCK_PERCENT, wair_core::settings::MAX_DUCK_PERCENT);
+        self.spawn("duck-percent", move |core, rt| {
+            if let Err(e) = core.change_host_settings(rt, address, |h| h.duck_percent = percent) {
+                log::warn!("duck percent {percent}: {e}");
+            }
+            core.mark();
+        });
+    }
+
+    /// Runs `f` with the mixer, then rebuilds the snapshot.
+    fn with_mixer(&self, f: impl FnOnce(&wair_audio::mixer::Mixer)) {
+        if let Some(m) = self.media() {
+            f(&m.mixer);
+        }
+        self.mark();
+    }
+
+    /// The Mixer page's "Play ticked devices" (also its hotkeys).
+    pub fn set_mixer_enabled(&self, on: bool) { self.with_mixer(|m| m.set_enabled(on)); }
+
+    /// Ticks or unticks an endpoint on the Mixer page.
+    pub fn set_mixer_picked(&self, id: &str, on: bool) { self.with_mixer(|m| m.set_picked(id, on)); }
+
+    /// An endpoint's volume (0 to 100): heard at once, saved when `save` (the slider let go).
+    pub fn set_mixer_volume(&self, id: &str, percent: i32, save: bool) {
+        if let Some(m) = self.media() {
+            m.mixer.set_volume(id, percent.clamp(0, 100), save);
+        }
+        if save {
+            self.mark();
+        }
+    }
+
+    /// The Mixer page's "Show disconnected devices" (`disabled` false) and "Show disabled devices".
+    pub fn set_mixer_filter(&self, disabled: bool, show: bool) {
+        self.save_ui("mixer filter", |ui| {
+            let hide = if disabled { &mut ui.mixer_hide_disabled } else { &mut ui.mixer_hide_disconnected };
+            let changed = *hide == show;
+            *hide = !show;
+            changed
         });
     }
 
@@ -638,6 +855,12 @@ impl Core {
         self.wake.notify_all();
         if let Some(rt) = lock(&self.runtime).take() {
             rt.stop();
+        }
+        // After the manager, so its last detach reached them: ducking restores the volume, the
+        // keep-alive and the mixer stop.
+        let media = lock(&self.media).take();
+        if let Some(m) = media {
+            m.stop();
         }
     }
 }

@@ -16,7 +16,7 @@ fn locales_dir() -> Option<PathBuf> {
     if installed.is_dir() {
         return Some(installed);
     }
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/WPods/locales");
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("locales");
     repo.is_dir().then_some(repo)
 }
 
