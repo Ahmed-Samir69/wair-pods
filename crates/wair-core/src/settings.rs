@@ -131,8 +131,6 @@ pub struct UiPrefs {
     pub dismissed_update: Option<String>,
     pub mixer_hide_disconnected: bool,
     pub mixer_hide_disabled: bool,
-    /// The battery percentage in the tray icon (issue #15); ours only, `None` means off.
-    pub tray_percent: Option<bool>,
     /// Connect a pair whose case opens nearby while it is connected elsewhere (issue #55); ours
     /// only, `None` means off.
     pub connect_on_case_open: Option<bool>,
@@ -150,7 +148,6 @@ impl Default for UiPrefs {
             dismissed_update: None,
             mixer_hide_disconnected: false,
             mixer_hide_disabled: false,
-            tray_percent: None,
             connect_on_case_open: None,
         }
     }
@@ -606,7 +603,6 @@ impl Reader {
             dismissed_update: Self::opt_string(o, "dismissedUpdate"),
             mixer_hide_disconnected: self.bool(o, "mixerHideDisconnected", false, "ui"),
             mixer_hide_disabled: self.bool(o, "mixerHideDisabled", false, "ui"),
-            tray_percent: self.opt_bool(o, "trayPercent", "ui"),
             connect_on_case_open: self.opt_bool(o, "connectOnCaseOpen", "ui"),
         }
     }
@@ -909,9 +905,6 @@ fn ui_json(u: &UiPrefs) -> Value {
         ("mixerHideDisabled".into(), u.mixer_hide_disabled.into()),
     ]);
     // Ours only: written once set, so the C# app's files round-trip.
-    if let Some(on) = u.tray_percent {
-        map.insert("trayPercent".into(), on.into());
-    }
     if let Some(on) = u.connect_on_case_open {
         map.insert("connectOnCaseOpen".into(), on.into());
     }

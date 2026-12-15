@@ -365,8 +365,6 @@
     "windows.casePopupDesc": "Show battery information when you open the case of AirPods already connected to this PC.",
     "windows.connectOnOpen": "Connect when the case opens",
     "windows.connectOnOpenDesc": "Opening the case of your AirPods near this PC connects them here, even when they're connected to another device.",
-    "windows.trayPercent": "Battery percentage in the tray",
-    "windows.trayPercentDesc": "Show the number inside the battery ring of the tray icon, where the icon is large enough.",
     "popup.openMain": "Open wair-pods",
     "popup.openMainHint": "Open wair-pods (Ctrl+O)",
     "popup.connectedA11y": "{name} connected. Battery information."

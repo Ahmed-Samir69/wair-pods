@@ -123,8 +123,6 @@ pub struct MixerView {
 pub struct Prefs {
     /// The case card for a pair connected here.
     pub case_popup: bool,
-    /// The battery percentage in the tray icon.
-    pub tray_percent: bool,
     /// Connect a pair whose case opens nearby.
     pub connect_on_open: bool,
     /// The heart-rate overlay (defaults while the file has none).
@@ -636,7 +634,6 @@ impl Core {
             let ui = &store.settings.ui;
             Prefs {
                 case_popup: ui.show_case_popup != Some(false),
-                tray_percent: ui.tray_percent == Some(true),
                 connect_on_open: ui.connect_on_case_open == Some(true),
                 heart_overlay: store.settings.heart_overlay.clone().unwrap_or_default(),
                 language: ui.language.clone(),
@@ -1116,14 +1113,6 @@ impl Core {
             let result = rt.connect(address);
             core.mark();
             log::info!("connect on case open: {result:?}");
-        });
-    }
-
-    pub fn set_tray_percent(&self, on: bool) {
-        self.save_ui("tray percent", |ui| {
-            let changed = ui.tray_percent != Some(on);
-            ui.tray_percent = Some(on);
-            changed
         });
     }
 

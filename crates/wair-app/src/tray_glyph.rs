@@ -4,9 +4,6 @@
 //! ring; the largest that fits the size is used, scaled so the ring's outer edge touches the
 //! icon's edges (Windows adds the tray padding). While the mic is live an orange dot sits at the
 //! top right, cut out of everything with a gap.
-//!
-//! Opt-in (issue #15): the percentage instead of the mark, from 20 px up (16 px is too small for
-//! two digits), in the colour of the arc. 100 keeps the mark: a full ring says it.
 
 use std::f32::consts::PI;
 use std::sync::OnceLock;
@@ -28,8 +25,6 @@ pub struct Glyph {
     /// 0 to 100; `None` draws the track only.
     pub level: Option<u8>,
     pub charging: bool,
-    /// The percentage inside the ring, where it fits.
-    pub percent: bool,
     /// The mic is live: the orange dot.
     pub mic: bool,
 }
@@ -158,47 +153,6 @@ fn paint(color: Color) -> Paint<'static> {
 
 fn stroke(width: f32) -> Stroke { Stroke { width, line_cap: LineCap::Round, ..Stroke::default() } }
 
-/// Each digit as strokes on a 2 x 4 grid (x right, y down), like a rounded LCD.
-const DIGITS: [&[&[(f32, f32)]]; 10] = [
-    &[&[(0.0, 0.0), (2.0, 0.0), (2.0, 4.0), (0.0, 4.0), (0.0, 0.0)]],
-    &[&[(0.4, 0.8), (1.3, 0.0), (1.3, 4.0)]],
-    &[&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0), (0.0, 4.0), (2.0, 4.0)]],
-    &[&[(0.0, 0.0), (2.0, 0.0), (2.0, 4.0), (0.0, 4.0)], &[(0.4, 2.0), (2.0, 2.0)]],
-    &[&[(0.0, 0.0), (0.0, 2.0), (2.0, 2.0)], &[(2.0, 0.0), (2.0, 4.0)]],
-    &[&[(2.0, 0.0), (0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 4.0), (0.0, 4.0)]],
-    &[&[(2.0, 0.0), (0.0, 0.0), (0.0, 4.0), (2.0, 4.0), (2.0, 2.0), (0.0, 2.0)]],
-    &[&[(0.0, 0.0), (2.0, 0.0), (2.0, 4.0)]],
-    &[&[(0.0, 0.0), (2.0, 0.0), (2.0, 4.0), (0.0, 4.0), (0.0, 0.0)], &[(0.0, 2.0), (2.0, 2.0)]],
-    &[&[(2.0, 2.0), (0.0, 2.0), (0.0, 0.0), (2.0, 0.0), (2.0, 4.0), (0.0, 4.0)]],
-];
-
-/// The level (0 to 99) centred in the ring.
-fn digits(pixmap: &mut Pixmap, g: &Ring, level: u8, color: Color, fit: Transform) {
-    let inner = g.r - g.w / 2.0;
-    let line = g.w * 0.72;
-    // The text box: tall enough to read, narrow enough for two digits inside the ring.
-    let h = inner * 0.92;
-    let cell = h / 4.0;
-    let gap = cell * 1.1;
-    let text = if level < 10 { vec![level] } else { vec![level / 10, level % 10] };
-    let width = text.len() as f32 * 2.0 * cell + (text.len() - 1) as f32 * gap;
-    let (x0, y0) = (g.c - width / 2.0, g.c - h / 2.0);
-    let mut pb = PathBuilder::new();
-    for (i, d) in text.iter().enumerate() {
-        let left = x0 + i as f32 * (2.0 * cell + gap);
-        for stroke in DIGITS[usize::from(*d)] {
-            for (j, (x, y)) in stroke.iter().enumerate() {
-                let (x, y) = (left + x * cell, y0 + y * cell);
-                if j == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
-            }
-        }
-    }
-    if let Some(path) = pb.finish() {
-        let s = Stroke { width: line, line_cap: LineCap::Round, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
-        pixmap.stroke_path(&path, &paint(color), &s, fit, None);
-    }
-}
-
 /// The icon at `size` px, as straight RGBA rows.
 pub fn render(glyph: Glyph, size: u32) -> Vec<u8> {
     let g = &RENDITIONS[match size {
@@ -232,13 +186,7 @@ pub fn render(glyph: Glyph, size: u32) -> Vec<u8> {
             pixmap.stroke_path(&path, &paint(color), &stroke(g.w), fit, None);
         }
     }
-    let number = glyph.level.filter(|&l| glyph.percent && on && size >= 20 && l < 100);
-    if let Some(level) = number {
-        let color = if glyph.charging { k.green } else if level < 10 { k.red } else { k.ink };
-        digits(&mut pixmap, g, level, color, fit);
-    } else {
-        draw_mark(&mut pixmap, g, if on { k.brand } else { k.faint }, fit);
-    }
+    draw_mark(&mut pixmap, g, if on { k.brand } else { k.faint }, fit);
     if on && glyph.mic {
         let (x, y, r) = g.dot;
         if let Some(hole) = PathBuilder::from_circle(x, y, r + g.gap) {
@@ -267,7 +215,7 @@ pub fn for_snapshot(snap: &Snapshot, light: bool) -> (Glyph, String) {
     let is_max = |address: u64| snap.pair(address).is_some_and(|p| popup::art_of(p.model.art) == "max");
     let attached = snap.attached.filter(|&a| snap.pair(a).is_some_and(|p| p.conn == Conn::Connected));
     let (Some(address), Some(live)) = (attached, snap.live.as_ref()) else {
-        return (Glyph { light, connected: false, level: None, charging: false, percent: false, mic: false }, t("status.notConnected"));
+        return (Glyph { light, connected: false, level: None, charging: false, mic: false }, t("status.notConnected"));
     };
     let shown = if live.headphone.percent.is_some() || is_max(address) {
         live.headphone
@@ -287,7 +235,7 @@ pub fn for_snapshot(snap: &Snapshot, light: bool) -> (Glyph, String) {
     };
     let charging = shown.status == BatteryStatus::Charging;
     let mic = snap.mic.status == wair_audio::pipeline::MicStatus::Live;
-    let glyph = Glyph { light, connected: true, level: shown.percent, charging, percent: snap.prefs.tray_percent, mic };
+    let glyph = Glyph { light, connected: true, level: shown.percent, charging, mic };
 
     let parts: Vec<String> = [("battery.left", live.left), ("battery.right", live.right), ("battery.case", live.case), ("battery.max", live.headphone)]
         .into_iter()
@@ -317,8 +265,8 @@ mod tests {
 
     #[test]
     fn every_size_renders_a_full_bitmap() {
-        for percent in [false, true] {
-            let glyph = Glyph { light: false, connected: true, level: Some(64), charging: false, percent, mic: percent };
+        for mic in [false, true] {
+            let glyph = Glyph { light: false, connected: true, level: Some(64), charging: false, mic };
             for size in SIZES {
                 let px = render(glyph, size);
                 assert_eq!(px.len(), (size * size * 4) as usize);
@@ -341,13 +289,10 @@ mod tests {
             ("charging40", true, Some(40), true),
             ("level30", true, Some(30), false),
         ];
-        let numbers = [("pct64", Some(64), false), ("pct7", Some(7), false), ("pct85c", Some(85), true), ("pct10", Some(10), false), ("pct23", Some(23), false), ("pct59", Some(59), false)];
         for light in [false, true] {
-            let all = cases.iter().map(|&(n, c, l, ch)| (n, c, l, ch, false))
-                .chain(numbers.iter().map(|&(n, l, ch)| (n, true, l, ch, true)));
-            for (name, connected, level, charging, percent) in all {
+            for &(name, connected, level, charging) in &cases {
                 for size in SIZES {
-                    let glyph = Glyph { light, connected, level, charging, percent, mic: name == "level64" };
+                    let glyph = Glyph { light, connected, level, charging, mic: name == "level64" };
                     let theme = if light { "light" } else { "dark" };
                     std::fs::write(dir.join(format!("{theme}-{name}-{size}.rgba")), render(glyph, size)).unwrap();
                 }
