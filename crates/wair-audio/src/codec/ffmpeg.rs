@@ -97,10 +97,11 @@ pub struct Ffmpeg {
 
 static LOADED: Mutex<Option<&'static Ffmpeg>> = Mutex::new(None);
 
-/// The FFmpeg DLLs, loaded on first use from the standard DLL search (the executable's folder
-/// first); an error when one is missing or lacks a function.
+/// The FFmpeg DLLs, loaded on first use from the app folder (`catalog::app_dir`: the executable's
+/// folder, or the native build's output for a debug build), else the standard DLL search; an error
+/// when one is missing or lacks a function.
 pub fn api() -> Result<&'static Ffmpeg, String> {
-    load(None)
+    load(crate::models::catalog::app_dir().ok().as_deref())
 }
 
 /// Loads the FFmpeg DLLs once per process, from `dir` or (None) the standard DLL search. Once loaded,
