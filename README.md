@@ -222,7 +222,7 @@ Supports AirPods (1st, 2nd and 3rd gen), AirPods 4 and 4 (ANC), AirPods 5, AirPo
 
 wair-pods is a modified version of [WPods](https://github.com/FPNDev/wpods) by fpndev (rimjoeh), released under the GPL-3.0. Almost all of the Bluetooth, audio and interface work comes from WPods; wair-pods adds the AirPods case popup, its own 3D device animations and its own identity. Fixes from WPods are merged in regularly.
 
-If wair-pods is useful to you, consider supporting the original author on [Ko-fi](https://ko-fi.com/fpndev): donations there buy the test AirPods that make both apps better ([receipts](https://github.com/FPNDev/wpods/discussions/5)).
+If wair-pods is useful to you, you can support both projects on Ko-fi: [fpndev](https://ko-fi.com/fpndev), the original author, whose donations buy the test AirPods that make both apps better ([receipts](https://github.com/FPNDev/wpods/discussions/5)), and [Yurcek](https://ko-fi.com/yurcek), who makes wair-pods.
 
 The 3D models behind the device animations are credited in [tools/device-renders/README.md](tools/device-renders/README.md).
 
