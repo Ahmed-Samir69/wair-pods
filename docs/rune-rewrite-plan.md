@@ -202,6 +202,29 @@ settings page (shortcut capture); with the service, the unsupported adapter and 
 popup and the notification stay solid: Acrylic (`windows-system-material`) does not build at the
 pinned Rune revision, and a lens needs a backdrop those transparent windows don't have.
 
+## Phases 4 to 6 progress (2026-12-15)
+
+All ported, checked by build, clippy and tests only: nothing below has run on real AirPods or the
+real adapter yet.
+
+| Piece | Where | Checked by |
+| --- | --- | --- |
+| DSP, enhancement chains, ONNX/DeepFilterNet/RNNoise/WebRTC stages, model catalog | `wair-audio::{dsp,enhance,models}` | tests, real DLLs from `.build\native\bin` |
+| AAC-ELD decoder, HD voice decoder/encoder (mSBC, CVSD, LC3) | `wair-audio::codec` | tests; LC3 round trip |
+| liblc3 1.1.3 vendored and built with `cc` (was in `wpods_native.dll`) | `crates/wair-audio/liblc3`, `build.rs` | LC3 tests |
+| Mixer engine, loopback (Rust WASAPI), ear pause, ducking, low-latency keep-alive | `wair-audio::{mixer,media}`, `wair-app::audio` | tests, demo snapshots |
+| Mic pipeline (`MicPipeline.cs`), virtual mic client (`VirtualMic.cs`) | `wair-audio::{pipeline,virtual_mic}` | 42 tests with fakes |
+| Mic UI: home group, Mic modes, Voice enhancement, HD voice, low mic latency, mic hotkeys | `wair-app::pages` | demo snapshots |
+| Jitter buffer (`jitter.cpp`) | `wair-core::jitter` | tests |
+| Service: HCI proxy, AVDTP hold, HD voice link, RFCOMM, HFP AG | `wair-service::{hci,rfcomm,hfp_ag}` | byte-exact tests |
+| Service host, CLI, log, pipes, updater, session launcher, WinUSB, usbip, radio driver | `wair-service` | tests (pipes end to end) |
+| Engine, radio link, virtual mic device | `wair-service::{engine,radio_link,mic_device}` | tests with fake platform/device |
+| Installer without .NET/WebView2, upgrade from the C# install by `--stop` handover | `installer/wair-pods.iss`, `build.ps1` | ISCC compile on a dummy tree |
+| Icon, version info, manifest | `build.rs` of app and service | exe properties |
+
+`wpods_native.dll` is no longer used by anything. Left: the live swap of the service (needs the
+user's go-ahead and the adapter), removing the C#, C++ helper and TypeScript code, new screenshots.
+
 ## Risks
 
 - **Service rewrite (phase 5):** timing-sensitive Bluetooth and USB code with no tests. Mitigation:
