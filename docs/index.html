@@ -93,9 +93,7 @@
 
     /* ---------- hero: the words on the left, the nearby popup arriving on the right ---------- */
     .hero { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: clamp(36px, 5vw, 80px); align-items: center; min-height: max(640px, calc(100svh - 60px)); padding: clamp(28px, 5vh, 56px) 0 clamp(36px, 6vh, 64px); }
-    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); }
-    .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
-    h1 { margin-top: 20px; font-weight: 600; font-size: clamp(46px, 5.3vw, 78px); line-height: 0.98; letter-spacing: -0.045em; }
+    h1 { font-weight: 600; font-size: clamp(46px, 5.3vw, 78px); line-height: 0.98; letter-spacing: -0.045em; }
     h1 .blue, h2 .blue { color: var(--blue); }
     .lead { margin-top: 24px; max-width: 31em; font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); }
 
@@ -191,7 +189,6 @@
       .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; text-align: center; padding-top: clamp(24px, 4vh, 56px); gap: 0; justify-items: center; }
       .hero-copy { display: contents; }
       .hero-copy > *, .scene-wrap { width: min(640px, 100%); }
-      .hero-copy .eyebrow { width: auto; }
       .scene-wrap { width: min(520px, 100%); margin-top: 56px; }
       @media (max-width: 640px) {
         .scene-wrap { order: 1; margin-top: 28px; }
@@ -349,6 +346,7 @@
     .key kbd { display: inline-flex; gap: 4px; }
     .key kbd kbd { min-width: 34px; height: 32px; padding: 0 9px; display: inline-grid; place-items: center; font: 600 13px/1 var(--font); color: var(--ink); background: var(--cell); border-radius: 8px; box-shadow: 0 0 0 1px var(--sep) inset, 0 2px 0 var(--sep); }
     .note-img { width: min(420px, 100%); justify-self: center; }
+    .note-img img { width: 100%; height: auto; }
     .hk { display: grid; gap: 20px; justify-items: center; }
     @media (max-width: 860px) {
       .row { grid-template-columns: 1fr; }
@@ -481,7 +479,6 @@
     <!-- ======================= hero ======================= -->
     <div class="hero wrap">
       <div class="hero-copy">
-        <span class="eyebrow up">Free · Open source · Windows 10 and 11</span>
         <h1 class="up" style="--i:1">Your AirPods,<br /> <span class="blue">at home</span> on Windows.</h1>
         <p class="lead up" style="--i:2">A free, open-source app that brings your AirPods' features to Windows 10 and 11. Battery, noise control, stereo sound with the mic on, mic modes and a popup when your AirPods are near.</p>
 
