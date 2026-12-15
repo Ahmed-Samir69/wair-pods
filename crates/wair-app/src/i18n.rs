@@ -75,6 +75,13 @@ pub fn tf(key: &str, vars: &[(&str, &str)]) -> String {
     }
 }
 
+/// `items` joined as the interface language writes a list ("a, b e c"), as the TS interface's
+/// `Intl.ListFormat` did.
+pub fn list(items: &[String]) -> String {
+    let code = LOCALE.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.code.clone()).unwrap_or_default();
+    wair_win::language::join_list(if code.is_empty() { "en-US" } else { &code }, items)
+}
+
 /// The interface language writes decimals with a comma (its CLDR decimal mark), as the TS
 /// interface's `Intl.NumberFormat` did.
 pub fn decimal_comma() -> bool {

@@ -11,7 +11,7 @@ use wair_core::settings::{Capabilities, HotkeyConfig, Shortcut};
 use super::{foot, group_with, switch_row, texts};
 use crate::backend::{Pair, Prefs};
 use crate::hotkeys::{self, ALT, CTRL, SHIFT, Status, WIN};
-use crate::i18n::{t, tf};
+use crate::i18n::{list, t, tf};
 use crate::ui::{self, Pal, blue, label, surface};
 use crate::{State, command};
 
@@ -100,7 +100,7 @@ fn action_name(action: &str) -> String {
     action.to_string()
 }
 
-fn names(actions: &[&str]) -> String { actions.iter().map(|a| action_name(a)).collect::<Vec<_>>().join(", ") }
+fn names(actions: &[&str]) -> String { list(&actions.iter().map(|a| action_name(a)).collect::<Vec<_>>()) }
 
 /// Same setting, or noise control with a mic mode (the AirPods' chime would hide the mic mode's sound).
 fn clash(a: &str, b: &str) -> bool { a == b || matches!((a, b), ("noise", "mic") | ("mic", "noise")) }
@@ -134,21 +134,30 @@ fn key_cap(vk: i32) -> Option<String> {
         0x28 => Some("↓".into()),
         0x2D => named("key.insert"),
         0x2E => named("key.delete"),
-        // The US layout's characters for the punctuation keys.
-        0xBA => Some(";".into()),
-        0xBB => Some("=".into()),
-        0xBC => Some(",".into()),
-        0xBD => Some("-".into()),
-        0xBE => Some(".".into()),
-        0xBF => Some("/".into()),
-        0xC0 => Some("`".into()),
-        0xDB => Some("[".into()),
-        0xDC => Some("\\".into()),
-        0xDD => Some("]".into()),
-        0xDE => Some("'".into()),
-        0xE2 => Some("<".into()),
+        // Punctuation keys show what they type in the active layout, as the C# host reported it;
+        // the US layout's characters where the layout types none.
+        0xBA..=0xC0 | 0xDB..=0xDF | 0xE2 => wair_win::keyboard::key_char(vk).map(String::from).or_else(|| us_punctuation(vk).map(String::from)),
         _ => None,
     }
+}
+
+/// The US layout's character for a punctuation key.
+fn us_punctuation(vk: i32) -> Option<&'static str> {
+    Some(match vk {
+        0xBA => ";",
+        0xBB => "=",
+        0xBC => ",",
+        0xBD => "-",
+        0xBE => ".",
+        0xBF => "/",
+        0xC0 => "`",
+        0xDB => "[",
+        0xDC => "\\",
+        0xDD => "]",
+        0xDE => "'",
+        0xE2 => "<",
+        _ => return None,
+    })
 }
 
 /// Modifier caps in Windows' order: Win, Ctrl, Alt, Shift.
@@ -177,8 +186,8 @@ fn mods_of(m: Mods) -> i32 {
     (if m.alt { ALT } else { 0 }) | (if m.ctrl { CTRL } else { 0 }) | (if m.shift { SHIFT } else { 0 }) | (if m.logo { WIN } else { 0 })
 }
 
-/// The virtual-key code RegisterHotKey takes: letters and digits as the layout types them, the
-/// rest by where the key sits.
+/// The virtual-key code RegisterHotKey takes, in the active layout: letters and digits as the layout
+/// types them, punctuation by where the key sits.
 fn vk_of(key: &Key, tx: &Tx) -> Option<i32> {
     if let Some(c) = tx.key_base().filter(char::is_ascii_alphanumeric) {
         return Some(c.to_ascii_uppercase() as i32);
@@ -220,18 +229,20 @@ fn vk_of(key: &Key, tx: &Tx) -> Option<i32> {
         K::NumpadSubtract => 0x6D,
         K::NumpadDecimal => 0x6E,
         K::NumpadDivide => 0x6F,
-        K::Semicolon => 0xBA,
-        K::Equal => 0xBB,
-        K::Comma => 0xBC,
-        K::Minus => 0xBD,
-        K::Period => 0xBE,
-        K::Slash => 0xBF,
-        K::Backquote => 0xC0,
-        K::BracketLeft => 0xDB,
-        K::Backslash => 0xDC,
-        K::BracketRight => 0xDD,
-        K::Quote => 0xDE,
-        K::IntlBackslash => 0xE2,
+        // Punctuation: the layout's virtual key for the key's place (scan code), which is what
+        // RegisterHotKey and the C# app's settings use.
+        K::Semicolon => return wair_win::keyboard::virtual_key(0x27),
+        K::Equal => return wair_win::keyboard::virtual_key(0x0D),
+        K::Comma => return wair_win::keyboard::virtual_key(0x33),
+        K::Minus => return wair_win::keyboard::virtual_key(0x0C),
+        K::Period => return wair_win::keyboard::virtual_key(0x34),
+        K::Slash => return wair_win::keyboard::virtual_key(0x35),
+        K::Backquote => return wair_win::keyboard::virtual_key(0x29),
+        K::BracketLeft => return wair_win::keyboard::virtual_key(0x1A),
+        K::Backslash => return wair_win::keyboard::virtual_key(0x2B),
+        K::BracketRight => return wair_win::keyboard::virtual_key(0x1B),
+        K::Quote => return wair_win::keyboard::virtual_key(0x28),
+        K::IntlBackslash => return wair_win::keyboard::virtual_key(0x56),
         _ => return None,
     };
     Some(vk)

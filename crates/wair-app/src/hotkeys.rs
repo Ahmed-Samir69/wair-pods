@@ -129,9 +129,14 @@ pub fn plan(bindings: &[(&'static str, Shortcut)]) -> (Vec<Binding>, Vec<(&'stat
 }
 
 /// The accelerator Rune parses for a Win32 shortcut, if it has a name for the key.
-pub fn accelerator(s: Shortcut) -> Option<String> {
+pub fn accelerator(s: Shortcut) -> Option<String> { accelerator_in(s, wair_win::keyboard::scan_code) }
+
+/// Rune names a key by where it sits (its US name) and registers the key there, so letters,
+/// digits and punctuation, which move with the layout, go through `scan_of`: the scan code of
+/// the key that types the virtual key in the active layout (on AZERTY, A is the US Q key).
+fn accelerator_in(s: Shortcut, scan_of: impl Fn(i32) -> Option<u32>) -> Option<String> {
     let key = match s.vk {
-        0x41..=0x5A | 0x30..=0x39 => char::from(u8::try_from(s.vk).ok()?).to_ascii_lowercase().to_string(),
+        0x41..=0x5A | 0x30..=0x39 | 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2 => place_name(scan_of(s.vk)?)?.to_string(),
         0x70..=0x87 => format!("f{}", s.vk - 0x6F),
         0x08 => "backspace".into(),
         0x09 => "tab".into(),
@@ -149,17 +154,6 @@ pub fn accelerator(s: Shortcut) -> Option<String> {
         0x2C => "printscreen".into(),
         0x2D => "insert".into(),
         0x2E => "delete".into(),
-        0xBA => "semicolon".into(),
-        0xBB => "equal".into(),
-        0xBC => "comma".into(),
-        0xBD => "minus".into(),
-        0xBE => "period".into(),
-        0xBF => "slash".into(),
-        0xC0 => "backquote".into(),
-        0xDB => "bracketleft".into(),
-        0xDC => "backslash".into(),
-        0xDD => "bracketright".into(),
-        0xDE => "quote".into(),
         _ => return None,
     };
     let mut parts: Vec<&str> = [(CTRL, "ctrl"), (ALT, "alt"), (SHIFT, "shift"), (WIN, "super")]
@@ -169,6 +163,34 @@ pub fn accelerator(s: Shortcut) -> Option<String> {
         .collect();
     parts.push(&key);
     Some(parts.join("+"))
+}
+
+/// Rune's name for the key at a scan code, for the keys that move with the layout.
+fn place_name(scan: u32) -> Option<&'static str> {
+    const ROW_Q: [&str; 10] = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"];
+    const ROW_A: [&str; 9] = ["a", "s", "d", "f", "g", "h", "j", "k", "l"];
+    const ROW_Z: [&str; 7] = ["z", "x", "c", "v", "b", "n", "m"];
+    const DIGITS: [&str; 10] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    let at = |row: &[&'static str], first: u32| row.get(usize::try_from(scan.checked_sub(first)?).ok()?).copied();
+    Some(match scan {
+        0x02..=0x0B => at(&DIGITS, 0x02)?,
+        0x10..=0x19 => at(&ROW_Q, 0x10)?,
+        0x1E..=0x26 => at(&ROW_A, 0x1E)?,
+        0x2C..=0x32 => at(&ROW_Z, 0x2C)?,
+        0x0C => "minus",
+        0x0D => "equal",
+        0x1A => "bracketleft",
+        0x1B => "bracketright",
+        0x27 => "semicolon",
+        0x28 => "quote",
+        0x29 => "backquote",
+        0x2B => "backslash",
+        0x33 => "comma",
+        0x34 => "period",
+        0x35 => "slash",
+        // The key between left Shift and Z (0x56) has no name in Rune: it cannot be registered.
+        _ => return None,
+    })
 }
 
 // ---- registration ------------------------------------------------------------------------------
@@ -747,15 +769,61 @@ mod tests {
         assert_eq!(status, [("window.toggle", Status::Reserved)]);
     }
 
+    /// The US layout's scan codes for the keys these tests use.
+    fn us(vk: i32) -> Option<u32> {
+        Some(match vk {
+            0x41 => 0x1E,
+            0x4E => 0x31,
+            0x51 => 0x10,
+            0x37 => 0x08,
+            0x30 => 0x0B,
+            0xBA => 0x27,
+            0xDE => 0x28,
+            0xC0 => 0x29,
+            0xE2 => 0x56,
+            _ => return None,
+        })
+    }
+
     #[test]
     fn accelerators_name_rune_keys() {
-        assert_eq!(accelerator(NC).as_deref(), Some("alt+super+n"));
-        assert_eq!(accelerator(Shortcut { vk: 0x71, mods: CTRL | SHIFT }).as_deref(), Some("ctrl+shift+f2"));
-        assert_eq!(accelerator(Shortcut { vk: 0x37, mods: ALT }).as_deref(), Some("alt+7"));
-        assert_eq!(accelerator(Shortcut { vk: 0xFF, mods: ALT }), None);
-        for vk in [0x41, 0x30, 0x70, 0x20, 0x25, 0xBA, 0xDE] {
-            let a = accelerator(Shortcut { vk, mods: CTRL | ALT }).unwrap();
+        assert_eq!(accelerator_in(NC, us).as_deref(), Some("alt+super+n"));
+        assert_eq!(accelerator_in(Shortcut { vk: 0x71, mods: CTRL | SHIFT }, us).as_deref(), Some("ctrl+shift+f2"));
+        assert_eq!(accelerator_in(Shortcut { vk: 0x37, mods: ALT }, us).as_deref(), Some("alt+7"));
+        assert_eq!(accelerator_in(Shortcut { vk: 0xFF, mods: ALT }, us), None);
+        // Rune has no name for the key next to left Shift.
+        assert_eq!(accelerator_in(Shortcut { vk: 0xE2, mods: ALT }, us), None);
+        for vk in [0x41, 0x30, 0x70, 0x20, 0x25, 0xBA, 0xDE, 0xC0] {
+            let a = accelerator_in(Shortcut { vk, mods: CTRL | ALT }, us).unwrap();
             assert!(a.parse::<rune::Shortcut>().is_ok(), "{a}");
         }
+    }
+
+    #[test]
+    fn accelerators_follow_the_layout() {
+        // AZERTY: A is typed by the US Q key; the Italian ò (VK_OEM_3) sits on the US ; key.
+        let azerty = |vk: i32| match vk {
+            0x41 => Some(0x10),
+            _ => us(vk),
+        };
+        assert_eq!(accelerator_in(Shortcut { vk: 0x41, mods: CTRL }, azerty).as_deref(), Some("ctrl+q"));
+        let italian = |vk: i32| match vk {
+            0xC0 => Some(0x27),
+            _ => us(vk),
+        };
+        assert_eq!(accelerator_in(Shortcut { vk: 0xC0, mods: CTRL }, italian).as_deref(), Some("ctrl+semicolon"));
+        // A virtual key no key of the layout types is not registered.
+        assert_eq!(accelerator_in(Shortcut { vk: 0xDF, mods: CTRL }, us), None);
+    }
+
+    #[test]
+    fn place_names_cover_the_moving_keys() {
+        assert_eq!(place_name(0x02), Some("1"));
+        assert_eq!(place_name(0x0B), Some("0"));
+        assert_eq!(place_name(0x19), Some("p"));
+        assert_eq!(place_name(0x26), Some("l"));
+        assert_eq!(place_name(0x32), Some("m"));
+        assert_eq!(place_name(0x56), None);
+        assert_eq!(place_name(0x01), None);
     }
 }

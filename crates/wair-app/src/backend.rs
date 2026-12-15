@@ -550,7 +550,9 @@ impl Core {
         let Some(rt) = self.runtime() else { return Snapshot::default() };
         let session = rt.manager.session();
         let attached = session.as_ref().map(|s| s.address());
-        let offers = rt.nearby.offers();
+        let service = self.service_view();
+        // No nearby offers while the adapter cannot be used; the service's state change brings them back.
+        let offers = if service.adapter_unsupported() { Vec::new() } else { rt.nearby.offers() };
         let pairs: Vec<Pair> = rt
             .manager
             .devices()
@@ -660,7 +662,6 @@ impl Core {
         drop(case);
         let mixer = self.mixer_view();
         let mic = self.mic_view();
-        let service = self.service_view();
         Snapshot { pairs, attached, live, offers, case: case_card, prefs, mixer, mic, service }
     }
 

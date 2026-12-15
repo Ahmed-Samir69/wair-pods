@@ -15,7 +15,8 @@
 //! - [`service_status`]: the service's state and updates over `WPods.Service`, and the app's commands.
 //! - [`sound`]: short sounds on the default output, for the hotkeys.
 //! - [`runtime`]: link, connection manager, nearby logic and BLE scan wired together for the app.
-//! - [`language`]: the user's Windows display language, to pick a translation.
+//! - [`language`]: the user's Windows display language, to pick a translation; lists joined as it writes them.
+//! - [`keyboard`]: the active keyboard layout, for the hotkeys' keys and keycaps.
 
 #![cfg(windows)]
 
@@ -27,6 +28,7 @@ pub mod bluetooth;
 mod com;
 pub mod default_output;
 pub mod dpapi;
+pub mod keyboard;
 pub mod language;
 pub mod link;
 pub mod pipe;
