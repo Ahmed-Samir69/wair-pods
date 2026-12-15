@@ -2,8 +2,8 @@
 //! from 12 o'clock clockwise with round caps (green while charging), and wair-pods' mark inside,
 //! so the icon reads as this app among the others. Each rendition (16, 20, 24, 32 px) has its own
 //! ring; the largest that fits the size is used, scaled so the ring's outer edge touches the
-//! icon's edges (Windows adds the tray padding). The microphone dot waits for the virtual mic
-//! (phase 4).
+//! icon's edges (Windows adds the tray padding). While the mic is live an orange dot sits at the
+//! top right, cut out of everything with a gap.
 //!
 //! Opt-in (issue #15): the percentage instead of the mark, from 20 px up (16 px is too small for
 //! two digits), in the colour of the arc. 100 keeps the mark: a full ring says it.
@@ -12,7 +12,7 @@ use std::f32::consts::PI;
 use std::sync::OnceLock;
 
 use rune::TrayIcon;
-use tiny_skia::{Color, FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{BlendMode, Color, FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::backend::{Conn, Snapshot};
 use crate::i18n::{t, tf};
@@ -30,20 +30,25 @@ pub struct Glyph {
     pub charging: bool,
     /// The percentage inside the ring, where it fits.
     pub percent: bool,
+    /// The mic is live: the orange dot.
+    pub mic: bool,
 }
 
-/// A rendition's ring: centre, radius and stroke width in its own pixels.
+/// A rendition's ring: centre, radius and stroke width in its own pixels; the mic dot's centre,
+/// radius and the gap cut around it (`TrayIconRenderer.cs`).
 struct Ring {
     c: f32,
     r: f32,
     w: f32,
+    dot: (f32, f32, f32),
+    gap: f32,
 }
 
 const RENDITIONS: [Ring; 4] = [
-    Ring { c: 8.0, r: 6.75, w: 1.5 },
-    Ring { c: 10.0, r: 8.5, w: 1.75 },
-    Ring { c: 12.0, r: 10.25, w: 2.0 },
-    Ring { c: 16.0, r: 13.75, w: 2.5 },
+    Ring { c: 8.0, r: 6.75, w: 1.5, dot: (13.5, 2.5, 2.0), gap: 1.0 },
+    Ring { c: 10.0, r: 8.5, w: 1.75, dot: (16.75, 3.25, 2.5), gap: 1.0 },
+    Ring { c: 12.0, r: 10.25, w: 2.0, dot: (20.0, 4.0, 3.0), gap: 1.25 },
+    Ring { c: 16.0, r: 13.75, w: 2.5, dot: (26.75, 5.25, 4.0), gap: 1.5 },
 ];
 
 /// The mark's longer side, as a share of the space inside the ring.
@@ -57,14 +62,16 @@ struct Palette {
     red: Color,
     /// The mark: the app icon's blue.
     brand: Color,
+    /// The mic dot.
+    orange: Color,
 }
 
 fn palette(light: bool) -> Palette {
     let c = Color::from_rgba8;
     if light {
-        Palette { ink: c(0x1B, 0x1B, 0x1B, 255), track: c(0, 0, 0, 41), faint: c(0, 0, 0, 107), green: c(0x24, 0x8A, 0x3D, 255), red: c(0xD7, 0x00, 0x15, 255), brand: c(0x00, 0x7A, 0xFF, 255) }
+        Palette { ink: c(0x1B, 0x1B, 0x1B, 255), track: c(0, 0, 0, 41), faint: c(0, 0, 0, 107), green: c(0x24, 0x8A, 0x3D, 255), red: c(0xD7, 0x00, 0x15, 255), brand: c(0x00, 0x7A, 0xFF, 255), orange: c(0xC9, 0x34, 0x00, 255) }
     } else {
-        Palette { ink: c(255, 255, 255, 255), track: c(255, 255, 255, 61), faint: c(255, 255, 255, 128), green: c(0x30, 0xD1, 0x58, 255), red: c(0xFF, 0x45, 0x3A, 255), brand: c(0x0A, 0x84, 0xFF, 255) }
+        Palette { ink: c(255, 255, 255, 255), track: c(255, 255, 255, 61), faint: c(255, 255, 255, 128), green: c(0x30, 0xD1, 0x58, 255), red: c(0xFF, 0x45, 0x3A, 255), brand: c(0x0A, 0x84, 0xFF, 255), orange: c(0xFF, 0x9F, 0x0A, 255) }
     }
 }
 
@@ -232,6 +239,17 @@ pub fn render(glyph: Glyph, size: u32) -> Vec<u8> {
     } else {
         draw_mark(&mut pixmap, g, if on { k.brand } else { k.faint }, fit);
     }
+    if on && glyph.mic {
+        let (x, y, r) = g.dot;
+        if let Some(hole) = PathBuilder::from_circle(x, y, r + g.gap) {
+            let mut clear = paint(Color::BLACK);
+            clear.blend_mode = BlendMode::Clear;
+            pixmap.fill_path(&hole, &clear, FillRule::Winding, fit, None);
+        }
+        if let Some(dot) = PathBuilder::from_circle(x, y, r) {
+            pixmap.fill_path(&dot, &paint(k.orange), FillRule::Winding, fit, None);
+        }
+    }
     pixmap.take_demultiplied()
 }
 
@@ -249,7 +267,7 @@ pub fn for_snapshot(snap: &Snapshot, light: bool) -> (Glyph, String) {
     let is_max = |address: u64| snap.pair(address).is_some_and(|p| popup::art_of(p.model.art) == "max");
     let attached = snap.attached.filter(|&a| snap.pair(a).is_some_and(|p| p.conn == Conn::Connected));
     let (Some(address), Some(live)) = (attached, snap.live.as_ref()) else {
-        return (Glyph { light, connected: false, level: None, charging: false, percent: false }, t("status.notConnected"));
+        return (Glyph { light, connected: false, level: None, charging: false, percent: false, mic: false }, t("status.notConnected"));
     };
     let shown = if live.headphone.percent.is_some() || is_max(address) {
         live.headphone
@@ -268,7 +286,8 @@ pub fn for_snapshot(snap: &Snapshot, light: bool) -> (Glyph, String) {
         }
     };
     let charging = shown.status == BatteryStatus::Charging;
-    let glyph = Glyph { light, connected: true, level: shown.percent, charging, percent: snap.prefs.tray_percent };
+    let mic = snap.mic.status == wair_audio::pipeline::MicStatus::Live;
+    let glyph = Glyph { light, connected: true, level: shown.percent, charging, percent: snap.prefs.tray_percent, mic };
 
     let parts: Vec<String> = [("battery.left", live.left), ("battery.right", live.right), ("battery.case", live.case), ("battery.max", live.headphone)]
         .into_iter()
@@ -299,7 +318,7 @@ mod tests {
     #[test]
     fn every_size_renders_a_full_bitmap() {
         for percent in [false, true] {
-            let glyph = Glyph { light: false, connected: true, level: Some(64), charging: false, percent };
+            let glyph = Glyph { light: false, connected: true, level: Some(64), charging: false, percent, mic: percent };
             for size in SIZES {
                 let px = render(glyph, size);
                 assert_eq!(px.len(), (size * size * 4) as usize);
@@ -328,7 +347,7 @@ mod tests {
                 .chain(numbers.iter().map(|&(n, l, ch)| (n, true, l, ch, true)));
             for (name, connected, level, charging, percent) in all {
                 for size in SIZES {
-                    let glyph = Glyph { light, connected, level, charging, percent };
+                    let glyph = Glyph { light, connected, level, charging, percent, mic: name == "level64" };
                     let theme = if light { "light" } else { "dark" };
                     std::fs::write(dir.join(format!("{theme}-{name}-{size}.rgba")), render(glyph, size)).unwrap();
                 }

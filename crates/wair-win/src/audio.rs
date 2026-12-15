@@ -9,8 +9,9 @@ use std::ptr;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_ContainerId;
 use windows::Win32::Foundation::ERROR_NOT_FOUND;
 use windows::Win32::Media::Audio::{
-    AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_SHAREMODE_SHARED, DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_UNPLUGGED,
-    IAudioClient, IDeviceTopology, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eAll, eConsole, eRender,
+    AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_SHAREMODE_SHARED, AudioSessionStateActive, DEVICE_STATE, DEVICE_STATE_ACTIVE,
+    DEVICE_STATE_UNPLUGGED, IAudioClient, IAudioSessionManager2, IDeviceTopology, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eAll,
+    eCapture, eConsole, eRender,
 };
 use windows::Win32::Media::KernelStreaming::{
     IKsControl, KSIDENTIFIER, KSIDENTIFIER_0_0, KSPROPERTY_BTAUDIO, KSPROPERTY_ONESHOT_DISCONNECT, KSPROPERTY_ONESHOT_RECONNECT,
@@ -56,6 +57,31 @@ pub fn is_default_output(address: u64) -> io::Result<bool> {
     };
     let Some(container) = container_of(&endpoint) else { return Ok(false) };
     Ok(bluetooth::container_id(address).is_some_and(|c| same(&container, &c)))
+}
+
+/// Some app records from one of the pair's active microphone endpoints (its Hands-Free mic): an
+/// audio session on it is active. The app's own capture of the virtual mic is not on these.
+pub fn hands_free_mic_in_use(address: u64) -> io::Result<bool> {
+    let Some(container) = bluetooth::container_id(address) else { return Ok(false) };
+    let devices = enumerator().map_err(other)?;
+    // SAFETY: COM calls on live objects.
+    unsafe {
+        let endpoints = devices.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE).map_err(other)?;
+        for i in 0..endpoints.GetCount().map_err(other)? {
+            let Ok(endpoint) = endpoints.Item(i) else { continue };
+            if !container_of(&endpoint).is_some_and(|c| same(&c, &container)) {
+                continue;
+            }
+            let Ok(manager) = endpoint.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+            let Ok(sessions) = manager.GetSessionEnumerator() else { continue };
+            for j in 0..sessions.GetCount().unwrap_or(0) {
+                if sessions.GetSession(j).and_then(|s| s.GetState()).is_ok_and(|state| state == AudioSessionStateActive) {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Asks Windows to connect the pair's audio (A2DP and Hands-Free): pages it.
@@ -203,5 +229,6 @@ mod tests {
         println!("default output: {:?}", is_default_output(address));
         println!("filters: {:?}", filters(&enumerator().unwrap(), address));
         println!("render format: {:?}", check_render_format(address));
+        println!("hands-free mic in use: {:?}", hands_free_mic_in_use(address));
     }
 }

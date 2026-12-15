@@ -147,6 +147,9 @@ icon16!(MEDIA_ASSIST, r#"<path d="M5.25 12V3.5l7-1.5V10.5" fill="none" stroke="c
 icon16!(BLUETOOTH, r#"<path d="M4.5 5.25l7 5.5L8 13.75V2.25l3.5 3-7 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
 icon16!(MIXER, r#"<path d="M4 2.5v11M8 2.5v11M12 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="10" r="1.75" fill="currentColor"/><circle cx="8" cy="5.5" r="1.75" fill="currentColor"/><circle cx="12" cy="8.75" r="1.75" fill="currentColor"/>"#);
 icon16!(LATENCY, r#"<circle cx="8" cy="9" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 9V6.25M6.5 1.75h3M12.1 4.6l1.15-1.15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(MIC, r#"<rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.25 7.75a4.75 4.75 0 0 0 9.5 0M8 12.5v1.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(MIC_VOICE, r#"<path d="M8 3.5v9M5.5 5.75v4.5M10.5 5.75v4.5M3 7.5v1M13 7.5v1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
+icon16!(MIC_WIDE, r#"<path d="M2.5 5v6M5.25 3.25v9.5M8 5v6M10.75 3.25v9.5M13.5 5v6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
 icon16!(WARN16, r#"<path d="M7.13 2.6a1 1 0 0 1 1.74 0l5.4 9.4a1 1 0 0 1-.87 1.5H2.6a1 1 0 0 1-.87-1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 6.25v3M8 11.25v.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#);
 
 icon_svg!(CLOSE, r#"<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
@@ -220,6 +223,13 @@ pub fn battery(name: &str, pct: u8, charging: bool, glyph: &'static Icon, p: &Pa
 pub fn spinner(c: Color) -> El {
     el().size(16.0, 16.0)
         .shape(Shape::new().stroke(arc(8.0, 6.5, 0.0, PI * 1.45), 2.2, c))
+        .looping(LoopSpec::rotation(0.9))
+}
+
+/// The spinner at chip size (12 points).
+pub fn small_spinner(c: Color) -> El {
+    el().size(12.0, 12.0)
+        .shape(Shape::new().stroke(arc(6.0, 4.75, 0.0, PI * 1.45), 1.75, c))
         .looping(LoopSpec::rotation(0.9))
 }
 

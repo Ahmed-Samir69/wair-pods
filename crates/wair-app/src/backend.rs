@@ -5,9 +5,9 @@
 //! the snapshot dirty; one thread builds it 40 ms later and hands it to the windows. Commands that
 //! block (connect, disconnect, AAP writes) run on their own threads.
 //!
-//! The audio helpers ([`crate::audio`]: mixer, ear pause, ducking, low-latency keep-alive) are
-//! created before the connection manager starts and fed its attach, detach, device and session
-//! events, as `Program.cs` wires them; they stop with the core.
+//! The audio helpers ([`crate::audio`]: mic pipeline, mixer, ear pause, ducking, low-latency
+//! keep-alive) are created before the connection manager starts and fed its attach, detach, device
+//! and session events, as `Program.cs` wires them; they stop with the core.
 
 use std::io;
 use std::path::PathBuf;
@@ -22,11 +22,12 @@ use wair_core::models::{self, AirPodsModel};
 use wair_core::nearby::{CaseAdvertisement, NearbyEvent, NearbyOffer, OfferState};
 use wair_core::profile::Profile;
 use wair_audio::mixer::{MixerFlow, MixerState};
+use wair_audio::pipeline::MicStatus;
 use wair_core::session::{Event, Session, Timings};
-use wair_core::settings::{Capabilities, HostSettings, MicSide, SettingsStore};
+use wair_core::settings::{Capabilities, HostSettings, MicConfig, MicMode, MicSide, SettingsStore};
 use wair_win::runtime::{AppEvent, Connected, Runtime};
 
-use crate::audio::Media;
+use crate::audio::{Media, MicLoading};
 use crate::case_popup::CasePopup;
 
 /// How a pair stands, for its status line.
@@ -58,6 +59,37 @@ pub struct Pair {
     pub low_latency: bool,
     /// `HostSettings.duck_percent`: media volume during a conversation, in percent (10 to 90).
     pub duck_percent: i32,
+    /// `HostSettings.low_latency_mic`: the mic streams all the time.
+    pub low_latency_mic: bool,
+    /// `HostSettings.mic_mode`, as saved (the mic config may have turned it off).
+    pub mic_mode: MicMode,
+    /// `HostSettings.hd_voice`, as saved; it applies only to a pair without the stereo mic.
+    pub hd_voice: bool,
+}
+
+impl Pair {
+    /// HD voice is offered: the pair has no stereo mic stream.
+    pub fn hd_voice_offered(&self) -> bool { !self.stereo_mic }
+
+    /// HD voice runs for the pair: offered and turned on.
+    pub fn hd_voice_on(&self) -> bool { self.hd_voice_offered() && self.hd_voice }
+
+    /// The pair's mic comes through wair-pods: its stereo stream, or HD voice.
+    pub fn mic_processed(&self) -> bool { self.stereo_mic || self.hd_voice_on() }
+}
+
+/// The mic pipeline and the mic settings (`TrayApp.SendMic`, the `micStage` messages).
+#[derive(Clone, Debug)]
+pub struct MicView {
+    pub status: MicStatus,
+    /// A Problem's cause ("M1", "M2", "M5", "M6").
+    pub fault: Option<&'static str>,
+    pub config: MicConfig,
+    pub loading: MicLoading,
+}
+
+impl Default for MicView {
+    fn default() -> Self { Self { status: MicStatus::NotActive, fault: None, config: MicConfig::default(), loading: MicLoading::default() } }
 }
 
 /// One endpoint on the Mixer page.
@@ -174,6 +206,7 @@ pub struct Snapshot {
     pub case: Option<(CaseAdvertisement, u64)>,
     pub prefs: Prefs,
     pub mixer: MixerView,
+    pub mic: MicView,
 }
 
 impl Snapshot {
@@ -191,6 +224,12 @@ pub enum Toast {
     NoResponse,
     /// Windows refused the low-latency keep-alive's sound.
     LowLatencyFailed,
+    /// The mic became a Problem while an app captures; its fault code.
+    MicFailed(Option<&'static str>),
+    /// A mic model or enhancement failed to load ("M4" file missing or damaged, "M0").
+    MicModelFailed(Option<&'static str>),
+    /// A running mic stage failed and was dropped (M3).
+    MicModeStopped,
 }
 
 type Sink = Box<dyn Fn(&Snapshot) + Send + Sync>;
@@ -284,6 +323,8 @@ impl Core {
 
     pub fn on_toast(&self, sink: impl Fn(Toast, u64) + Send + Sync + 'static) { lock(&self.toasts).push(Box::new(sink)); }
 
+    pub(crate) fn toast_for(&self, t: Toast, address: u64) { self.toast(t, address); }
+
     fn toast(&self, t: Toast, address: u64) {
         for s in lock(&self.toasts).iter() {
             s(t, address);
@@ -303,7 +344,19 @@ impl Core {
 
     fn on_event(&self, e: AppEvent) {
         match e {
-            AppEvent::Manager(ManagerEvent::Session(_, Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_))) => {}
+            AppEvent::Manager(ManagerEvent::Session(a, e @ (Event::Packet(_) | Event::VoiceData(_) | Event::CallAudio(_) | Event::VoiceLink(_)))) => {
+                if let Some(m) = self.media() {
+                    m.session_audio(a, &e);
+                }
+            }
+            // Before the pipeline starts or stops the voice link: the service runs Hands-Free for it.
+            AppEvent::Manager(ManagerEvent::HdVoiceChanged(a, on)) => {
+                match wair_win::pipe::send_hd_voice(a, on) {
+                    Ok(()) => log::info!("hd voice {}: {} sent to the service", wair_core::mac::format(a), if on { "on" } else { "off" }),
+                    Err(e) => log::warn!("hd voice {}: not sent to the service: {e}", wair_core::mac::format(a)),
+                }
+                self.mark();
+            }
             AppEvent::Manager(ManagerEvent::Attached(a)) => {
                 if let Some(m) = self.media() {
                     m.attached(a);
@@ -432,6 +485,9 @@ impl Core {
                     stereo_mic,
                     low_latency: host.low_latency,
                     duck_percent: host.duck_percent,
+                    low_latency_mic: host.low_latency_mic,
+                    mic_mode: host.mic_mode,
+                    hd_voice: host.hd_voice,
                 }
             })
             .collect();
@@ -499,7 +555,14 @@ impl Core {
         };
         drop(case);
         let mixer = self.mixer_view();
-        Snapshot { pairs, attached, live, offers, case: case_card, prefs, mixer }
+        let mic = self.mic_view();
+        Snapshot { pairs, attached, live, offers, case: case_card, prefs, mixer, mic }
+    }
+
+    fn mic_view(&self) -> MicView {
+        let config = self.profile.lock().settings.mic.clone();
+        let Some(media) = self.media() else { return MicView { config, ..MicView::default() } };
+        MicView { status: media.mic.status(), fault: media.mic.fault_code(), config, loading: media.mic_loading() }
     }
 
     /// As `MessageWriter.WriteMixer` lists it: a pair's Hands-Free mic shows only while Windows'
@@ -543,6 +606,11 @@ impl Core {
     /// The attached pair's session.
     pub(crate) fn session(&self) -> Option<Arc<Session>> { self.runtime().and_then(|rt| rt.manager.session()) }
 
+    /// The pair's Windows name, for the virtual mic's "Headset (A2DP, name)".
+    pub(crate) fn pair_name(&self, address: u64) -> String {
+        self.runtime().and_then(|rt| rt.manager.devices().into_iter().find(|d| d.address == address)).map(|d| d.name).unwrap_or_default()
+    }
+
     /// The connection manager's pairs.
     pub(crate) fn pair_addresses(&self) -> Vec<u64> {
         self.runtime().map(|rt| rt.manager.devices().into_iter().map(|d| d.address).collect()).unwrap_or_default()
@@ -583,11 +651,20 @@ impl Core {
 
     pub fn disconnect(self: &Arc<Self>, address: u64) {
         self.spawn("disconnect", move |core, rt| {
-            if rt.manager.session().is_some_and(|s| s.address() == address) && !rt.manager.disconnect() {
+            if rt.manager.session().is_some_and(|s| s.address() == address) && !core.disconnect_attached(rt) {
                 core.toast(Toast::DisconnectFailed, address);
             }
             core.mark();
         });
+    }
+
+    /// Stops the mic stream, then detaches the attached pair (`DisconnectAsync`); false when the
+    /// manager could not.
+    pub(crate) fn disconnect_attached(&self, rt: &Runtime) -> bool {
+        if let Some(m) = self.media() {
+            m.stop_mic_stream();
+        }
+        rt.manager.disconnect()
     }
 
     /// The popup's Connect on a nearby offer.
@@ -652,6 +729,21 @@ impl Core {
         Ok(())
     }
 
+    /// [`Core::change_host_settings`] for the attached pair only, for the hotkeys: false when it is
+    /// not attached or the change failed.
+    pub(crate) fn change_host(&self, rt: &Runtime, address: u64, f: impl FnOnce(&mut HostSettings)) -> bool {
+        if !rt.manager.session().is_some_and(|s| s.address() == address) {
+            return false;
+        }
+        match self.change_host_settings(rt, address, f) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!("host settings of {}: {e}", wair_core::mac::format(address));
+                false
+            }
+        }
+    }
+
     /// Low audio latency for the attached pair (`ApplyHostSettingsAsync`): false when the pair is
     /// not attached, or when Windows refused the keep-alive's sound (the setting goes back off;
     /// the keep-alive's toast says why).
@@ -691,6 +783,73 @@ impl Core {
             }
             core.mark();
         });
+    }
+
+    /// Changes one of a pair's host settings on a thread of its own; only the attached pair's
+    /// (`ApplyHostSettingsAsync`), as the switches are locked for the others.
+    fn set_host(self: &Arc<Self>, what: &'static str, address: u64, f: impl FnOnce(&mut HostSettings) + Send + 'static) {
+        self.spawn(what, move |core, rt| {
+            if !rt.manager.session().is_some_and(|s| s.address() == address) {
+                log::info!("{what}: the pair is not attached");
+            } else if let Err(e) = core.change_host_settings(rt, address, f) {
+                log::warn!("{what}: {e}");
+                core.toast(Toast::NoResponse, address);
+            }
+            core.mark();
+        });
+    }
+
+    /// The home page's mic mode; the pipeline loads the new effective mode's model.
+    pub fn set_mic_mode(self: &Arc<Self>, address: u64, mode: MicMode) { self.set_host("mic-mode", address, move |h| h.mic_mode = mode); }
+
+    /// Low mic latency: the mic streams all the time.
+    pub fn set_low_latency_mic(self: &Arc<Self>, address: u64, on: bool) {
+        self.set_host("low-latency-mic", address, move |h| h.low_latency_mic = on);
+    }
+
+    /// HD voice for a pair without the stereo mic: the service runs Hands-Free with it.
+    pub fn set_hd_voice(self: &Arc<Self>, address: u64, on: bool) { self.set_host("hd-voice", address, move |h| h.hd_voice = on); }
+
+    /// Saves the mic config and hands it to the pipeline (`SaveMicConfig`); a failed save keeps
+    /// it for this run.
+    fn save_mic(&self, f: impl FnOnce(&mut MicConfig)) {
+        let mut config = self.profile.lock().settings.mic.clone();
+        f(&mut config);
+        let saved = config.clone();
+        if let Err(e) = self.profile.update(|store| {
+            let changed = store.settings.mic != saved;
+            store.settings.mic = saved;
+            changed
+        }) {
+            log::warn!("mic config not saved: {e}");
+        }
+        if let Some(m) = self.media() {
+            m.mic_config_changed(&config);
+        }
+        self.mark();
+    }
+
+    /// The Mic modes page's checkboxes: the modes the home page offers (at least one).
+    pub fn set_mic_modes(&self, modes: std::collections::BTreeSet<MicMode>) {
+        if !modes.is_empty() {
+            self.save_mic(|c| c.modes = modes);
+        }
+    }
+
+    /// The model a mode runs (`setMicModel`); an id the catalog lacks is ignored.
+    pub fn set_mic_model(&self, mode: MicMode, id: &str) {
+        if wair_audio::models::catalog::find_model(mode, id).is_some() {
+            self.save_mic(|c| {
+                c.models.insert(mode, id.to_string());
+            });
+        }
+    }
+
+    /// The voice enhancement, `None` for Off.
+    pub fn set_enhancement(&self, id: Option<&str>) {
+        if id.is_none_or(|id| wair_audio::models::catalog::find_enhancement(id).is_some()) {
+            self.save_mic(|c| c.enhancement = id.map(str::to_string));
+        }
     }
 
     /// Runs `f` with the mixer, then rebuilds the snapshot.
@@ -853,6 +1012,10 @@ impl Core {
     pub fn stop(&self) {
         lock(&self.dirty).stopped = true;
         self.wake.notify_all();
+        // The mic's STOP first, while the session is up.
+        if let Some(m) = self.media() {
+            m.stop_mic_stream();
+        }
         if let Some(rt) = lock(&self.runtime).take() {
             rt.stop();
         }

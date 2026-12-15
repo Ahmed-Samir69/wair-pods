@@ -111,6 +111,17 @@ pub fn service_process_id(service: &str) -> Option<u32> {
     }
 }
 
+/// Opens the service's virtual mic pipe (`WPods.Mic`).
+pub fn connect_mic() -> io::Result<Pipe> { Pipe::connect(wair_ipc::MIC_PIPE, wair_ipc::SERVICE_NAME) }
+
+/// Tells the service to run Hands-Free itself for the pair (HD voice on) or not, over a
+/// connection of its own to `WPods.Service` (`ServiceStatus.SetHdVoice`); the service keeps the
+/// choice until it restarts, and the connection manager repeats it on every attach.
+pub fn send_hd_voice(address: u64, on: bool) -> io::Result<()> {
+    let pipe = Pipe::connect(wair_ipc::STATUS_PIPE, wair_ipc::SERVICE_NAME)?;
+    pipe.write_within(&wair_ipc::status::ToService::SetHdVoice { address, on }.encode(), Some(Duration::from_secs(2)))
+}
+
 impl Pipe {
     /// Opens `\\.\pipe\<name>` if the service `service` runs its server. Errors carry the Win32
     /// code: 2 no such pipe (the service is not running), 231 every instance busy after 2 s,

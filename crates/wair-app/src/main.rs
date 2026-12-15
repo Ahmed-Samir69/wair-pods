@@ -12,6 +12,7 @@
 //!   wair-pods --window "wair-pods popup" --scene several --snap popup.png --at 1 --realtime
 //!   wair-pods --demo --page controls --lang it-IT --snap controls.png --at 1 --realtime
 //!   wair-pods --demo --page mixer --size 400x880 --snap mixer.png --at 1 --realtime
+//!   wair-pods --demo --page micmodes --mic problem --size 400x880 --snap mic.png --at 1 --realtime
 
 #![forbid(unsafe_code)]
 
@@ -40,7 +41,7 @@ use rune::{
 };
 
 use backend::{Conn, Core, Pair, Snapshot, Toast};
-use i18n::t;
+use i18n::{t, tf};
 use popup::Demo;
 use ui::{blue, label, surface};
 use wair_core::device::{Battery, BatteryStatus, ListeningMode};
@@ -76,6 +77,8 @@ enum Page {
     Legal,
     Pair,
     Mixer,
+    MicModes,
+    Enhancement,
 }
 
 impl Page {
@@ -89,13 +92,15 @@ impl Page {
             Page::Legal => Some("legal.title"),
             Page::Pair => Some("pair.title"),
             Page::Mixer => Some("mixer.title"),
+            Page::MicModes => Some("mic.modes"),
+            Page::Enhancement => Some("mic.enhancement"),
         }
     }
 
     /// Where back goes.
     fn parent(self) -> Page {
         match self {
-            Page::Language | Page::Mixer => Page::Windows,
+            Page::Language | Page::Mixer | Page::MicModes => Page::Windows,
             _ => Page::Home,
         }
     }
@@ -326,14 +331,18 @@ fn no_pairs(p: &ui::Pal) -> El {
 
 fn toast_bar(s: &State) -> Option<El> {
     let (toast, _) = s.toast?;
-    let words = t(match toast {
-        Toast::ConnectFailed => "toast.connectFailed",
-        Toast::ConnectDropped => "toast.connectDropped",
-        Toast::BluetoothOff => "toast.bluetoothOff",
-        Toast::DisconnectFailed => "toast.disconnectFailed",
-        Toast::NoResponse => "toast.noResponse",
-        Toast::LowLatencyFailed => "toast.lowLatencyFailed",
-    });
+    let coded = |key: &str, code: Option<&str>| tf(key, &[("code", code.unwrap_or("M0"))]);
+    let words = match toast {
+        Toast::ConnectFailed => t("toast.connectFailed"),
+        Toast::ConnectDropped => t("toast.connectDropped"),
+        Toast::BluetoothOff => t("toast.bluetoothOff"),
+        Toast::DisconnectFailed => t("toast.disconnectFailed"),
+        Toast::NoResponse => t("toast.noResponse"),
+        Toast::LowLatencyFailed => t("toast.lowLatencyFailed"),
+        Toast::MicFailed(code) => coded("toast.micFailed", code),
+        Toast::MicModelFailed(code) => coded("toast.micModelFailed", code),
+        Toast::MicModeStopped => coded("toast.micModeStopped", Some("M3")),
+    };
     Some(row().key("toast").w_full().padding(12.0).radius(14.0).continuous_corners().fill(ui::toast_fill())
         .role("status").label(words.clone())
         .child(text(words).font(TextStyle::new(13.0, 560.0)).color(Color::WHITE).wrap().w(330.0)))
@@ -362,13 +371,15 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
         (Page::Legal, ..) => content = content.children(pages::legal(&p)),
         (Page::Mixer, ..) => content = content.children(pages::mixer(&s.snap.mixer, &p)),
+        (Page::MicModes, d, _) => content = content.children(pages::mic_modes(&s.snap.mic, d, &p)),
+        (Page::Enhancement, ..) => content = content.children(pages::enhancement(&s.snap.mic, &p)),
         (_, Some(d), _) => {
             content = content.children(pages::pair_picker(&s.snap.pairs, d.address, &p)).child(device_card(s, d, &p));
             if let Some(live) = live {
                 let max = popup::art_of(d.model.art) == "max";
                 content = content
                     .children(noise_control(s, w - 2.0 * MARGIN, &p))
-                    .children(pages::mic(live, &p))
+                    .children(pages::mic(d, live, &s.snap.mic, &p))
                     .children(pages::features(live, max, &p));
             }
             content = content.children(pages::more(live, &p));
@@ -387,8 +398,10 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 /// `--demo`: a connected AirPods Pro 3 with every setting, to look at the screens without a
-/// pair; `--page controls` (or hearing, windows, language, legal, pair, mixer) opens that page,
-/// `--no-mixer` shows the Mixer page with no endpoints and its engine off.
+/// pair; `--page controls` (or hearing, windows, language, legal, pair, mixer, micmodes,
+/// enhancement) opens that page, `--no-mixer` shows the Mixer page with no endpoints and its
+/// engine off, `--mic <status>` (notActive, starting, live, problem) the mic's status, with a
+/// model loading while starting.
 fn demo_state() -> State {
     use backend::Live;
     use wair_core::settings::{MicSide, StemModes};
@@ -408,7 +421,11 @@ fn demo_state() -> State {
             stereo_mic: true,
             low_latency: true,
             duck_percent: wair_core::settings::DEFAULT_DUCK_PERCENT,
+            low_latency_mic: true,
+            mic_mode: wair_core::settings::MicMode::VoiceIsolation,
+            hd_voice: false,
         }],
+        mic: demo_mic(),
         mixer: demo_mixer(),
         prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, theme: theme_arg() },
         attached: Some(address),
@@ -450,6 +467,8 @@ fn demo_state() -> State {
         Some("legal") => Page::Legal,
         Some("pair") => Page::Pair,
         Some("mixer") => Page::Mixer,
+        Some("micmodes") => Page::MicModes,
+        Some("enhancement") => Page::Enhancement,
         _ => Page::Home,
     };
     let mut s = State { page, ..state_from(snap) };
@@ -465,6 +484,9 @@ fn demo_state() -> State {
             stereo_mic: false,
             low_latency: false,
             duck_percent: wair_core::settings::DEFAULT_DUCK_PERCENT,
+            low_latency_mic: false,
+            mic_mode: wair_core::settings::MicMode::Standard,
+            hd_voice: true,
         });
     }
     if args.iter().any(|a| a == "--no-pairs") {
@@ -477,6 +499,30 @@ fn demo_state() -> State {
         s.snap.mixer = backend::MixerView { enabled: true, ..Default::default() };
     }
     s
+}
+
+/// The demo's mic: Voice Isolation picked with its 4-thread model, the Apple-inspired enhancement,
+/// and the status `--mic` names (live by default).
+fn demo_mic() -> backend::MicView {
+    use wair_audio::pipeline::MicStatus;
+    use wair_core::settings::{MicConfig, MicMode};
+    let args: Vec<String> = std::env::args().collect();
+    let status = match args.iter().position(|a| a == "--mic").and_then(|i| args.get(i + 1)).map(String::as_str) {
+        Some("notActive") => MicStatus::NotActive,
+        Some("starting") => MicStatus::Starting,
+        Some("problem") => MicStatus::Problem,
+        _ => MicStatus::Live,
+    };
+    let mut config = MicConfig::default();
+    config.models.insert(MicMode::VoiceIsolation, "dpdfnet8-t4".into());
+    config.enhancement = Some("appleInspired".into());
+    let loading = (status == MicStatus::Starting).then(|| "dpdfnet8-t4".to_string());
+    backend::MicView {
+        status,
+        fault: (status == MicStatus::Problem).then_some("M5"),
+        config,
+        loading: audio::MicLoading { mode: loading, enhancement: None },
+    }
 }
 
 /// The demo's Mixer page: a few inputs and outputs, two of them ticked, one disabled and two
@@ -570,6 +616,7 @@ fn idle_glyph() -> tray_glyph::Glyph {
         level: None,
         charging: false,
         percent: false,
+        mic: false,
     }
 }
 

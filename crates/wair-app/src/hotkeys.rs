@@ -3,15 +3,14 @@
 //! Turn on and Turn off of one setting on one shortcut switch between them. Each press shows the
 //! OSD with one line per setting it changed.
 //!
-//! The mic modes and low mic latency wait for the mic pipeline (phase 4): their bindings are
-//! kept in settings.json but not registered yet, so their keys stay free. So do the sounds.
+//! The sounds wait for the media port.
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use rune::{AppHandle, ShortcutId};
 use wair_core::device::{DeviceState, EarStatus, ListeningMode};
 use wair_core::models;
-use wair_core::settings::{Capabilities, HotkeyConfig, Shortcut, StemModes};
+use wair_core::settings::{Capabilities, HotkeyConfig, MicConfig, MicMode, Shortcut, StemModes};
 use wair_win::runtime::{Connected, Runtime};
 
 use crate::State;
@@ -29,9 +28,6 @@ pub const ACTIONS: [&str; 26] = [
     "mediaAssist.on", "mediaAssist.off", "connection.on", "connection.off",
     "window.toggle",
 ];
-
-/// Settings whose actions wait for the mic pipeline (phase 4).
-const LATER: [&str; 2] = ["mic", "lowLatencyMic"];
 
 pub const ALT: i32 = 1;
 pub const CTRL: i32 = 2;
@@ -200,8 +196,7 @@ pub fn apply(main: &AppHandle<State>, config: &HotkeyConfig) {
             }
         }
     }
-    let now: Vec<_> = effective(config).into_iter().filter(|(a, _)| !LATER.contains(&setting_of(a))).collect();
-    let (bindings, mut status) = plan(&now);
+    let (bindings, mut status) = plan(&effective(config));
     let mut ids = Vec::new();
     for (index, b) in bindings.iter().enumerate() {
         let parsed = accelerator(b.shortcut).and_then(|a| a.parse::<rune::Shortcut>().ok());
@@ -299,6 +294,7 @@ fn run(core: &Arc<Core>, rt: &Runtime, groups: Vec<Vec<&'static str>>) {
         card.0.push(None);
         let item = match setting_of(group[0]) {
             "noise" => noise(core, rt, group[0], &mut card, slot),
+            "mic" => mic(core, rt, group[0], &mut card, slot),
             "connection" => connection(core, rt, &group, &mut card, slot),
             "mixer" => mixer(core, &group, &mut card, slot),
             setting => toggle(core, rt, setting, &group, &mut card, slot),
@@ -315,6 +311,8 @@ const NOISE_ORDER: [ListeningMode; 4] =
 
 /// The attached pair, its last listening mode and the one before, from the snapshots.
 static MODES: Mutex<(Option<u64>, Option<ListeningMode>, Option<ListeningMode>)> = Mutex::new((None, None, None));
+/// The attached pair, its last effective mic mode and the one before.
+static MIC_MODES: Mutex<(Option<u64>, Option<MicMode>, Option<MicMode>)> = Mutex::new((None, None, None));
 /// The pairs' names, for the Connect line.
 static NAMES: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
 
@@ -322,12 +320,22 @@ static NAMES: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
 pub fn track(snap: &Snapshot) {
     *lock(&NAMES) = snap.pairs.iter().map(|p| (p.address, p.name.clone())).collect();
     let mode = snap.live.as_ref().and_then(|l| l.listening_mode);
-    let mut m = lock(&MODES);
+    {
+        let mut m = lock(&MODES);
+        if m.0 != snap.attached {
+            *m = (snap.attached, mode, None);
+        } else if mode.is_some() && mode != m.1 {
+            m.2 = m.1.or(m.2);
+            m.1 = mode;
+        }
+    }
+    let mic = snap.attached.and_then(|a| snap.pair(a)).map(|p| snap.mic.config.effective_mode(p.mic_mode));
+    let mut m = lock(&MIC_MODES);
     if m.0 != snap.attached {
-        *m = (snap.attached, mode, None);
-    } else if mode.is_some() && mode != m.1 {
-        m.2 = m.1.or(m.2);
-        m.1 = mode;
+        *m = (snap.attached, mic, None);
+    } else if mic.is_some() && mic != m.1 {
+        m.2 = m.1;
+        m.1 = mic;
     }
 }
 
@@ -448,6 +456,72 @@ fn noise(core: &Arc<Core>, rt: &Runtime, action: &str, card: &mut Card, slot: us
     if ok { done } else { fail(&t(noise_key(target)), "toast.noResponse") }
 }
 
+// ---- mic modes ----------------------------------------------------------------------------------
+
+/// The mode's name, as the home page shows it.
+pub fn mic_key(mode: MicMode) -> &'static str {
+    match mode {
+        MicMode::Standard => "mic.standard",
+        MicMode::VoiceIsolation => "mic.voiceIsolation",
+        MicMode::WideSpectrum => "mic.wideSpectrum",
+    }
+}
+
+fn mic_icon(mode: MicMode) -> &'static rune::Icon {
+    match mode {
+        MicMode::Standard => &ui::MIC,
+        MicMode::VoiceIsolation => &ui::MIC_VOICE,
+        MicMode::WideSpectrum => &ui::MIC_WIDE,
+    }
+}
+
+/// The enabled mode after `from`, in the home page's order (Standard, Voice Isolation, Wide
+/// Spectrum); `from` when it is the only one.
+fn next_mic(config: &MicConfig, from: MicMode) -> MicMode {
+    let all = MicMode::ALL;
+    let start = all.iter().position(|&m| m == from).unwrap_or(0);
+    (1..=all.len()).map(|i| all[(start + i) % all.len()]).find(|m| config.modes.contains(m)).unwrap_or(from)
+}
+
+/// "mic.cycle" goes to the next enabled mode; a mode's own hotkey picks it, or goes back to the
+/// previous one when it is already on (`MicAsync`).
+fn mic(core: &Arc<Core>, rt: &Runtime, action: &str, card: &mut Card, slot: usize) -> Item {
+    let group = t("mic.mode");
+    let Some(session) = rt.manager.session() else { return fail(&group, "osd.notConnected") };
+    let address = session.address();
+    let config = core.profile().lock().settings.mic.clone();
+    let current = config.effective_mode(core.profile().host_settings(address).mic_mode);
+    let target = if action == "mic.cycle" {
+        if config.modes.len() < 2 {
+            return fail(&group, "osd.oneMicMode");
+        }
+        next_mic(&config, current)
+    } else {
+        let target = match action {
+            "mic.standard" => MicMode::Standard,
+            "mic.voiceIsolation" => MicMode::VoiceIsolation,
+            _ => MicMode::WideSpectrum,
+        };
+        let name = t(mic_key(target));
+        if !config.modes.contains(&target) {
+            return Item::new(&ui::WARN16, name.clone(), crate::i18n::tf("osd.micModeOff", &[("mode", &name)]), Tone::Fail);
+        }
+        if current == target {
+            match lock(&MIC_MODES).2 {
+                Some(p) if p != target && config.modes.contains(&p) => p,
+                _ => next_mic(&config, target),
+            }
+        } else {
+            target
+        }
+    };
+    let done = Item::new(mic_icon(target), t(mic_key(target)), group, Tone::Mode);
+    card.set(slot, done.clone().pending());
+    let result = core.change_host(rt, address, |h| h.mic_mode = target);
+    core.mark();
+    if result { done } else { fail(&t(mic_key(target)), "osd.notConnected") }
+}
+
 // ---- on/off settings ----------------------------------------------------------------------------
 
 /// A group is "x.on", "x.off" or both (the same hotkey toggles).
@@ -458,6 +532,7 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
         "hearingAid" => (t("features.hearingAid"), &ui::EAR),
         "mediaAssist" => (t("hearing.mediaAssist"), &ui::MEDIA_ASSIST),
         "lowLatency" => (t("windows.latency"), &ui::LATENCY),
+        "lowLatencyMic" => (t("windows.latencyMic"), &ui::MIC),
         _ => return fail(&t("app.name"), "osd.notSupported"),
     };
     let Some(session) = rt.manager.session() else { return fail(&title, "osd.notConnected") };
@@ -476,6 +551,12 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
         match setting {
             "handsFree" => Some(!core.profile().host_settings(address).disable_hands_free),
             "lowLatency" => Some(core.profile().host_settings(address).low_latency),
+            // Only for a pair whose mic comes through wair-pods.
+            "lowLatencyMic" => {
+                let host = core.profile().host_settings(address);
+                let stereo_mic = models::has_stereo_mic(s.model_number.as_deref());
+                (stereo_mic || host.hd_voice).then_some(host.low_latency_mic)
+            }
             "conversation" if caps.has(Capabilities::CONVERSATION_AWARENESS) => Some(s.conversation_awareness() == Some(true)),
             "hearingAid" if caps.has(Capabilities::HEARING_AID) => Some(s.hearing_aid_enabled()),
             "mediaAssist" if caps.has(Capabilities::MEDIA_ASSIST) => s.media_assist_media(),
@@ -497,6 +578,7 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
             (result.is_ok(), "toast.handsFreeFailed")
         }
         "lowLatency" => (core.apply_low_latency(rt, address, on), if on { "toast.lowLatencyFailed" } else { "toast.noResponse" }),
+        "lowLatencyMic" => (core.change_host(rt, address, |h| h.low_latency_mic = on), "toast.noResponse"),
         "conversation" => (session.set_conversation_awareness(on), "toast.noResponse"),
         "hearingAid" => (session.set_hearing_aid(on).unwrap_or(false), "toast.noResponse"),
         _ => (session.set_media_assist_media(on).unwrap_or(false), "toast.noResponse"),
@@ -552,7 +634,7 @@ fn connection(core: &Arc<Core>, rt: &Runtime, group: &[&str], card: &mut Card, s
         return connecting;
     }
     if !connect {
-        let ok = rt.manager.disconnect();
+        let ok = core.disconnect_attached(rt);
         core.mark();
         return if ok { done } else { fail(&title, "toast.disconnectFailed") };
     }

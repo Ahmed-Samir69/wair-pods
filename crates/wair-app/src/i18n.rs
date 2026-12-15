@@ -74,3 +74,18 @@ pub fn tf(key: &str, vars: &[(&str, &str)]) -> String {
         None => wair_core::locale::fill(key, vars),
     }
 }
+
+/// The interface language writes decimals with a comma (its CLDR decimal mark), as the TS
+/// interface's `Intl.NumberFormat` did.
+pub fn decimal_comma() -> bool {
+    let code = LOCALE.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.code.clone()).unwrap_or_default();
+    if matches!(code.as_str(), "es-419" | "es-US") {
+        return false;
+    }
+    let language = code.split('-').next().unwrap_or_default();
+    matches!(
+        language,
+        "bg" | "ca" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "hr" | "hu" | "id" | "it" | "kk" | "lt" | "nb" | "nl" | "pl" | "pt"
+            | "ro" | "sk" | "sl" | "sv" | "tr" | "uk" | "vi"
+    )
+}
