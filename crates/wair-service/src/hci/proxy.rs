@@ -15,7 +15,6 @@
 //! made with [`HciProxy::with_clock`] (tests) is driven by hand.
 
 // The engine (ported later) calls this API.
-#![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU16, AtomicU64, Ordering};
@@ -385,6 +384,7 @@ impl HciProxy {
     }
 
     /// A proxy on `clock` whose timers fire only when [`Self::run_timers`] is called.
+    #[cfg(test)]
     pub fn with_clock(clock: Arc<dyn Clock>) -> Arc<Self> {
         Arc::new(Self::build(clock))
     }
@@ -446,13 +446,6 @@ impl HciProxy {
         }
         drop(st);
         self.buffers.notify_all();
-    }
-
-    /// Time until the next timer is due; `None` when none is set.
-    pub fn next_timer_in(&self) -> Option<u64> {
-        let st = self.lock();
-        let now = self.clock.now_ms();
-        st.core.timers.iter().map(|t| t.0.saturating_sub(now)).min()
     }
 
     pub fn add_listener(&self, listener: Arc<dyn ProxyListener>) {
@@ -714,7 +707,7 @@ impl HciProxy {
         if link.aap.is_some() {
             return Err(error::BUSY);
         }
-        let ch = Arc::new(AapChannel::new(link.handle, link.id, link.address, core.next_cid()));
+        let ch = Arc::new(AapChannel::new(link.handle, link.id, core.next_cid()));
         link.aap = Some(ch.clone());
         if link.encrypted {
             core.connect(link, &ch);
@@ -1973,10 +1966,6 @@ impl ByteQueue {
         }
         (n, false)
     }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.chunks.is_empty()
-    }
 }
 
 /// One AAP channel per app connection; its messages are framed pipe messages for the app, read by
@@ -1984,7 +1973,6 @@ impl ByteQueue {
 pub struct AapChannel {
     link_handle: u16,
     link_id: u64,
-    address: u64,
     pub local_cid: u16,
     remote_cid: AtomicU16,
     request_sent: AtomicBool,
@@ -2057,11 +2045,10 @@ impl Downlink {
 }
 
 impl AapChannel {
-    fn new(link_handle: u16, link_id: u64, address: u64, local_cid: u16) -> Self {
+    fn new(link_handle: u16, link_id: u64, local_cid: u16) -> Self {
         Self {
             link_handle,
             link_id,
-            address,
             local_cid,
             remote_cid: AtomicU16::new(0),
             request_sent: AtomicBool::new(false),
@@ -2089,10 +2076,6 @@ impl AapChannel {
         }
     }
 
-    pub fn address(&self) -> u64 {
-        self.address
-    }
-
     pub fn remote_cid(&self) -> u16 {
         self.remote_cid.load(Ordering::Relaxed)
     }
@@ -2101,6 +2084,7 @@ impl AapChannel {
         self.is_open.load(Ordering::Relaxed)
     }
 
+    #[cfg(test)]
     /// The open's result once there is one (0 open, else an error).
     pub fn open_result(&self) -> Option<u32> {
         *self.opened.lock().unwrap_or_else(PoisonError::into_inner)
@@ -2131,11 +2115,13 @@ impl AapChannel {
     }
 
     /// The next message for the app if one is queued.
+    #[cfg(test)]
     pub fn try_message(&self) -> Option<Vec<u8>> {
         self.messages.lock().unwrap_or_else(PoisonError::into_inner).queue.pop_front()
     }
 
     /// No more messages will be added.
+    #[cfg(test)]
     pub fn is_completed(&self) -> bool {
         self.messages.lock().unwrap_or_else(PoisonError::into_inner).done
     }
@@ -3119,7 +3105,7 @@ mod tests {
         q.put_back(vec![6], true);
         assert_eq!(q.take(&mut buf), (1, true));
         assert_eq!(q.take(&mut buf), (1, false));
-        assert!(q.is_empty());
+        assert_eq!(q.take(&mut buf), (0, false));
     }
 
     fn mic_audio(n: u8) -> Vec<u8> {
@@ -3128,7 +3114,7 @@ mod tests {
 
     #[test]
     fn mic_audio_for_a_slow_app_is_capped() {
-        let ch = AapChannel::new(HANDLE, 1, ADDRESS, 0x7F40);
+        let ch = AapChannel::new(HANDLE, 1, 0x7F40);
         for n in 0..6 {
             ch.deliver(&mic_audio(n));
         }
@@ -3146,7 +3132,7 @@ mod tests {
 
     #[test]
     fn voice_state_and_msbc_downlink_framing() {
-        let ch = AapChannel::new(HANDLE, 1, ADDRESS, 0x7F40);
+        let ch = AapChannel::new(HANDLE, 1, 0x7F40);
         // No link up: downlink ignored, zeros sent.
         ch.add_downlink(&[1; 60]);
         assert_eq!(ch.take_downlink(4), [0; 4]);
@@ -3178,7 +3164,7 @@ mod tests {
 
     #[test]
     fn apple_codec_units_get_sequence_numbers_and_cvsd_stays() {
-        let ch = AapChannel::new(HANDLE, 1, ADDRESS, 0x7F40);
+        let ch = AapChannel::new(HANDLE, 1, 0x7F40);
         ch.send_voice_state(1, 127, 6, 60, 60);
         // Three units: [sequence][length][data...]
         ch.add_downlink(&[0xEE, 2, 0xA, 0xB, 0xEE, 1, 0xC, 0xEE, 3, 1, 2, 3]);
@@ -3194,7 +3180,7 @@ mod tests {
 
     #[test]
     fn voice_data_for_a_slow_app_is_capped() {
-        let ch = AapChannel::new(HANDLE, 1, ADDRESS, 0x7F40);
+        let ch = AapChannel::new(HANDLE, 1, 0x7F40);
         for n in 0..20 {
             ch.send_voice_data(&[n]);
         }

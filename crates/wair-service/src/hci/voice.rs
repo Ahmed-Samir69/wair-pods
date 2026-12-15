@@ -4,7 +4,6 @@
 //! AAC-ELD ones too) and processes the mic like the AAP stream.
 
 // The engine (ported later) calls this API.
-#![allow(dead_code)]
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

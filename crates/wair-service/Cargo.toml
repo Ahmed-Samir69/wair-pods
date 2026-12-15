@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 log = "0.4"
+wair-core = { path = "../wair-core" }
 wair-ipc = { path = "../wair-ipc" }
 
 [target.'cfg(windows)'.dependencies]

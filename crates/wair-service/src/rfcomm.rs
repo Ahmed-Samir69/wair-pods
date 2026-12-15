@@ -3,7 +3,6 @@
 //! responses with C/R = 0.
 
 // Called by the HCI proxy, which the engine (ported later) wires in.
-#![allow(dead_code)]
 
 /// Control field without the P/F bit.
 pub const SABM: u8 = 0x2F;

@@ -1,6 +1,6 @@
-//! wair-pods' Windows service (phase 5 of `docs/rune-rewrite-plan.md`), ported from
-//! `src/WPods.Service` and `native/helper/jitter.cpp`. Being ported: until it matches the C#
-//! service on real hardware, the installer keeps shipping `WPods.Service.exe`.
+//! wair-pods' Windows service (phase 5 of `docs/rune-rewrite-plan.md`), ported from the C#
+//! `WPods.Service`: it takes the Bluetooth adapter over with WinUSB, hands it back to Windows as a
+//! virtual adapter over usbip-win2, carries the app's AAP channel and serves the wair-pods mic.
 
 mod engine;
 mod hci;

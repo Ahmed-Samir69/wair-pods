@@ -3,7 +3,6 @@
 //! reads and writes its own state with (what `Microsoft.Win32.Registry` gave the C# service).
 
 // Called by the engine, radio link and mic device, which are ported after this module.
-#![allow(dead_code)]
 
 use std::io;
 use std::ptr;
@@ -224,18 +223,18 @@ impl Key {
         }
     }
 
-    /// A `REG_MULTI_SZ` value (`GetValue(name) as string[]`); `None` when missing, unreadable or of another type.
-    pub(crate) fn multi_string(&self, name: &str) -> Option<Vec<String>> {
+    /// A `REG_QWORD` value (`GetValue(name) is long`); `None` when missing, unreadable or of another type.
+    pub(crate) fn qword(&self, name: &str) -> Option<u64> {
         match self.value(name) {
-            Ok(Some(Value::MultiString(v))) => Some(v),
+            Ok(Some(Value::QWord(v))) => Some(v),
             _ => None,
         }
     }
 
-    /// A `REG_BINARY` (or other untyped) value (`GetValue(name) as byte[]`).
-    pub(crate) fn binary(&self, name: &str) -> Option<Vec<u8>> {
+    /// A `REG_MULTI_SZ` value (`GetValue(name) as string[]`); `None` when missing, unreadable or of another type.
+    pub(crate) fn multi_string(&self, name: &str) -> Option<Vec<String>> {
         match self.value(name) {
-            Ok(Some(Value::Binary(v))) => Some(v),
+            Ok(Some(Value::MultiString(v))) => Some(v),
             _ => None,
         }
     }
@@ -269,6 +268,11 @@ impl Key {
     /// Writes a `REG_DWORD` value.
     pub(crate) fn set_dword(&self, name: &str, value: u32) -> io::Result<()> {
         self.set_raw(name, REG_DWORD, &value.to_le_bytes())
+    }
+
+    /// Writes a `REG_QWORD` value.
+    pub(crate) fn set_qword(&self, name: &str, value: u64) -> io::Result<()> {
+        self.set_raw(name, REG_QWORD, &value.to_le_bytes())
     }
 
     /// Deletes a value; a missing one is not an error.
@@ -358,7 +362,7 @@ pub(crate) fn hands_free_enabled(radio: u64, device: u64) -> Option<bool> {
         Ok(enabled)
     };
     read().unwrap_or_else(|e| {
-        log::warn!("hfp: {device:012X}: Hands-Free state not readable: {e}");
+        log::warn!(target: "hfp", "{device:012X}: Hands-Free state not readable: {e}");
         None
     })
 }
@@ -380,7 +384,7 @@ pub(crate) fn read_services(device: u64) -> (bool, u8) {
         Ok(())
     };
     if let Err(e) = read() {
-        log::warn!("hfp: {device:012X}: cached services not readable: {e}");
+        log::warn!(target: "hfp", "{device:012X}: cached services not readable: {e}");
     }
     (aap, channel)
 }

@@ -88,8 +88,8 @@ mod tests {
 
     #[test]
     fn the_command_line_is_the_quoted_path() {
-        let cmd = command_line(Path::new(r"C:\Program Files\wair-pods\WPods.exe"));
-        assert_eq!(String::from_utf16(&cmd[..cmd.len() - 1]).unwrap(), r#""C:\Program Files\wair-pods\WPods.exe""#);
+        let cmd = command_line(Path::new(r"C:\Program Files\wair-pods\wair-pods.exe"));
+        assert_eq!(String::from_utf16(&cmd[..cmd.len() - 1]).unwrap(), r#""C:\Program Files\wair-pods\wair-pods.exe""#);
         assert_eq!(cmd.last(), Some(&0));
     }
 }

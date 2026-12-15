@@ -2,15 +2,13 @@
 //! radio and the mic, and a server on 127.0.0.1 (random port) for usbip-win2's virtual host
 //! controller.
 
-// Called by the engine, radio link and mic device, which are ported after this module.
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::os::windows::io::AsRawHandle;
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::os::windows::io::{AsRawHandle, AsRawSocket};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
+use std::ptr;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -18,10 +16,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
     GetExtendedTcpTable, TCP_TABLE_OWNER_PID_CONNECTIONS,
 };
+use windows_sys::Win32::System::IO::CancelIoEx;
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 
 use crate::winusb::IsoResult;
@@ -46,6 +45,14 @@ pub(crate) fn u32_at(b: &[u8], offset: usize) -> u32 {
 /// Writes a big-endian u32 at `offset`.
 pub(crate) fn put_u32(b: &mut [u8], offset: usize, value: u32) {
     b[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+}
+
+/// Ends a USB/IP connection and the read blocked on it on another thread (C#'s `TcpClient.Dispose`):
+/// on Windows a shutdown alone fails only the reads that start after it.
+pub(crate) fn close(stream: &TcpStream) {
+    let _ = stream.shutdown(Shutdown::Both);
+    // SAFETY: cancels the pending I/O of a socket `stream` keeps open.
+    unsafe { CancelIoEx(stream.as_raw_socket() as HANDLE, ptr::null()) };
 }
 
 fn put_i32(b: &mut [u8], offset: usize, value: i32) {
@@ -242,7 +249,7 @@ impl UsbIpServer {
     pub(crate) fn new() -> io::Result<UsbIpServer> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let port = listener.local_addr()?.port();
-        log::info!("usbip: listening on 127.0.0.1:{port}");
+        log::info!(target: "usbip", "listening on 127.0.0.1:{port}");
         let shared = Arc::new(Shared {
             armed: Mutex::new(HashMap::new()),
             stop: AtomicBool::new(false),
@@ -388,7 +395,7 @@ impl UsbIpServer {
             }
         };
         let text = output.text();
-        log::info!("usbip: attach {bus_id}: exit {code} {text}");
+        log::info!(target: "usbip", "attach {bus_id}: exit {code} {text}");
         if code != 0 {
             return Err(io::Error::other(format!(
                 "usbip attach {bus_id} failed ({code}): {text}"
@@ -519,7 +526,7 @@ fn run(exe: &std::path::Path, what: &str, args: &[&str]) -> io::Result<()> {
             -1
         }
     };
-    log::info!("usbip: {what}: exit {code} {}", output.text());
+    log::info!(target: "usbip", "{what}: exit {code} {}", output.text());
     Ok(())
 }
 
@@ -554,7 +561,7 @@ fn handshake(client: TcpStream, shared: &Shared) {
             let _ = done.try_send(client);
         }
         Ok(None) => {}
-        Err(e) => log::warn!("usbip: handshake failed: {e}"),
+        Err(e) => log::warn!(target: "usbip", "handshake failed: {e}"),
     }
 }
 
@@ -569,7 +576,7 @@ fn try_handshake(client: &TcpStream, shared: &Shared) -> io::Result<Option<SyncS
     s.read_exact(&mut op)?;
     let code = u16::from_be_bytes([op[2], op[3]]);
     if code != OP_REQ_IMPORT {
-        log::warn!("usbip: refused op 0x{code:04X}");
+        log::warn!(target: "usbip", "refused op 0x{code:04X}");
         return Ok(None);
     }
     let mut bus = [0u8; 32];
@@ -588,18 +595,18 @@ fn try_handshake(client: &TcpStream, shared: &Shared) -> io::Result<Option<SyncS
     };
     let refused_by_process = !armed && entry.is_some();
     if refused_by_process {
-        log::warn!("usbip: refused import of {bus_id} by process {peer}: not usbip-win2");
+        log::warn!(target: "usbip", "refused import of {bus_id} by process {peer}: not usbip-win2");
     }
     let Some(entry) = entry.filter(|_| armed) else {
         if !armed && !refused_by_process {
-            log::warn!("usbip: refused import of {bus_id}: no attach in progress");
+            log::warn!(target: "usbip", "refused import of {bus_id}: no attach in progress");
         }
         s.write_all(&op_rep_import(1))?;
         return Ok(None);
     };
     s.write_all(&op_rep_import(0))?;
     s.write_all(&entry.info)?;
-    log::info!("usbip: import of {bus_id} accepted (process {peer})");
+    log::info!(target: "usbip", "import of {bus_id} accepted (process {peer})");
     client.set_read_timeout(None)?;
     client.set_write_timeout(None)?;
     Ok(Some(entry.done.clone()))

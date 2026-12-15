@@ -3,9 +3,8 @@
 //! commands (`ServiceSetup`: `sc.exe` exactly as the C# runs it) and the `log` crate logger that
 //! writes the service log (`log_file.rs`).
 //!
-//! The engine (`Engine.cs`), the radio driver (`RadioDriver.cs`) and the USB/IP server
-//! (`UsbIp.cs`) are ported separately: they plug in through [`EngineHooks`] and
-//! [`ServiceEngine`]; until then [`Unported`] stands in.
+//! The engine (`engine.rs`: `Engine.cs`, with the radio driver and the USB/IP server behind it)
+//! plugs in through [`EngineHooks`] and [`ServiceEngine`].
 
 use std::ffi::c_void;
 use std::io;
@@ -38,7 +37,7 @@ const DISPLAY_NAME: &str = "wair-pods Bluetooth Service";
 const DESCRIPTION: &str = "Runs the Bluetooth adapter for wair-pods: the AirPods control channel and the wair-pods microphone.";
 /// The service's state under HKLM (`RadioDriver.StateKey`).
 pub const STATE_KEY: &str = r"SOFTWARE\WPods\Service";
-pub const USAGE: &str = "usage: WPods.Service.exe [--install | --stop | --uninstall | --restore-native | --replug | --guard | --status]";
+pub const USAGE: &str = "usage: wair-service.exe [--install | --stop | --uninstall | --restore-native | --replug | --guard | --status]";
 /// How long `--install` waits for the service to run, and `--stop` for it to stop.
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -95,60 +94,8 @@ pub trait ServiceEngine: Send + Sync {
     fn on_resume(&self);
 }
 
-/// PLACEHOLDER until `engine.rs`, `radio_driver.rs` and `usbip.rs` are ported: does nothing and
-/// reports failure, so no command claims a change it did not make.
-pub struct Unported;
-
-impl Unported {
-    fn note(what: &str) { log::warn!(target: "service", "{what}: not ported yet"); }
-}
-
-impl EngineHooks for Unported {
-    fn restore_native(&self) -> bool {
-        Self::note("restore native");
-        false
-    }
-
-    fn guard_tripped(&self) -> bool { false }
-
-    fn set_guard_tripped(&self, _: bool) { Self::note("guard flag"); }
-
-    fn set_uninstalling(&self, _: bool) { Self::note("uninstalling flag"); }
-
-    fn set_waits_for_restart(&self, _: bool) { Self::note("waits-for-restart flag"); }
-
-    fn keep_adapter_on_stop(&self) -> bool { false }
-
-    fn set_keep_adapter_on_stop(&self, _: bool) { Self::note("keep-adapter flag"); }
-
-    fn set_usbip_shutdown_task(&self, _: bool) { Self::note("usbip shutdown task"); }
-
-    fn replug(&self) -> bool {
-        Self::note("replug");
-        false
-    }
-
-    fn stored_instance(&self) -> Option<String> { None }
-
-    fn is_present(&self, _: &str) -> bool { false }
-
-    fn is_on_winusb(&self, _: &str) -> bool { false }
-
-    fn create(&self) -> Box<dyn ServiceEngine> { Box::new(Unported) }
-}
-
-impl ServiceEngine for Unported {
-    fn start(&self) { Self::note("engine start"); }
-
-    fn stop(&self, _: bool) { Self::note("engine stop"); }
-
-    fn on_suspend(&self) {}
-
-    fn on_resume(&self) {}
-}
-
-/// The engine behind the command line and the service: swap [`Unported`] for the real one here.
-fn hooks() -> &'static dyn EngineHooks { &Unported }
+/// The engine behind the command line and the service.
+fn hooks() -> &'static dyn EngineHooks { &crate::engine::HOOKS }
 
 // Command line
 
@@ -713,7 +660,7 @@ mod tests {
 
     #[test]
     fn sc_arguments_match_service_setup() {
-        let bin = r#""C:\Program Files\wair-pods\WPods.Service.exe""#;
+        let bin = r#""C:\Program Files\wair-pods\wair-service.exe""#;
         assert_eq!(
             install_args(false, bin),
             [
@@ -745,7 +692,7 @@ mod tests {
                 "actions=",
                 "restart/1000/restart/5000/run/0",
                 "command=",
-                r#""C:\Program Files\wair-pods\WPods.Service.exe" --guard"#
+                r#""C:\Program Files\wair-pods\wair-service.exe" --guard"#
             ]
         );
         assert_eq!(failure_flag_args(), ["failureflag", "WPodsService", "1"]);

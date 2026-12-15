@@ -6,7 +6,6 @@
 //! still plays.
 
 // The engine (ported later) calls this API.
-#![allow(dead_code)]
 
 use std::collections::HashMap;
 

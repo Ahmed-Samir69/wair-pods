@@ -6,7 +6,6 @@
 //! `CancellationToken`) ends every wait.
 
 // The engine (`engine.rs`, ported separately) starts these servers; until then only the tests do.
-#![allow(dead_code)]
 
 use std::io;
 use std::mem::{size_of, zeroed};

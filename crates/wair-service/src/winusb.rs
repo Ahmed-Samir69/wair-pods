@@ -2,7 +2,6 @@
 //! in-box WinUSB driver, and its isochronous pipes (Bluetooth SCO for Hands-Free).
 
 // Called by the engine, radio link and mic device, which are ported after this module.
-#![allow(dead_code)]
 
 use std::alloc::{self, Layout};
 use std::collections::HashMap;
@@ -83,6 +82,14 @@ pub(crate) struct Interface(WINUSB_INTERFACE_HANDLE);
 unsafe impl Send for Interface {}
 // SAFETY: as above; WinUSB serializes what needs it.
 unsafe impl Sync for Interface {}
+
+#[cfg(test)]
+impl Interface {
+    /// A stand-in handle for fakes; never passed to WinUSB.
+    pub(crate) fn fake(n: usize) -> Interface {
+        Interface(n as WINUSB_INTERFACE_HANDLE)
+    }
+}
 
 const ERROR_IO_PENDING: i32 = 997;
 const ERROR_INVALID_HANDLE: i32 = 6;
@@ -796,7 +803,7 @@ impl IsoPipe {
             unsafe { memory.free() };
             return Err(error);
         }
-        log::info!("usb: iso pipe 0x{pipe:02X} open, {bytes_per_interval} bytes per interval");
+        log::info!(target: "usb", "iso pipe 0x{pipe:02X} open, {bytes_per_interval} bytes per interval");
         let shared = Arc::new(IsoShared {
             device: device.clone(),
             iface,

@@ -1,7 +1,6 @@
 //! The Hands-Free audio gateway's AT command exchange (`HandsFreeAg.cs`).
 
 // Called by the HCI proxy, which the engine (ported later) wires in.
-#![allow(dead_code)]
 
 /// What one AT command from the AirPods changed for the Hands-Free gateway.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -8,7 +8,6 @@
 
 // The engine (`engine.rs`, ported separately) makes the updater and calls its statics; until then
 // only the status pipe's fallback (`auto`, `current`) and the tests use this module.
-#![allow(dead_code)]
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -78,7 +77,7 @@ const RETRY_DELAY: Duration = Duration::from_secs(5 * 60);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const ACCEPT: &str = "application/vnd.github+json";
 /// The app's process name.
-const APP_EXE: &str = "WPods.exe";
+const APP_EXE: &str = "wair-pods.exe";
 
 /// `%ProgramData%\WPods\updates`.
 fn folder() -> PathBuf { program_data().join("WPods").join("updates") }

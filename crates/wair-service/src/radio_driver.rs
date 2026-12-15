@@ -3,7 +3,6 @@
 //! it as a radio once it runs on WinUSB.
 
 // Called by the engine, radio link and mic device, which are ported after this module.
-#![allow(dead_code)]
 
 use std::ffi::c_void;
 use std::io;
@@ -196,7 +195,7 @@ pub(crate) fn find() -> Result<String, &'static str> {
             continue;
         };
         if !starts_with_ci(&id, r"USB\VID_") {
-            log::info!("radio: adapter {id} is not connected over USB");
+            log::info!(target: "radio", "adapter {id} is not connected over USB");
             reason = NOT_USB;
             continue;
         }
@@ -551,7 +550,7 @@ fn register<T>(
     // SAFETY: the filter is initialized; the context stays alive until the watch is dropped.
     let cr = unsafe { CM_Register_Notification(filter, context, Some(callback), &mut notify) };
     if cr != 0 {
-        log::warn!("radio: {what} not watched: CONFIGRET {cr}");
+        log::warn!(target: "radio", "{what} not watched: CONFIGRET {cr}");
         notify = ptr::null_mut();
     }
     DeviceWatch {
@@ -599,7 +598,7 @@ unsafe extern "system" fn on_instance_notify(
             let callback = unsafe { &*context.cast::<RemovedCallback>() }.clone();
             std::thread::spawn(move || {
                 if let Err(e) = callback(&id) {
-                    log::warn!("radio: removed device {id}: {e}");
+                    log::warn!(target: "radio", "removed device {id}: {e}");
                 }
             });
         }
@@ -662,7 +661,7 @@ pub(crate) fn other_instances(instance_id: &str) -> Vec<String> {
 
 /// Binds the in-box WinUSB driver. Returns whether Windows asked for a restart.
 pub(crate) fn bind_win_usb(instance_id: &str) -> io::Result<bool> {
-    log::info!("radio: binding WinUSB to {instance_id}");
+    log::info!(target: "radio", "binding WinUSB to {instance_id}");
     if is_function(instance_id) {
         let key = Key::create(&format!(r"{ENUM_KEY}\{instance_id}\Device Parameters"))?;
         key.set_multi_string("DeviceInterfaceGUIDs", &[FUNCTION_INTERFACE.to_owned()])?;
@@ -672,7 +671,7 @@ pub(crate) fn bind_win_usb(instance_id: &str) -> io::Result<bool> {
 
 /// Installs the best-ranked compatible (native) driver again. Returns whether Windows asked for a restart.
 pub(crate) fn restore_native(instance_id: &str) -> io::Result<bool> {
-    log::info!("radio: restoring the native driver on {instance_id}");
+    log::info!(target: "radio", "restoring the native driver on {instance_id}");
     install(instance_id, false)
 }
 
@@ -1018,7 +1017,7 @@ unsafe extern "system" fn on_removal_notify(
         if let Some(fire) = fire
             && catch_unwind(AssertUnwindSafe(fire)).is_err()
         {
-            log::error!("radio: letting the adapter go failed");
+            log::error!(target: "radio", "letting the adapter go failed");
         }
     }
     0
