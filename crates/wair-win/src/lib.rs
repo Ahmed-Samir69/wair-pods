@@ -12,6 +12,8 @@
 //! - [`link`]: the paired AirPods and their link state, from Windows' device notifications.
 //! - [`platform`]: Windows for the connection manager.
 //! - [`power`]: the process' power throttling and performance cores while the virtual mic captures.
+//! - [`service_status`]: the service's state and updates over `WPods.Service`, and the app's commands.
+//! - [`sound`]: short sounds on the default output, for the hotkeys.
 //! - [`runtime`]: link, connection manager, nearby logic and BLE scan wired together for the app.
 //! - [`language`]: the user's Windows display language, to pick a translation.
 
@@ -31,6 +33,8 @@ pub mod pipe;
 pub mod platform;
 pub mod power;
 pub mod runtime;
+pub mod service_status;
+pub mod sound;
 pub mod startup;
 pub mod theme;
 

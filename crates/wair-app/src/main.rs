@@ -13,6 +13,8 @@
 //!   wair-pods --demo --page controls --lang it-IT --snap controls.png --at 1 --realtime
 //!   wair-pods --demo --page mixer --size 400x880 --snap mixer.png --at 1 --realtime
 //!   wair-pods --demo --page micmodes --mic problem --size 400x880 --snap mic.png --at 1 --realtime
+//!   wair-pods --demo --service restart --snap restart.png --at 1 --realtime
+//!   wair-pods --demo --page hotkeys --size 400x1400 --snap hotkeys.png --at 1 --realtime
 
 #![forbid(unsafe_code)]
 
@@ -27,6 +29,7 @@ mod logging;
 mod osd;
 mod pages;
 mod popup;
+mod sounds;
 mod tray_glyph;
 mod ui;
 
@@ -79,6 +82,7 @@ enum Page {
     Mixer,
     MicModes,
     Enhancement,
+    Hotkeys,
 }
 
 impl Page {
@@ -94,13 +98,14 @@ impl Page {
             Page::Mixer => Some("mixer.title"),
             Page::MicModes => Some("mic.modes"),
             Page::Enhancement => Some("mic.enhancement"),
+            Page::Hotkeys => Some("hotkeys.title"),
         }
     }
 
     /// Where back goes.
     fn parent(self) -> Page {
         match self {
-            Page::Language | Page::Mixer | Page::MicModes => Page::Windows,
+            Page::Language | Page::Mixer | Page::MicModes | Page::Hotkeys => Page::Windows,
             _ => Page::Home,
         }
     }
@@ -119,10 +124,24 @@ struct State {
     slide: Option<pages::Slide>,
     _cache: Option<ImageCache>,
     animations: Vec<(&'static str, Image)>,
+    /// The restart page asks before restarting.
+    restart_confirm: bool,
+    /// The Hotkeys page's row recording a shortcut.
+    recording: Option<pages::Recording>,
 }
 
 fn state() -> State {
-    State { snap: Snapshot::default(), page: Page::Home, selected: None, toast: None, slide: None, _cache: None, animations: Vec::new() }
+    State {
+        snap: Snapshot::default(),
+        page: Page::Home,
+        selected: None,
+        toast: None,
+        slide: None,
+        _cache: None,
+        animations: Vec::new(),
+        restart_confirm: false,
+        recording: None,
+    }
 }
 
 fn setup(s: &mut State, waker: Waker) {
@@ -185,7 +204,10 @@ fn header(trailing: f32, page: Page, p: &ui::Pal) -> El {
         Some(title) => bar.pl(8.0)
             .child(row().key("back").size(36.0, 36.0).center().radius(18.0).hover_fill(ui::ink().alpha(0.06))
                 .role("button").label(t("common.back"))
-                .on_press(move |s: &mut State| s.page = page.parent())
+                .on_press(move |s: &mut State| {
+                    pages::stop_recording(s);
+                    s.page = page.parent();
+                })
                 .child(icon(&ui::BACK, 20.0).color(ui::ink().alpha(0.75))))
             .child(label(&t(title), 15.0, 620.0, ui::ink().alpha(0.85))),
     }
@@ -332,6 +354,17 @@ fn no_pairs(p: &ui::Pal) -> El {
 fn toast_bar(s: &State) -> Option<El> {
     let (toast, _) = s.toast?;
     let coded = |key: &str, code: Option<&str>| tf(key, &[("code", code.unwrap_or("M0"))]);
+    // Only Bluetooth handed back to Windows has an action here: the service tries again.
+    let action = (toast == Toast::BluetoothNative).then(|| {
+        let words = t("toast.action.tryAgain");
+        row().key("toast-action").h(28.0).px(12.0).radius(14.0).center().fill(Color::WHITE.alpha(0.18)).hover_brightness(1.1)
+            .role("button").label(words.clone())
+            .on_press(|s: &mut State| {
+                s.toast = None;
+                command(|c| c.retry_bluetooth());
+            })
+            .child(label(&words, 13.0, 640.0, Color::WHITE))
+    });
     let words = match toast {
         Toast::ConnectFailed => t("toast.connectFailed"),
         Toast::ConnectDropped => t("toast.connectDropped"),
@@ -342,10 +375,15 @@ fn toast_bar(s: &State) -> Option<El> {
         Toast::MicFailed(code) => coded("toast.micFailed", code),
         Toast::MicModelFailed(code) => coded("toast.micModelFailed", code),
         Toast::MicModeStopped => coded("toast.micModeStopped", Some("M3")),
+        Toast::ServiceDown => coded("toast.serviceDown", Some("B1")),
+        Toast::RestartToFinish => t("toast.restartToFinish"),
+        Toast::BluetoothNative => coded("toast.bluetoothNative", Some("B2")),
+        Toast::UpdateFailed(code) => coded("toast.updateFailed", Some(code)),
     };
-    Some(row().key("toast").w_full().padding(12.0).radius(14.0).continuous_corners().fill(ui::toast_fill())
+    Some(row().key("toast").w_full().padding(12.0).gap(10.0).center_y().radius(14.0).continuous_corners().fill(ui::toast_fill())
         .role("status").label(words.clone())
-        .child(text(words).font(TextStyle::new(13.0, 560.0)).color(Color::WHITE).wrap().w(330.0)))
+        .child(text(words).font(TextStyle::new(13.0, 560.0)).color(Color::WHITE).wrap().grow(1.0).min_w(0.0))
+        .children(action))
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -357,24 +395,34 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     // Controls and Hearing need the pair's live settings; without them the window goes home.
     let live = shown(s).filter(|d| d.conn == Conn::Connected).and(s.snap.live.as_ref());
     let page = if s.page.needs_live() && live.is_none() { Page::Home } else { s.page };
-    // The welcome page comes first; only the terms it links to show over it.
+    // The welcome page comes first; only the terms it links to show over it. Then, as the TS
+    // `renderPage`: the restart a first install needs, and an adapter wair-pods can't use (whose
+    // page still leads to the language).
     let welcome = s.snap.prefs.first_run && page != Page::Legal;
+    let service = &s.snap.service;
+    let restart = !welcome && service.restart_pending && page != Page::Legal;
+    let unsupported = !welcome && !restart && service.adapter_unsupported() && !matches!(page, Page::Legal | Page::Language);
+    let blocked = welcome || restart || unsupported;
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
     // Starts under the floating bar and scrolls beneath it.
     let mut content = col().key(format!("content-{page:?}")).w_full().gap(22.0).padding(MARGIN).pt(TITLEBAR + 4.0).pb(24.0);
     match (page, shown(s), live) {
         _ if welcome => content = content.children(pages::first_run(&s.snap.prefs, &p)),
+        _ if restart => content = content.children(pages::restart_needed(s.restart_confirm, &p)),
+        _ if unsupported => content = content.children(pages::unsupported(&p)).child(pages::legal_foot()),
         (Page::Pair, ..) => content = content.children(pages::pair_guide(&p)),
         (Page::Controls, d, Some(live)) => content = content.children(pages::controls(live, d, &p)),
         (Page::Hearing, _, Some(live)) => content = content.children(pages::hearing(live, &p)),
-        (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &p)),
+        (Page::Windows, d, _) => content = content.children(pages::windows(d, &s.snap.prefs, &s.snap.service, &p)),
+        (Page::Hotkeys, ..) => content = content.children(pages::hotkeys(&s.snap.prefs, &s.snap.pairs, s.recording, &p)),
         (Page::Language, ..) => content = content.children(pages::language(&s.snap.prefs, &p)),
         (Page::Legal, ..) => content = content.children(pages::legal(&p)),
         (Page::Mixer, ..) => content = content.children(pages::mixer(&s.snap.mixer, &p)),
         (Page::MicModes, d, _) => content = content.children(pages::mic_modes(&s.snap.mic, d, &p)),
         (Page::Enhancement, ..) => content = content.children(pages::enhancement(&s.snap.mic, &p)),
         (_, Some(d), _) => {
-            content = content.children(pages::pair_picker(&s.snap.pairs, d.address, &p)).child(device_card(s, d, &p));
+            content = content.children(pages::update_note(service, &p))
+                .children(pages::pair_picker(&s.snap.pairs, d.address, &p)).child(device_card(s, d, &p));
             if let Some(live) = live {
                 let max = popup::art_of(d.model.art) == "max";
                 content = content
@@ -384,9 +432,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
             content = content.children(pages::more(live, &p));
         }
-        (_, None, _) => content = content.child(no_pairs(&p)).children(pages::more(None, &p)),
+        (_, None, _) => content = content.children(pages::update_note(service, &p)).child(no_pairs(&p)).children(pages::more(None, &p)),
     }
-    if page == Page::Home && !welcome {
+    if page == Page::Home && !blocked {
         content = content.child(pages::legal_foot());
     }
     let scroller = col().key("scroller").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content);
@@ -394,7 +442,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(col().w_full().h_full()
             .child(scroller)
             .children(toast_bar(s).map(|t| row().w_full().px(16.0).pb(16.0).child(t))))
-        .child(header(cx.chrome_insets().trailing, if welcome { Page::Home } else { page }, &p))
+        .child(header(cx.chrome_insets().trailing, if blocked { Page::Home } else { page }, &p))
 }
 
 /// `--demo`: a connected AirPods Pro 3 with every setting, to look at the screens without a
@@ -427,7 +475,7 @@ fn demo_state() -> State {
         }],
         mic: demo_mic(),
         mixer: demo_mixer(),
-        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, theme: theme_arg() },
+        prefs: backend::Prefs { case_popup: true, tray_percent: std::env::args().any(|a| a == "--tray-percent"), connect_on_open: false, heart_overlay: Default::default(), language: "system".into(), startup: false, first_run: false, theme: theme_arg(), hotkeys: Default::default() },
         attached: Some(address),
         live: Some(Live {
             caps: model.capabilities,
@@ -469,6 +517,7 @@ fn demo_state() -> State {
         Some("mixer") => Page::Mixer,
         Some("micmodes") => Page::MicModes,
         Some("enhancement") => Page::Enhancement,
+        Some("hotkeys") => Page::Hotkeys,
         _ => Page::Home,
     };
     let mut s = State { page, ..state_from(snap) };
@@ -498,7 +547,61 @@ fn demo_state() -> State {
     if args.iter().any(|a| a == "--no-mixer") {
         s.snap.mixer = backend::MixerView { enabled: true, ..Default::default() };
     }
+    demo_service(&mut s, args.iter().position(|a| a == "--service").and_then(|i| args.get(i + 1)).map(String::as_str));
+    // A shortcut of every kind on the Hotkeys page.
+    if s.page == Page::Hotkeys {
+        use wair_core::settings::Shortcut;
+        let key = |vk, mods| Shortcut { vk, mods };
+        let bindings = [
+            ("noise.cycle", key(0x4E, hotkeys::WIN | hotkeys::ALT)),
+            ("noise.off", key(0x30, hotkeys::CTRL | hotkeys::ALT)),
+            ("mic.cycle", key(0x56, hotkeys::WIN | hotkeys::ALT)),
+            ("lowLatencyMic.on", key(0x4C, hotkeys::WIN | hotkeys::ALT)),
+            ("lowLatencyMic.off", key(0x4C, hotkeys::WIN | hotkeys::ALT)),
+            ("conversation.on", key(0x4E, hotkeys::WIN | hotkeys::ALT)),
+            ("window.toggle", key(0x7C, 0)),
+        ];
+        s.snap.prefs.hotkeys.bindings = Some(bindings.iter().map(|(a, k)| (a.to_string(), *k)).collect());
+        if args.iter().any(|a| a == "--recording") {
+            s.recording = Some(pages::Recording { action: "mic.standard", held: hotkeys::CTRL, needs_modifier: true });
+        }
+    }
+    s.toast = match args.iter().position(|a| a == "--toast").and_then(|i| args.get(i + 1)).map(String::as_str) {
+        Some("native") => Some((Toast::BluetoothNative, Instant::now())),
+        Some("update") => Some((Toast::UpdateFailed("D2"), Instant::now())),
+        Some("down") => Some((Toast::ServiceDown, Instant::now())),
+        _ => None,
+    };
     s
+}
+
+/// `--service <state>`: restart (a first install waits for Windows to restart), confirm (its
+/// question), unsupported (B3), update (a version available), downloading, ready, uptodate.
+fn demo_service(s: &mut State, which: Option<&str>) {
+    use wair_win::service_status::{State as Service, UpdateStatus};
+    let svc = &mut s.snap.service;
+    svc.state = Some(Service::Running);
+    svc.update.installed = "1.3.2".into();
+    svc.update.checked = true;
+    let available = |svc: &mut backend::ServiceView, status| {
+        svc.update.available = "1.4.0".into();
+        svc.update.status = status;
+    };
+    match which {
+        Some("restart") => svc.restart_pending = true,
+        Some("confirm") => {
+            svc.restart_pending = true;
+            s.restart_confirm = true;
+        }
+        Some("unsupported") => {
+            svc.state = Some(Service::Unsupported);
+            svc.detail = "not-usb".into();
+        }
+        Some("update") => available(svc, UpdateStatus::Idle),
+        Some("downloading") => available(svc, UpdateStatus::Downloading),
+        Some("ready") => available(svc, UpdateStatus::Ready),
+        _ => {}
+    }
 }
 
 /// The demo's mic: Voice Isolation picked with its 4-thread model, the Apple-inspired enhancement,
@@ -687,6 +790,8 @@ fn start_backend(main: AppHandle<State>) {
     core.subscribe(hotkeys::track);
     core.subscribe(external::follow);
     core.subscribe(heart_overlay::follow);
+    let quit = main.clone();
+    core.on_exit(move || quit.quit());
     core.on_toast(move |t, _| {
         main.update(move |s, tx| {
             s.toast = Some((t, Instant::now()));
@@ -728,6 +833,8 @@ fn main() {
     let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("wair-pods", (400.0, 880.0), make, view) };
     let mut app = App::new(spec)
         .titlebar(Titlebar::new(TITLEBAR))
+        // The Hotkeys page shows the modifiers held while it records.
+        .modifier_keys()
         .keep_running()
         .on_open_args(|_, launch, _| {
             let args: Vec<String> = launch.args().iter().map(|a| a.to_string_lossy().into_owned()).collect();

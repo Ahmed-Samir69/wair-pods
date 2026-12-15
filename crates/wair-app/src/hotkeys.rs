@@ -1,9 +1,8 @@
 //! Global hotkeys (`Hotkeys.cs`, `TrayApp.Hotkeys.cs`). An action is "setting.verb"; actions on
 //! different settings may share a shortcut and all run, except noise control with a mic mode.
 //! Turn on and Turn off of one setting on one shortcut switch between them. Each press shows the
-//! OSD with one line per setting it changed.
-//!
-//! The sounds wait for the media port.
+//! OSD with one line per setting it changed, and with "Play sounds" on, the first group's sound.
+//! While the Hotkeys page records a shortcut, every hotkey is let go so its keys reach the page.
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -17,6 +16,7 @@ use crate::State;
 use crate::backend::{self, Core, Snapshot};
 use crate::i18n::t;
 use crate::osd::{self, Item, Tone};
+use crate::sounds::{self, Cue};
 use crate::ui;
 
 /// Every action, in the order a shortcut's groups run (and the first one's sound plays).
@@ -184,11 +184,7 @@ static MAIN: OnceLock<AppHandle<State>> = OnceLock::new();
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 
-/// Registers the bindings, replacing the ones registered before. Runs on the app thread, after
-/// the host started.
-pub fn apply(main: &AppHandle<State>, config: &HotkeyConfig) {
-    MAIN.set(main.clone()).ok();
-    let mut registered = lock(&REGISTERED);
+fn unregister(main: &AppHandle<State>, registered: &mut Option<Registered>) {
     if let Some(old) = registered.take() {
         for id in old.ids {
             if let Err(e) = main.unregister_shortcut(id) {
@@ -196,6 +192,37 @@ pub fn apply(main: &AppHandle<State>, config: &HotkeyConfig) {
             }
         }
     }
+}
+
+/// Registers the bindings again after a change on the Hotkeys page, on the app thread.
+pub fn reapply(config: &HotkeyConfig) {
+    if let Some(main) = MAIN.get() {
+        apply(main, config);
+    }
+}
+
+/// Lets go of every hotkey while the Hotkeys page records one (`Hotkeys.Pause`); registering
+/// them again afterwards tells which ones another app took meanwhile.
+pub fn pause(recording: bool, config: &HotkeyConfig) {
+    let Some(main) = MAIN.get() else { return };
+    if recording {
+        let mut registered = lock(&REGISTERED);
+        let status = registered.as_ref().map(|r| r.status.clone()).unwrap_or_default();
+        unregister(main, &mut registered);
+        // The statuses stay for the page meanwhile.
+        *registered = Some(Registered { ids: Vec::new(), bindings: Vec::new(), status });
+        log::info!("hotkeys: paused while recording");
+    } else {
+        apply(main, config);
+    }
+}
+
+/// Registers the bindings, replacing the ones registered before. Runs on the app thread, after
+/// the host started.
+pub fn apply(main: &AppHandle<State>, config: &HotkeyConfig) {
+    MAIN.set(main.clone()).ok();
+    let mut registered = lock(&REGISTERED);
+    unregister(main, &mut registered);
     let (bindings, mut status) = plan(&effective(config));
     let mut ids = Vec::new();
     for (index, b) in bindings.iter().enumerate() {
@@ -218,7 +245,6 @@ pub fn apply(main: &AppHandle<State>, config: &HotkeyConfig) {
 }
 
 /// A bound action's status, as last applied.
-#[allow(dead_code)] // For the Hotkeys page.
 pub fn status_of(action: &str) -> Option<Status> {
     lock(&REGISTERED).as_ref()?.status.iter().find(|(a, _)| *a == action).map(|(_, s)| *s)
 }
@@ -240,6 +266,11 @@ fn press(index: usize) {
     log::info!("hotkeys: pressed {groups:?}{}", if conflicted { " (conflicting actions skipped)" } else { "" });
     if groups.is_empty() && conflicted {
         osd::show(vec![fail(&t("app.name"), "osd.conflict")]);
+        if let Some(core) = backend::get()
+            && core.profile().lock().settings.hotkeys.sounds
+        {
+            sounds::play(Cue::Error);
+        }
         return;
     }
     let mut rest = Vec::new();
@@ -289,17 +320,48 @@ impl Card {
 
 fn run(core: &Arc<Core>, rt: &Runtime, groups: Vec<Vec<&'static str>>) {
     let mut card = Card(Vec::new());
+    let mut cue = None;
     for group in groups {
         let slot = card.0.len();
         card.0.push(None);
-        let item = match setting_of(group[0]) {
+        let setting = setting_of(group[0]);
+        let item = match setting {
             "noise" => noise(core, rt, group[0], &mut card, slot),
             "mic" => mic(core, rt, group[0], &mut card, slot),
             "connection" => connection(core, rt, &group, &mut card, slot),
             "mixer" => mixer(core, &group, &mut card, slot),
             setting => toggle(core, rt, setting, &group, &mut card, slot),
         };
+        // One sound per press, from the first group in ACTIONS order: noise control (the
+        // AirPods' own chime when it worked), then mic modes, then on/off settings.
+        if slot == 0 {
+            cue = cue_of(setting, &item);
+        }
         card.set(slot, item);
+    }
+    if let Some(cue) = cue
+        && core.profile().lock().settings.hotkeys.sounds
+    {
+        sounds::play(cue);
+    }
+}
+
+/// The sound for a group's result.
+fn cue_of(setting: &str, item: &Item) -> Option<Cue> {
+    match item.tone {
+        Tone::Fail => Some(Cue::Error),
+        Tone::On => Some(Cue::On),
+        Tone::Off => Some(Cue::Off),
+        Tone::Pending => None,
+        Tone::Mode if setting == "mic" => Some(if std::ptr::eq(item.icon, &ui::MIC_VOICE) {
+            Cue::VoiceIsolation
+        } else if std::ptr::eq(item.icon, &ui::MIC_WIDE) {
+            Cue::WideSpectrum
+        } else {
+            Cue::Standard
+        }),
+        // The AirPods play their own chime for a new listening mode.
+        Tone::Mode => None,
     }
 }
 
@@ -568,15 +630,8 @@ fn toggle(core: &Arc<Core>, rt: &Runtime, setting: &str, group: &[&str], card: &
     let done = Item::new(glyph, title.clone(), t(if on { "osd.on" } else { "osd.off" }), if on { Tone::On } else { Tone::Off });
     card.set(slot, done.clone().pending());
     let (ok, failure) = match setting {
-        "handsFree" => {
-            let mut host = core.profile().host_settings(address);
-            host.disable_hands_free = !on;
-            let result = rt.manager.set_host_settings(address, host);
-            if let Err(e) = &result {
-                log::warn!("hotkeys: hands-free {on}: {e}");
-            }
-            (result.is_ok(), "toast.handsFreeFailed")
-        }
+        // Through the host settings change, which drops Hands-Free first while it is in use.
+        "handsFree" => (core.change_host(rt, address, |h| h.disable_hands_free = !on), "toast.handsFreeFailed"),
         "lowLatency" => (core.apply_low_latency(rt, address, on), if on { "toast.lowLatencyFailed" } else { "toast.noResponse" }),
         "lowLatencyMic" => (core.change_host(rt, address, |h| h.low_latency_mic = on), "toast.noResponse"),
         "conversation" => (session.set_conversation_awareness(on), "toast.noResponse"),

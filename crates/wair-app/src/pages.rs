@@ -7,7 +7,7 @@
 use rune::tok::motion;
 use rune::{Align, Color, Drag, El, Phase, Shadow, TextStyle, Tx, col, el, icon, row, text};
 
-use crate::backend::{Conn, Live, MicView, MixerItem, MixerView, Pair, Prefs};
+use crate::backend::{Conn, Live, MicView, MixerItem, MixerView, Pair, Prefs, ServiceView};
 use crate::i18n::{self, t, tf};
 use crate::ui::{self, Pal, blue, label, surface};
 use crate::{Page, State, command, switch};
@@ -16,6 +16,12 @@ use wair_audio::mixer::MixerState;
 use wair_audio::models::catalog::{self, MicOption};
 use wair_audio::pipeline::MicStatus;
 use wair_core::settings::{Capabilities, MAX_DUCK_PERCENT, MIN_DUCK_PERCENT, MicMode, MicSide, StemModes};
+
+mod hotkeys_page;
+mod service;
+
+pub use hotkeys_page::{Recording, hotkeys, stop as stop_recording};
+pub use service::{restart_needed, unsupported, update_note};
 
 const TONE_MIN: u8 = 15;
 /// "Lower media to" moves in steps of 5, as the TS slider does.
@@ -91,11 +97,12 @@ fn switch_disabled(key: &str, title: &str, desc: Option<&str>, on: bool) -> El {
 fn segmented(key: &str, names: &[String], at: Option<usize>, pick: fn(&mut State, usize)) -> El {
     let options = names.iter().enumerate().map(|(i, name)| {
         let on = at == Some(i);
-        let mut o = row().key(format!("{key}-{i}")).grow(1.0).flex_basis(0.0).h(28.0).center().radius(7.0).continuous_corners()
-            .role("radio").label(name.as_str()).checked(on)
+        let size = if names.len() > 2 && name.chars().count() > 14 { 12.0 } else { 13.0 };
+        let mut o = row().key(format!("{key}-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(28.0).px(6.0).center().radius(7.0)
+            .continuous_corners().role("radio").label(name.as_str()).checked(on)
             .on_press(move |s: &mut State| pick(s, i))
             .motion(motion::SNAPPY)
-            .child(label(name, 13.0, if on { 600.0 } else { 500.0 }, ui::ink().alpha(if on { 0.92 } else { 0.7 })));
+            .child(label(name, size, if on { 600.0 } else { 500.0 }, ui::ink().alpha(if on { 0.92 } else { 0.7 })).max_lines(1));
         if on {
             o = o.fill(ui::knob()).box_shadow(Shadow::core_animation(0.0, 1.0, 3.0, ui::shade(0.12)));
         }
@@ -677,7 +684,7 @@ fn tone(s: &mut State, delta: i16) {
 
 /// The pair's settings (Hands-Free, low audio and mic latency, HD voice) and the app's own: mic
 /// modes, the mixer, start with Windows, the case card, language. The hotkeys page comes later.
-pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
+pub fn windows(pair: Option<&Pair>, prefs: &Prefs, service: &ServiceView, p: &Pal) -> Vec<El> {
     let mut out = Vec::new();
     if let Some(d) = pair {
         let address = d.address;
@@ -721,6 +728,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
     let rows = vec![
         nav_row("to-mic-modes", &t("mic.modes"), Some(&t("mic.modesDesc")), Page::MicModes),
         nav_row("to-mixer", &t("mixer.title"), Some(&t("mixer.desc")), Page::Mixer),
+        nav_row("to-hotkeys", &t("hotkeys.title"), Some(&t("hotkeys.desc")), Page::Hotkeys),
         switch_row("startup", &t("windows.startup"), Some(&t("windows.startupDesc")), startup, move |s| {
             s.snap.prefs.startup = !startup;
             command(move |c| c.set_startup(!startup));
@@ -746,6 +754,7 @@ pub fn windows(pair: Option<&Pair>, prefs: &Prefs, p: &Pal) -> Vec<El> {
     if pair.is_some_and(|d| d.model.capabilities.has(Capabilities::HEART_RATE)) {
         out.extend(group("heart-overlay", Some("overlay.group"), heart_overlay_rows(&prefs.heart_overlay), p));
     }
+    out.extend(service::update_group(service, p));
     out
 }
 

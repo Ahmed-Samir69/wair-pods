@@ -1,7 +1,7 @@
-//! A pair's Windows audio (the helper DLL's `wpn_audio_is_default_output`, `wpn_bt_connect_audio`
-//! and `wpn_bt_disconnect_audio`): whether it is the default output, and the Bluetooth audio
-//! driver's one-shot connect and disconnect. A pair's audio endpoints share the container ID of its
-//! `BTHENUM\DEV_<address>` devnode.
+//! A pair's Windows audio (the helper DLL's `wpn_audio_is_default_output`, `wpn_bt_connect_audio`,
+//! `wpn_bt_disconnect_audio` and `wpn_bt_disconnect_handsfree`): whether it is the default output,
+//! and the Bluetooth audio driver's one-shot connect and disconnect. A pair's audio endpoints
+//! share the container ID of its `BTHENUM\DEV_<address>` devnode.
 
 use std::io;
 use std::ptr;
@@ -85,13 +85,18 @@ pub fn hands_free_mic_in_use(address: u64) -> io::Result<bool> {
 }
 
 /// Asks Windows to connect the pair's audio (A2DP and Hands-Free): pages it.
-pub fn connect(address: u64) -> io::Result<()> { one_shot(address, KSPROPERTY_ONESHOT_RECONNECT) }
+pub fn connect(address: u64) -> io::Result<()> { one_shot(address, KSPROPERTY_ONESHOT_RECONNECT, false) }
 
 /// Asks Windows to drop the pair's audio link.
-pub fn disconnect(address: u64) -> io::Result<()> { one_shot(address, KSPROPERTY_ONESHOT_DISCONNECT) }
+pub fn disconnect(address: u64) -> io::Result<()> { one_shot(address, KSPROPERTY_ONESHOT_DISCONNECT, false) }
 
-/// The KS filters (BTHENUM = A2DP, BTHHFENUM = Hands-Free) wired to the pair's audio endpoints.
-fn filters(devices: &IMMDeviceEnumerator, address: u64) -> windows::core::Result<Vec<String>> {
+/// Drops only the pair's Hands-Free link (A2DP stays): turning Hands-Free off while it is in use
+/// would leave the A2DP stream paused for good.
+pub fn disconnect_hands_free(address: u64) -> io::Result<()> { one_shot(address, KSPROPERTY_ONESHOT_DISCONNECT, true) }
+
+/// The KS filters (BTHENUM = A2DP, BTHHFENUM = Hands-Free) wired to the pair's audio endpoints;
+/// only the Hands-Free ones when `hands_free_only`.
+fn filters(devices: &IMMDeviceEnumerator, address: u64, hands_free_only: bool) -> windows::core::Result<Vec<String>> {
     let Some(container) = bluetooth::container_id(address) else { return Ok(Vec::new()) };
     let mut filters = Vec::new();
     // SAFETY: COM calls on live objects; the connected-to ID is freed after copying it.
@@ -108,7 +113,8 @@ fn filters(devices: &IMMDeviceEnumerator, address: u64) -> windows::core::Result
             let filter = id.to_string().unwrap_or_default();
             CoTaskMemFree(Some(id.0.cast()));
             let lower = filter.to_ascii_lowercase();
-            if (lower.contains(r"\\?\bthhfenum") || lower.contains(r"\\?\bthenum")) && !filters.contains(&filter) {
+            let hands_free = lower.contains(r"\\?\bthhfenum");
+            if (hands_free || (!hands_free_only && lower.contains(r"\\?\bthenum"))) && !filters.contains(&filter) {
                 filters.push(filter);
             }
         }
@@ -185,9 +191,9 @@ fn takes_pcm(endpoint: &IMMDevice, rate: u32) -> bool {
     }
 }
 
-fn one_shot(address: u64, property: KSPROPERTY_BTAUDIO) -> io::Result<()> {
+fn one_shot(address: u64, property: KSPROPERTY_BTAUDIO, hands_free_only: bool) -> io::Result<()> {
     let devices = enumerator().map_err(other)?;
-    let filters = filters(&devices, address).map_err(other)?;
+    let filters = filters(&devices, address, hands_free_only).map_err(other)?;
     if filters.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no Bluetooth audio endpoint for the pair"));
     }
@@ -227,7 +233,7 @@ mod tests {
         let address = u64::from_str_radix(&std::env::var("WAIR_AAP_ADDRESS").expect("WAIR_AAP_ADDRESS"), 16).unwrap();
         println!("container: {:?}", bluetooth::container_id(address).map(|g| g.data1));
         println!("default output: {:?}", is_default_output(address));
-        println!("filters: {:?}", filters(&enumerator().unwrap(), address));
+        println!("filters: {:?}", filters(&enumerator().unwrap(), address, false));
         println!("render format: {:?}", check_render_format(address));
         println!("hands-free mic in use: {:?}", hands_free_mic_in_use(address));
     }

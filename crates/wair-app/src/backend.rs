@@ -24,8 +24,9 @@ use wair_core::profile::Profile;
 use wair_audio::mixer::{MixerFlow, MixerState};
 use wair_audio::pipeline::MicStatus;
 use wair_core::session::{Event, Session, Timings};
-use wair_core::settings::{Capabilities, HostSettings, MicConfig, MicMode, MicSide, SettingsStore};
+use wair_core::settings::{Capabilities, HostSettings, HotkeyConfig, MicConfig, MicMode, MicSide, SettingsStore};
 use wair_win::runtime::{AppEvent, Connected, Runtime};
+use wair_win::service_status::{self, Change, ServiceStatus, State as ServiceState, UpdateInfo, UpdateStatus};
 
 use crate::audio::{Media, MicLoading};
 use crate::case_popup::CasePopup;
@@ -136,6 +137,8 @@ pub struct Prefs {
     pub first_run: bool,
     /// "auto", "light" or "dark".
     pub theme: String,
+    /// The hotkeys' bindings (`None` while the defaults apply) and "Play sounds".
+    pub hotkeys: HotkeyConfig,
 }
 
 /// The attached pair's state.
@@ -207,10 +210,68 @@ pub struct Snapshot {
     pub prefs: Prefs,
     pub mixer: MixerView,
     pub mic: MicView,
+    pub service: ServiceView,
 }
 
 impl Snapshot {
     pub fn pair(&self, address: u64) -> Option<&Pair> { self.pairs.iter().find(|p| p.address == address) }
+}
+
+/// The service's state and updates, as `TrayApp` writes them to the page.
+#[derive(Clone, Debug)]
+pub struct ServiceView {
+    /// `None` until the status client first tried the pipe.
+    pub state: Option<ServiceState>,
+    pub detail: String,
+    pub update: UpdateInfo,
+    /// Setup installed usbip-win2: the service starts after the next Windows restart.
+    pub restart_pending: bool,
+    /// The version whose update note the user hid.
+    pub dismissed: Option<String>,
+}
+
+impl Default for ServiceView {
+    fn default() -> Self {
+        Self { state: None, detail: String::new(), update: service_status::unknown_update(), restart_pending: false, dismissed: None }
+    }
+}
+
+impl ServiceView {
+    /// The adapter is not on USB (B3): only the Unsupported page shows.
+    pub fn adapter_unsupported(&self) -> bool { self.state == Some(ServiceState::Unsupported) && self.detail == "not-usb" }
+
+    /// The installed version, or the app's while the service has not said.
+    pub fn version(&self) -> String {
+        if self.update.installed.is_empty() { env!("CARGO_PKG_VERSION").to_string() } else { self.update.installed.clone() }
+    }
+
+    /// The home page's update note: a version is available and was not hidden.
+    pub fn update_note(&self) -> bool {
+        !self.update.available.is_empty() && self.dismissed.as_deref() != Some(self.update.available.as_str())
+    }
+
+    /// The updater works: its buttons wait.
+    pub fn update_busy(&self) -> bool {
+        matches!(self.update.status, UpdateStatus::Checking | UpdateStatus::Downloading | UpdateStatus::Installing)
+    }
+
+    /// The update's status line (`updateText`); empty before a check finished.
+    pub fn update_text(&self) -> String {
+        let u = &self.update;
+        if u.status == UpdateStatus::Checking {
+            return crate::i18n::t("update.checking");
+        }
+        if !u.available.is_empty() {
+            let key = match u.status {
+                UpdateStatus::Downloading => "update.downloading",
+                UpdateStatus::Ready => "update.ready",
+                UpdateStatus::Installing => "update.installing",
+                _ => "update.available",
+            };
+            return crate::i18n::tf(key, &[("version", &u.available)]);
+        }
+        if u.checked { crate::i18n::t("update.upToDate") } else { String::new() }
+    }
 }
 
 /// A command's failure the interface tells the user about.
@@ -230,6 +291,14 @@ pub enum Toast {
     MicModelFailed(Option<&'static str>),
     /// A running mic stage failed and was dropped (M3).
     MicModeStopped,
+    /// The service is not running (B1), 10 s after its pipe closed, or its install is broken.
+    ServiceDown,
+    /// The pipe stayed closed after a first install: Windows must restart first.
+    RestartToFinish,
+    /// The service's Guard gave the adapter back to Windows (B2); "Try again" retries.
+    BluetoothNative,
+    /// An update failed: "D1" check, "D2" download, "D3" install.
+    UpdateFailed(&'static str),
 }
 
 type Sink = Box<dyn Fn(&Snapshot) + Send + Sync>;
@@ -250,9 +319,39 @@ pub struct Core {
     case: Mutex<(CasePopup, Option<CaseAdvertisement>)>,
     sinks: Mutex<Vec<Sink>>,
     toasts: Mutex<Vec<ToastSink>>,
+    service: Mutex<Option<ServiceStatus>>,
+    seen: Mutex<ServiceSeen>,
+    exit: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
+/// What the service toasts compare against (`TrayApp`'s `_updateError`, `_restartPending`).
+#[derive(Default)]
+struct ServiceSeen {
+    /// Counts state changes; the service-down timer fires only if none came meanwhile.
+    generation: u64,
+    restart_pending: bool,
+    update_error: String,
+}
+
+/// Release notes open only from here (`OpenReleaseNotes`).
+const RELEASES: &str = "https://github.com/Yurcek/wair-pods/releases/";
+
+/// The updater's error codes; an unknown one reads as the install's.
+fn update_code(error: &str) -> &'static str {
+    match error {
+        "D1" => "D1",
+        "D2" => "D2",
+        _ => "D3",
+    }
+}
+
+/// How long the pipe stays closed before the service-down toast (`ServiceDownToastMs`).
+const SERVICE_DOWN_TOAST: Duration = Duration::from_secs(10);
+
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
+
+/// How long a Hands-Free drop may take before the change goes ahead anyway (`HandsFreeDropTimeout`).
+const HANDS_FREE_DROP_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 
@@ -297,6 +396,9 @@ pub fn start() -> io::Result<String> {
         case: Mutex::default(),
         sinks: Mutex::default(),
         toasts: Mutex::default(),
+        service: Mutex::default(),
+        seen: Mutex::default(),
+        exit: Mutex::default(),
     });
     CORE.set(core.clone()).map_err(|_| io::Error::other("core started twice"))?;
     // Before the manager starts, so they see its first attach.
@@ -308,6 +410,8 @@ pub fn start() -> io::Result<String> {
     if let Some(m) = core.media() {
         m.resync();
     }
+    let c = core.clone();
+    *lock(&core.service) = Some(ServiceStatus::start(move |change| c.on_service(change)));
     let c = core.clone();
     thread::Builder::new().name("snapshots".into()).spawn(move || c.snapshots())?;
     core.mark();
@@ -351,9 +455,8 @@ impl Core {
             }
             // Before the pipeline starts or stops the voice link: the service runs Hands-Free for it.
             AppEvent::Manager(ManagerEvent::HdVoiceChanged(a, on)) => {
-                match wair_win::pipe::send_hd_voice(a, on) {
-                    Ok(()) => log::info!("hd voice {}: {} sent to the service", wair_core::mac::format(a), if on { "on" } else { "off" }),
-                    Err(e) => log::warn!("hd voice {}: not sent to the service: {e}", wair_core::mac::format(a)),
+                if let Some(service) = self.service() {
+                    service.set_hd_voice(a, on);
                 }
                 self.mark();
             }
@@ -538,6 +641,7 @@ impl Core {
                 startup: wair_win::startup::is_enabled(),
                 first_run: !ui.first_run_done,
                 theme: ui.theme.clone(),
+                hotkeys: store.settings.hotkeys.clone(),
             }
         };
 
@@ -556,7 +660,16 @@ impl Core {
         drop(case);
         let mixer = self.mixer_view();
         let mic = self.mic_view();
-        Snapshot { pairs, attached, live, offers, case: case_card, prefs, mixer, mic }
+        let service = self.service_view();
+        Snapshot { pairs, attached, live, offers, case: case_card, prefs, mixer, mic, service }
+    }
+
+    fn service_view(&self) -> ServiceView {
+        let dismissed = self.profile.lock().settings.ui.dismissed_update.clone();
+        let restart_pending = lock(&self.seen).restart_pending;
+        let Some(service) = self.service() else { return ServiceView { dismissed, ..ServiceView::default() } };
+        let (state, detail) = service.state();
+        ServiceView { state, detail, update: service.update(), restart_pending, dismissed }
     }
 
     fn mic_view(&self) -> MicView {
@@ -600,6 +713,8 @@ impl Core {
     }
 
     fn runtime(&self) -> Option<Arc<Runtime>> { lock(&self.runtime).clone() }
+
+    fn service(&self) -> Option<ServiceStatus> { lock(&self.service).clone() }
 
     pub(crate) fn media(&self) -> Option<Arc<Media>> { lock(&self.media).clone() }
 
@@ -715,12 +830,21 @@ impl Core {
 
     /// Changes a pair's host settings through the manager (Windows' side applies at once while it
     /// is attached) and tells the audio helpers, as `SettingsStore.HostSettingsChanged` did.
-    fn change_host_settings(&self, rt: &Runtime, address: u64, f: impl FnOnce(&mut HostSettings)) -> io::Result<()> {
-        let before = self.profile.host_settings(address);
+    fn change_host_settings(&self, rt: &Runtime, address: u64, f: impl Fn(&mut HostSettings)) -> io::Result<()> {
+        let mut before = self.profile.host_settings(address);
         let mut settings = before.clone();
         f(&mut settings);
         if settings == before {
             return Ok(());
+        }
+        // Turning Windows' Hands-Free off (HD voice does too) while it is in use leaves the A2DP
+        // stream paused for good: it is dropped first (`DropHandsFreeAsync`).
+        let hands_free_off = |h: &HostSettings| h.disable_hands_free || rt.manager.hd_voice_on(address, h);
+        if hands_free_off(&settings) && !hands_free_off(&before) && let Some(m) = self.media() && m.mic.hands_free_in_use() {
+            self.drop_hands_free(&m, address);
+            before = self.profile.host_settings(address);
+            settings = before.clone();
+            f(&mut settings);
         }
         rt.manager.set_host_settings(address, settings.clone())?;
         if let Some(m) = self.media() {
@@ -729,9 +853,24 @@ impl Core {
         Ok(())
     }
 
+    /// Disconnects only the pair's Hands-Free (A2DP stays) and waits, at most 5 s, until it is no
+    /// longer in use.
+    fn drop_hands_free(&self, media: &Media, address: u64) {
+        let r = wair_win::audio::disconnect_hands_free(address);
+        log::info!("hands-free {}: in use, disconnect hands-free: {r:?}", wair_core::mac::format(address));
+        if r.is_err() {
+            return;
+        }
+        if media.mic.wait_hands_free_ended(HANDS_FREE_DROP_TIMEOUT) {
+            log::info!("hands-free: no longer in use");
+        } else {
+            log::warn!("hands-free: still in use after {} s", HANDS_FREE_DROP_TIMEOUT.as_secs());
+        }
+    }
+
     /// [`Core::change_host_settings`] for the attached pair only, for the hotkeys: false when it is
     /// not attached or the change failed.
-    pub(crate) fn change_host(&self, rt: &Runtime, address: u64, f: impl FnOnce(&mut HostSettings)) -> bool {
+    pub(crate) fn change_host(&self, rt: &Runtime, address: u64, f: impl Fn(&mut HostSettings)) -> bool {
         if !rt.manager.session().is_some_and(|s| s.address() == address) {
             return false;
         }
@@ -787,7 +926,7 @@ impl Core {
 
     /// Changes one of a pair's host settings on a thread of its own; only the attached pair's
     /// (`ApplyHostSettingsAsync`), as the switches are locked for the others.
-    fn set_host(self: &Arc<Self>, what: &'static str, address: u64, f: impl FnOnce(&mut HostSettings) + Send + 'static) {
+    fn set_host(self: &Arc<Self>, what: &'static str, address: u64, f: impl Fn(&mut HostSettings) + Send + 'static) {
         self.spawn(what, move |core, rt| {
             if !rt.manager.session().is_some_and(|s| s.address() == address) {
                 log::info!("{what}: the pair is not attached");
@@ -890,6 +1029,18 @@ impl Core {
     fn save_ui(&self, what: &str, f: impl FnOnce(&mut wair_core::settings::UiPrefs) -> bool) {
         if let Err(e) = self.profile.update(|store| f(&mut store.settings.ui)) {
             log::warn!("{what} not saved: {e}");
+        }
+        self.mark();
+    }
+
+    /// Saves the hotkeys (`SaveHotkeys`); the page registers them again itself.
+    pub fn set_hotkeys(&self, config: HotkeyConfig) {
+        if let Err(e) = self.profile.update(|store| {
+            let changed = store.settings.hotkeys != config;
+            store.settings.hotkeys = config;
+            changed
+        }) {
+            log::warn!("hotkeys not saved: {e}");
         }
         self.mark();
     }
@@ -1009,9 +1160,131 @@ impl Core {
         self.mark();
     }
 
+    // ---- the service ---------------------------------------------------------------------------
+
+    /// Runs `exit` when an update installs: the service closes the app and reopens it.
+    pub fn on_exit(&self, exit: impl Fn() + Send + 'static) { *lock(&self.exit) = Some(Box::new(exit)); }
+
+    /// A change from the status client (`OnServiceState`, `OnUpdate`), on its thread.
+    fn on_service(self: &Arc<Self>, change: Change) {
+        match change {
+            Change::State { state, detail } => {
+                let generation = {
+                    let mut seen = lock(&self.seen);
+                    seen.generation += 1;
+                    // The service clears the flag when it starts, before its pipe opens.
+                    seen.restart_pending = service_status::waits_for_restart();
+                    seen.generation
+                };
+                match state {
+                    ServiceState::Native => self.toast(Toast::BluetoothNative, 0),
+                    // A broken install: reinstalling brings usbip-win2 back.
+                    ServiceState::Unsupported if detail == "usbip-missing" => self.toast(Toast::ServiceDown, 0),
+                    ServiceState::NotRunning => self.service_down_after(generation),
+                    ServiceState::Updating => self.exit_for_update(),
+                    _ => {}
+                }
+            }
+            Change::Update(info) => {
+                let failed = {
+                    let mut seen = lock(&self.seen);
+                    let changed = seen.update_error != info.error;
+                    seen.update_error = info.error.clone();
+                    changed && !info.error.is_empty()
+                };
+                if failed {
+                    self.toast(Toast::UpdateFailed(update_code(&info.error)), 0);
+                }
+                if info.status == UpdateStatus::Installing {
+                    self.exit_for_update();
+                    return;
+                }
+            }
+        }
+        self.mark();
+    }
+
+    /// The service-down toast, 10 s after the pipe closed unless the state changed meanwhile.
+    /// After a first install the service waits for the restart usbip-win2 needs: not an error.
+    fn service_down_after(self: &Arc<Self>, generation: u64) {
+        let core = self.clone();
+        let started = thread::Builder::new().name("service-down".into()).spawn(move || {
+            thread::sleep(SERVICE_DOWN_TOAST);
+            if lock(&core.seen).generation != generation || lock(&core.dirty).stopped {
+                return;
+            }
+            let toast = if service_status::waits_for_restart() { Toast::RestartToFinish } else { Toast::ServiceDown };
+            core.toast(toast, 0);
+        });
+        if let Err(e) = started {
+            log::warn!("service-down: no thread: {e}");
+        }
+    }
+
+    fn exit_for_update(&self) {
+        log::info!("an update is being installed: closing (the service reopens wair-pods)");
+        let exit = lock(&self.exit).take();
+        self.stop();
+        if let Some(exit) = exit {
+            exit();
+        }
+    }
+
+    /// Sends a command to the service on a thread of its own: the write may wait 2 s.
+    fn to_service(&self, what: &'static str, f: impl FnOnce(&ServiceStatus) + Send + 'static) {
+        let Some(service) = self.service() else {
+            log::warn!("{what}: no service client");
+            return;
+        };
+        if let Err(e) = thread::Builder::new().name(what.into()).spawn(move || f(&service)) {
+            log::warn!("{what}: no thread: {e}");
+        }
+    }
+
+    /// The Bluetooth-returned toast's "Try again": the service takes the adapter over again.
+    pub fn retry_bluetooth(&self) { self.to_service("retry", ServiceStatus::retry); }
+
+    pub fn set_auto_update(&self, on: bool) { self.to_service("auto-update", move |s| s.set_auto_update(on)); }
+
+    pub fn check_update(&self) { self.to_service("check-update", ServiceStatus::check_update); }
+
+    pub fn update_now(&self) { self.to_service("update-now", ServiceStatus::update_now); }
+
+    /// Hides the update note until a newer version comes.
+    pub fn dismiss_update(&self) {
+        let Some(available) = self.service().map(|s| s.update().available).filter(|a| !a.is_empty()) else { return };
+        self.save_ui("dismissed update", |ui| {
+            let changed = ui.dismissed_update.as_deref() != Some(available.as_str());
+            ui.dismissed_update = Some(available);
+            changed
+        });
+    }
+
+    /// The release notes, only on the project's releases page.
+    pub fn open_release_notes(&self) {
+        let Some(url) = self.service().map(|s| s.update().notes_url) else { return };
+        if url.starts_with(RELEASES) {
+            crate::pages::launch(&url);
+        } else {
+            log::warn!("release notes not opened: {url:?} is not on the releases page");
+        }
+    }
+
+    /// Restarts Windows now (the restart page's confirmed "Restart").
+    pub fn restart_windows(&self) {
+        let windows = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        let shutdown = windows.join("System32").join("shutdown.exe");
+        if let Err(e) = std::process::Command::new(shutdown).args(["/r", "/t", "0"]).spawn() {
+            log::warn!("restart not started: {e}");
+        }
+    }
+
     pub fn stop(&self) {
         lock(&self.dirty).stopped = true;
         self.wake.notify_all();
+        if let Some(service) = lock(&self.service).take() {
+            service.stop();
+        }
         // The mic's STOP first, while the session is up.
         if let Some(m) = self.media() {
             m.stop_mic_stream();
