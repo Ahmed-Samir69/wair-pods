@@ -224,6 +224,21 @@ pub fn battery(name: &str, pct: u8, charging: bool, glyph: &'static Icon, p: &Pa
         .child(label(name, 11.5, 520.0, p.ink.alpha(0.55)))
 }
 
+/// The popup's battery ring: the level alone, a green bolt inside while charging. What it measures
+/// goes under it (`popup::battery`).
+pub fn battery_ring(pct: u8, charging: bool, p: &Pal) -> El {
+    const S: f32 = 54.0;
+    const W: f32 = 5.5;
+    let (c, r) = (S / 2.0, (S - W) / 2.0);
+    let mut ring = Shape::new().stroke_with(arc(c, r, 0.0, TAU), true, W, LineCap::Round, p.track);
+    if pct > 0 {
+        let end = -PI / 2.0 + TAU * f32::from(pct.min(100)) / 100.0;
+        ring = ring.stroke(arc(c, r, -PI / 2.0, end), W, level_color(pct, charging));
+    }
+    let dial = el().size(S, S).shape(ring).center();
+    if charging { dial.child(icon(&BOLT, 20.0).color(green())) } else { dial }
+}
+
 // ---- buttons ----------------------------------------------------------------------------------
 
 /// A small spinning arc for busy buttons.

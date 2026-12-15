@@ -367,8 +367,8 @@
     "windows.connectOnOpenDesc": "Aprendo la custodia degli AirPods vicino a questo PC li colleghi qui, anche se sono connessi a un altro dispositivo.",
     "windows.trayPercent": "Percentuale batteria nell'area di notifica",
     "windows.trayPercentDesc": "Mostra il numero dentro l'anello della batteria nell'icona, quando l'icona è abbastanza grande.",
-    "popup.openMain": "Apri wpods",
-    "popup.openMainHint": "Apri wpods (Ctrl+O)",
+    "popup.openMain": "Apri wair-pods",
+    "popup.openMainHint": "Apri wair-pods (Ctrl+O)",
     "popup.connectedA11y": "{name} connessi. Informazioni sulla batteria."
   }
 }

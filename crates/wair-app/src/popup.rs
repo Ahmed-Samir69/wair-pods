@@ -20,6 +20,8 @@ use wair_core::nearby::OfferState;
 
 pub const WINDOW: (f32, f32) = (384.0, 620.0);
 const CARD_W: f32 = 352.0;
+/// The art's width; the batteries' halves line up with it.
+const ART_W: f32 = 300.0;
 /// A finished connection or an open case stays on screen this long, as in the current app.
 const SHOWN_FOR: Duration = Duration::from_secs(12);
 const CONNECT_TAKES: Duration = Duration::from_millis(2200);
@@ -447,8 +449,8 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
         View::Failed => failed(&p),
         _ => device(s, &p),
     };
-    let card = col().key(format!("card-{}", s.epoch)).w(CARD_W).padding(20.0).pt(18.0).gap(14.0).items_center()
-        .radius(30.0).continuous_corners()
+    let card = col().key(format!("card-{}", s.epoch)).w(CARD_W).padding(22.0).pt(20.0).gap(14.0).items_center()
+        .radius(36.0).continuous_corners()
         // Opaque for now: over the desktop there is nothing of ours to blur, and Windows' Acrylic
         // (`system_material`) needs the `rune/windows-system-material` feature, which does not
         // build at the pinned rev. A translucent fill without it shows the desktop unblurred.
@@ -466,7 +468,7 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
         })
         .child(body)
         .child(ui::icon_button("close", &ui::CLOSE, &t("popup.close"), &p)
-            .absolute(CARD_W - 16.0 - 28.0, 14.0)
+            .absolute(CARD_W - 18.0 - 28.0, 18.0)
             .on_press(|s: &mut PopupState| {
                 if s.view == View::Connecting {
                     cancel(s);
@@ -477,7 +479,7 @@ pub fn view(s: &PopupState, cx: &mut Cx<PopupState>) -> El {
 }
 
 fn animation(s: &PopupState, art: &str) -> El {
-    let e = el().key(format!("animation-{art}")).size(300.0, 150.0);
+    let e = el().key(format!("animation-{art}")).size(ART_W, 150.0);
     match s.animations.iter().find(|(a, _)| *a == art) {
         Some((_, img)) => e.pixels_fit(img.pixels(), SurfaceFit::Fit),
         None => e,
@@ -497,17 +499,56 @@ fn status(view: View, p: &Pal) -> El {
     line.child(label(&words, 13.0, 520.0, p.ink.alpha(0.6)))
 }
 
+/// The batteries as iOS lays them out: each ring under what it measures (the buds under the buds,
+/// on the art's left half, the case under the case), its level under it with a short mark.
 fn batteries(d: &Device, p: &Pal) -> El {
-    let mut r = row().key("batteries").gap(22.0).py(2.0);
     if let Some(b) = d.headphone {
-        return r.child(ui::battery(&t("battery.max"), b.pct, b.charging, &ui::HEADPHONES, p));
+        return row().key("batteries").child(battery(&t("battery.max"), Mark::Glyph(&ui::HEADPHONES), "popup.metaCase", b, p));
     }
-    for (name, b, glyph) in [("battery.left", d.left, &ui::BUD_LEFT), ("battery.right", d.right, &ui::BUD_RIGHT), ("battery.case", d.case, &ui::CASE)] {
-        if let Some(b) = b {
-            r = r.child(ui::battery(&t(name), b.pct, b.charging, glyph, p));
-        }
+    let buds: Vec<El> = [("battery.left", "popup.metaLeft", d.left), ("battery.right", "popup.metaRight", d.right)]
+        .into_iter()
+        .filter_map(|(name, meta, b)| b.map(|b| battery(&t(name), Mark::Letter, meta, b, p)))
+        .collect();
+    let case = d.case.map(|b| battery(&t("battery.case"), Mark::Glyph(&ui::CASE), "popup.metaCase", b, p));
+    let half = |key: &str| row().key(key.to_string()).w(ART_W / 2.0).gap(16.0).center();
+    match case {
+        Some(case) => row().key("batteries").w(ART_W)
+            .child(half("buds").children(buds))
+            .child(half("case").child(case)),
+        None => row().key("batteries").gap(16.0).children(buds),
     }
-    r
+}
+
+/// What marks a level: a short letter in a disc (from the language's "L 85%"), or a glyph.
+enum Mark {
+    Letter,
+    Glyph(&'static rune::Icon),
+}
+
+/// A level template ("L {pct}%", "Sol %{pct}", "Custodia {pct}%") split into its mark and the rest.
+fn split_meta(key: &str) -> (String, String) {
+    let template = t(key);
+    match template.split_once(' ') {
+        Some((mark, rest)) if !mark.contains("{pct}") && rest.contains("{pct}") => (mark.to_string(), rest.to_string()),
+        _ => (String::new(), template),
+    }
+}
+
+fn battery(name: &str, mark: Mark, meta: &'static str, b: Bat, p: &Pal) -> El {
+    let (word, rest) = split_meta(meta);
+    let level = wair_core::locale::fill(&rest, &[("pct", &b.pct.to_string())]);
+    let ink = p.ink.alpha(0.9);
+    let mark = match mark {
+        Mark::Glyph(glyph) => icon(glyph, 17.0).color(ink),
+        // One letter sits in a disc; a longer word (some languages have no short one) stays text.
+        Mark::Letter if word.chars().count() == 1 => el().size(17.0, 17.0).radius(8.5).center().fill(ink)
+            .child(label(&word, 10.5, 760.0, p.card_solid)),
+        Mark::Letter => label(&word, 13.0, 640.0, p.ink.alpha(0.6)),
+    };
+    col().key(format!("battery-{name}")).gap(8.0).items_center()
+        .role("img").label(format!("{name} {}%{}", b.pct, if b.charging { ", charging" } else { "" }))
+        .child(ui::battery_ring(b.pct, b.charging, p))
+        .child(row().gap(5.0).center_y().child(mark).child(label(&level, 16.0, 500.0, ink)))
 }
 
 fn preview_note(p: &Pal) -> El {
@@ -525,11 +566,16 @@ fn open_main_link(p: &Pal) -> El {
 /// The single-device views: case open, offer, connecting, connected.
 fn device(s: &PopupState, p: &Pal) -> El {
     let Some(d) = s.devices.get(s.active) else { return el() };
+    // The name on top in the close button's row, as iOS has it; a status line only where it tells
+    // something (not "Case open" on a card the opening of the case brought up).
+    let mut head = col().key("head").w_full().gap(3.0).px(30.0).items_center()
+        .child(text(d.name.clone()).font(TextStyle::new(24.0, 760.0)).color(p.ink.alpha(0.96)).align(Align::Center).wrap());
+    if s.view != View::CaseOpen {
+        head = head.child(status(s.view, p));
+    }
     let mut c = col().key("device").w_full().gap(12.0).items_center()
-        .child(animation(s, d.art))
-        .child(col().gap(4.0).items_center()
-            .child(label(&d.name, 19.0, 680.0, p.ink.alpha(0.94)))
-            .child(status(s.view, p)));
+        .child(head)
+        .child(animation(s, d.art));
     if s.preview {
         c = c.child(preview_note(p));
     }
