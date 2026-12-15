@@ -29,6 +29,38 @@
   <a href="#credits-and-support"><b>Credits</b></a>
 </p>
 
+## Contents
+
+- [Why wair-pods](#why-wair-pods)
+- [Features](#features)
+  - [Connection and battery](#connection-and-battery)
+  - [Ear detection](#ear-detection)
+  - [Noise control](#noise-control)
+  - [Controls](#controls)
+  - [Hearing and health](#hearing-and-health)
+  - [Microphone](#microphone)
+  - [Windows settings](#windows-settings)
+  - [Mixer](#mixer)
+  - [Hotkeys](#hotkeys)
+  - [Tray and nearby popup](#tray-and-nearby-popup)
+  - [First run](#first-run)
+- [Supported AirPods](#supported-airpods)
+- [Credits and support](#credits-and-support)
+- [How wair-pods compares](#how-wair-pods-compares)
+  - [wair-pods and wpods](#wair-pods-and-wpods)
+- [Before you install](#before-you-install)
+  - [Requirements](#requirements)
+  - [Tested adapters](#tested-adapters)
+  - [What Setup changes](#what-setup-changes)
+  - [Upgrading from an older version that used Test Mode](#upgrading-from-an-older-version-that-used-test-mode)
+- [Install](#install)
+- [Uninstall](#uninstall)
+- [Languages](#languages)
+- [Help and feedback](#help-and-feedback)
+  - [Reporting a problem](#reporting-a-problem)
+- [Building from source](#building-from-source)
+- [License and legal](#license-and-legal)
+
 ## Preview
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-top-dark.png"><img src="docs/screenshots/home-top-light.png" width="360" alt="wair-pods home screen"></picture></p>
