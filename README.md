@@ -226,11 +226,21 @@ There are other projects for AirPods on Windows and beyond. Here is how they lin
 
 wair-pods grew out of wpods, and the two share almost everything: the Bluetooth service, the AirPods features, the mic modes and the design. Fixes from wpods keep coming over. A few things are different in wair-pods:
 
-- **A native app.** It's written in Rust, so it doesn't need .NET or WebView2. wpods' Setup installs both.
+- **A native app**, written in Rust with the [Rune](https://github.com/anomalyco/rune) interface toolkit (more below).
 - **Limited mode on other adapters.** Some Bluetooth adapters aren't connected over USB, so the AirPods features can't use them. On those, wair-pods still shows the battery and the case popup, connects and disconnects, and runs the mixer and low audio latency. The features that need a USB adapter are hidden.
 - **Heart rate overlay.** On AirPods Pro 3, your pulse can stay on screen, above games and other apps.
 - **3D animations** of each AirPods model on the home page and in the popup.
-- **Automated tests** cover the AirPods protocol, the connection logic and the Bluetooth service.
+
+#### What Rust and Rune bring
+
+wpods is a C# (.NET) app with a C++ helper, and its interface is a React web page shown in WebView2. wair-pods has the same parts, rebuilt in Rust:
+
+- **No runtimes to install.** There's no .NET and no WebView2. Setup copies wair-pods, its service and usbip-win2, and that's all it needs.
+- **The interface is drawn by the app itself.** Rune draws it on the GPU through wgpu (Direct3D 12) in the app's own process. There's no browser engine and no WebView2 processes beside it.
+- **One language from the Bluetooth packets to the pixels.** The service, the AirPods protocol, the audio pipeline and the interface are all Rust. Nothing passes between a C# side and a TypeScript side as messages, and nothing crosses into a C++ helper. The interface is rebuilt from the same snapshot of the app's state, so it can't drift out of sync.
+- **No garbage collector in the audio path.** The mic stream, the codecs' glue and the mixer run without GC pauses. The codecs and noise models themselves (FFmpeg, liblc3, RNNoise, DeepFilterNet, WebRTC) are the same native libraries in both apps.
+- **Threads checked by the compiler.** The Bluetooth proxy, the AirPods session, the nearby scan and the audio each run on their own threads. Rust refuses to build code that shares data between them unsafely.
+- **Tested without hardware.** Nearly 500 automated tests replay AirPods packets, Bluetooth traffic and connection sequences. Every page and popup can also be rendered to an image from the command line, which is how the screenshots here and the layouts in every language are checked.
 
 If you like how wpods does things, it's a great app too. Both are free and open source.
 
