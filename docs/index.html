@@ -18,7 +18,7 @@
   <meta property="og:image" content="https://yurcek.github.io/wair-pods/screenshots/popup-desktop-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="fonts/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
-  <link rel="preload" href="frames/pro3/00.webp" as="image" />
+  <link rel="preload" href="frames/pro3/000.webp" as="image" />
   <style>
     @font-face { font-family: "Inter"; src: url("fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
     @font-face { font-family: "Inter"; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
@@ -524,7 +524,7 @@
             <div class="pop-t">AirPods Pro 3</div>
             <div class="pop-s" aria-live="polite"><i></i><span data-pop-status>Connected to another device</span></div>
             <div class="pop-art" data-pop-art aria-hidden="true">
-              <img src="frames/pro3/00.webp" width="448" height="224" alt="" data-pop-poster />
+              <img src="frames/pro3/000.webp" width="448" height="224" alt="" data-pop-poster />
               <canvas data-pop-film></canvas>
             </div>
             <div class="pop-bat num">
@@ -577,7 +577,7 @@
               </span>
             </div>
             <div class="device">
-              <img src="frames/pro3/00.webp" width="448" height="224" alt="" data-poster />
+              <img src="frames/pro3/000.webp" width="448" height="224" alt="" data-poster />
               <canvas data-film></canvas>
             </div>
             <div class="dname" data-name>AirPods Pro 3</div>
@@ -1017,7 +1017,7 @@
       var canvas = document.querySelector("[data-film]");
       var poster = document.querySelector("[data-poster]");
       var ctx = canvas.getContext("2d");
-      var COUNT = 90; // frames per device: every 2nd of the app's 180
+      var COUNT = 180; // frames per device, one per 2 degrees; drawTurn blends each into the next
 
       // Each device owns a window of the stage's progress and turns once inside it.
       var DEVICES = [
@@ -1032,14 +1032,12 @@
       function smooth(a, b, v) { var t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
       function ease(t) { return 1 - Math.pow(1 - t, 3); }
 
+      // Decoded before it's kept, so drawing a frame never stops the page to decode it.
       function loadOne(src) {
-        return new Promise(function (res, rej) {
-          var img = new Image();
-          img.decoding = "async";
-          img.onload = function () { res(img); };
-          img.onerror = rej;
-          img.src = src;
-        });
+        var img = new Image();
+        img.decoding = "async";
+        img.src = src;
+        return img.decode().then(function () { return img; });
       }
       // Coarse to fine, so a fast scroller always has a neighbour on screen.
       function order() {
@@ -1047,21 +1045,24 @@
         for (var s = 16; s >= 1; s /= 2) for (var i = 0; i < COUNT; i += s) if (!seen[i]) { seen[i] = 1; out.push(i); }
         return out;
       }
-      var queue = [];
-      DEVICES.forEach(function (d) { order().forEach(function (i) { queue.push([d, i]); }); });
-      var started = false;
-      function startLoading() {
-        if (started) return;
-        started = true;
-        for (var w = 0; w < 6; w++) (function work() {
-          var job = queue.shift();
-          if (!job) return;
-          var n = String(job[1]).padStart(2, "0");
-          loadOne("frames/" + job[0].key + "/" + n + ".webp")
-            .then(function (img) { job[0].frames[job[1]] = img; dirty = true; }, function () {})
-            .then(work);
-        })();
+      // One device's frames, six at a time; resolves when all of them are in (or failed).
+      var loads = {};
+      function loadDevice(d) {
+        if (loads[d.key]) return loads[d.key];
+        var queue = order(), left = queue.length;
+        loads[d.key] = new Promise(function (done) {
+          for (var w = 0; w < 6; w++) (function work() {
+            if (!queue.length) return;
+            var i = queue.shift();
+            loadOne("frames/" + d.key + "/" + String(i).padStart(3, "0") + ".webp")
+              .then(function (img) { d.frames[i] = img; dirty = true; }, function () {})
+              .then(function () { if (--left === 0) done(); work(); });
+          })();
+        });
+        return loads[d.key];
       }
+      // The hero's device loads at once; the stage's others once the stage is near, after it.
+      function startLoading() { loadDevice(DEVICES[0]).then(function () { DEVICES.forEach(loadDevice); }); }
 
       function nearest(frames, i) {
         if (frames[i]) return frames[i];
@@ -1072,24 +1073,59 @@
         return null;
       }
 
+      // contain, centred: the frames are 448x224 (Max 166x224), so fit by height
+      function fit(c, img, w, h) {
+        var s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+        var dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+        c.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      }
+
+      // The turn at pos (one full turn per 1) on a cleared canvas: the two frames either side of
+      // it, blended by how far between them pos is, so a slow turn glides instead of stepping.
+      // "lighter" adds the second frame to the first: weights (1 - f) and f make an exact blend.
+      function drawTurn(c, frames, pos, w, h) {
+        var x = (((pos % 1) + 1) % 1) * COUNT;
+        var i = Math.floor(x) % COUNT, f = x - Math.floor(x);
+        var a = frames[i], b = frames[(i + 1) % COUNT];
+        c.globalCompositeOperation = "source-over";
+        c.globalAlpha = 1;
+        if (!a || !b || f < 0.01 || f > 0.99) {
+          var one = f > 0.99 && b ? b : a || nearest(frames, Math.round(x) % COUNT);
+          if (!one) return false;
+          fit(c, one, w, h);
+          return true;
+        }
+        c.globalAlpha = 1 - f;
+        fit(c, a, w, h);
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = f;
+        fit(c, b, w, h);
+        c.globalCompositeOperation = "source-over";
+        c.globalAlpha = 1;
+        return true;
+      }
+
+      // A device is blended on its own canvas first, so two devices crossfading at a seam
+      // never add into each other.
+      var scratch = document.createElement("canvas");
+      var sctx = scratch.getContext("2d");
       var cw = 0, ch = 0;
       function size() {
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
         cw = Math.round(canvas.clientWidth * dpr);
         ch = Math.round(canvas.clientHeight * dpr);
         canvas.width = cw; canvas.height = ch;
+        scratch.width = cw; scratch.height = ch;
         dirty = true;
       }
 
       function drawDevice(d, t, alpha) {
         if (alpha <= 0) return;
-        var img = nearest(d.frames, Math.round(t * COUNT) % COUNT);
-        if (!img) return;
-        // contain, centred: the frames are 448x224 (Max 166x224), so fit by height
-        var s = Math.min(cw / img.naturalWidth, ch / img.naturalHeight);
-        var w = img.naturalWidth * s, h = img.naturalHeight * s;
+        sctx.clearRect(0, 0, cw, ch);
+        if (!drawTurn(sctx, d.frames, t, cw, ch)) return;
         ctx.globalAlpha = alpha;
-        ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
+        ctx.drawImage(scratch, 0, 0);
+        ctx.globalAlpha = 1;
         poster.style.visibility = "hidden";
       }
 
@@ -1193,7 +1229,9 @@
       var popLater = document.querySelector("[data-pop-later]");
       var popAgain = document.querySelector("[data-pop-again]");
       var popFrames = DEVICES[0].frames;
-      var hero = { start: performance.now() + 900, seen: true, drag: 0, idle: 0, lastNow: 0, filled: false, state: "offer", timers: [] };
+      // start: when the popup has arrived (the rings fill from then); turnAt: when the AirPods
+      // turn, once all their frames are in, so the first turn never skips.
+      var hero = { start: performance.now() + 900, turnAt: Infinity, pos: -1, seen: true, drag: 0, idle: 0, lastNow: 0, filled: false, state: "offer", timers: [] };
       var pw = 0, ph = 0;
 
       function popSize() {
@@ -1201,6 +1239,7 @@
         pw = Math.round(popCanvas.clientWidth * dpr);
         ph = Math.round(popCanvas.clientHeight * dpr);
         popCanvas.width = pw; popCanvas.height = ph;
+        hero.pos = -1;
       }
       function later(fn, ms) { hero.timers.push(setTimeout(fn, ms)); }
       function clearTimers() { hero.timers.forEach(clearTimeout); hero.timers = []; }
@@ -1209,21 +1248,20 @@
         var dt = hero.lastNow ? Math.min(now - hero.lastNow, 64) : 0;
         hero.lastNow = now;
         var t = now - hero.start;
-        // one turn as it arrives, then a slow drift; reduced motion keeps the front view
-        var turn = 0;
-        if (!reduce.matches) {
-          turn = ease(clamp(t / 2600, 0, 1));
-          if (t > 2600 && !hero.held) hero.idle += dt / 22000;
+        // one turn once the frames are in, then a slow drift; reduced motion keeps the front view
+        var turn = 0, spun = now - hero.turnAt;
+        if (!reduce.matches && spun > 0) {
+          turn = ease(clamp(spun / 2600, 0, 1));
+          if (spun > 2600 && !hero.held) hero.idle += dt / 22000;
         }
-        var i = Math.round((((turn + hero.idle + hero.drag) % 1) + 1) % 1 * COUNT) % COUNT;
-        var img = nearest(popFrames, i);
-        if (img) {
+        var pos = turn + hero.idle + hero.drag;
+        if (pos !== hero.pos || dirty) {
           popCtx.setTransform(1, 0, 0, 1, 0, 0);
           popCtx.clearRect(0, 0, pw, ph);
-          var s = Math.min(pw / img.naturalWidth, ph / img.naturalHeight);
-          var w = img.naturalWidth * s, h = img.naturalHeight * s;
-          popCtx.drawImage(img, (pw - w) / 2, (ph - h) / 2, w, h);
-          popPoster.style.visibility = "hidden";
+          if (drawTurn(popCtx, popFrames, pos, pw, ph)) {
+            hero.pos = pos;
+            popPoster.style.visibility = "hidden";
+          }
         }
         // the rings fill one after the other, and the numbers count with them
         if (!hero.filled) {
@@ -1257,6 +1295,7 @@
         popAgain.hidden = true;
         setState("offer");
         hero.start = performance.now() + 150;
+        hero.turnAt = Math.min(hero.turnAt, hero.start);
         hero.idle = 0; hero.drag = 0; hero.filled = false;
         pop.classList.remove("gone");
         pop.classList.add("again-in");
@@ -1319,9 +1358,12 @@
       window.addEventListener("resize", function () { size(); popSize(); measure(); });
       size();
       measure();
-      startLoading();
       // the first frame of each device first, so every seam has a picture
-      DEVICES.forEach(function (d) { loadOne("frames/" + d.key + "/00.webp").then(function (img) { d.frames[0] = img; dirty = true; }, function () {}); });
+      DEVICES.forEach(function (d) { loadOne("frames/" + d.key + "/000.webp").then(function (img) { d.frames[0] = img; dirty = true; }, function () {}); });
+      // the hero's AirPods turn once all their frames are in, or after 3 s with what has come
+      function turnNow() { if (hero.turnAt === Infinity) hero.turnAt = Math.max(performance.now(), hero.start + 200); }
+      loadDevice(DEVICES[0]).then(turnNow);
+      setTimeout(turnNow, 3000);
       requestAnimationFrame(tick);
     })();
   </script>
