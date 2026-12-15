@@ -1,0 +1,1075 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>wair-pods: your AirPods' features on Windows</title>
+  <meta name="description" content="A free, open-source app that brings your AirPods' features to Windows 10 and 11: battery, noise control, stereo sound with the mic on, mic modes, hotkeys and the nearby popup. No Test Mode." />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="brand/web/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="brand/web/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="brand/web/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="wair-pods: your AirPods' features on Windows" />
+  <meta property="og:description" content="Free and open source. Battery, noise control, stereo sound with the mic on, mic modes and the nearby popup, on Windows 10 and 11. No Test Mode." />
+  <meta property="og:url" content="https://yurcek.github.io/wair-pods/" />
+  <meta property="og:image" content="https://yurcek.github.io/wair-pods/screenshots/popup-desktop-light.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preload" href="fonts/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="preload" href="frames/pro3/00.webp" as="image" />
+  <style>
+    @font-face { font-family: "Inter"; src: url("fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+
+    /* The app's own palette (crates/wair-app/src/ui.rs): iOS system colours. */
+    :root {
+      --bg: #f2f2f7;
+      --cell: #ffffff;
+      --fill: rgba(120, 120, 128, 0.12);
+      --ink: #000000;
+      --ink-2: rgba(60, 60, 67, 0.72);
+      --ink-3: rgba(60, 60, 67, 0.5);
+      --sep: rgba(60, 60, 67, 0.16);
+      --blue: #007aff;
+      --blue-soft: rgba(0, 122, 255, 0.1);
+      --green: #34c759;
+      --track: rgba(120, 120, 128, 0.16);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 24px 60px -20px rgba(16, 24, 48, 0.22);
+      --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --wrap: min(1160px, 100% - 40px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --cell: #1c1c1e;
+        --fill: rgba(118, 118, 128, 0.24);
+        --ink: #ffffff;
+        --ink-2: rgba(235, 235, 245, 0.7);
+        --ink-3: rgba(235, 235, 245, 0.46);
+        --sep: rgba(84, 84, 88, 0.6);
+        --blue: #0a84ff;
+        --blue-soft: rgba(10, 132, 255, 0.16);
+        --green: #30d158;
+        --track: rgba(118, 118, 128, 0.3);
+        --shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 80px -24px rgba(0, 0, 0, 0.9);
+      }
+    }
+
+    html, body { background: var(--bg); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font); color: var(--ink); line-height: 1.55; letter-spacing: -0.01em;
+      -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: clip;
+    }
+    a { color: inherit; }
+    img, svg, canvas { display: block; max-width: 100%; }
+    .wrap { width: var(--wrap); margin: 0 auto; }
+    .num { font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+    .skip { position: absolute; left: 12px; top: -60px; padding: 10px 16px; background: var(--cell); border-radius: 999px; z-index: 50; text-decoration: none; }
+    .skip:focus { top: 12px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* ---------- nav ---------- */
+    .nav { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px); border-bottom: 1px solid transparent; transition: border-color 0.3s; }
+    .nav.scrolled { border-bottom-color: var(--sep); }
+    .nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 18px; letter-spacing: -0.02em; text-decoration: none; }
+    .brand svg { width: 30px; height: 30px; }
+    .nav nav { display: flex; gap: 24px; margin-left: auto; font-size: 14px; }
+    .nav nav a { color: var(--ink-2); text-decoration: none; transition: color 0.2s; }
+    .nav nav a:hover { color: var(--ink); }
+    .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 16px; border-radius: 999px; font: 600 14px/1 var(--font); text-decoration: none; transition: transform 0.2s var(--ease), background 0.2s, opacity 0.2s; white-space: nowrap; }
+    .pill svg { width: 16px; height: 16px; flex: none; }
+    .pill-blue { background: var(--blue); color: #fff; }
+    .pill-blue:hover { opacity: 0.88; }
+    .pill-fill { background: var(--fill); color: var(--ink); }
+    .pill-fill:hover { background: var(--track); }
+    @media (max-width: 760px) { .nav nav { display: none; } .nav .pill-fill { margin-left: auto; } }
+    @media (max-width: 420px) { .nav .pill-fill span { display: none; } .nav .pill-fill { padding: 0 10px; } }
+
+    /* ---------- hero ---------- */
+    .hero { padding: clamp(44px, 7vh, 88px) 0 0; text-align: center; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); }
+    .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    h1 { margin: 22px auto 0; font-weight: 600; font-size: clamp(44px, 7.4vw, 100px); line-height: 0.98; letter-spacing: -0.045em; max-width: 13ch; }
+    @media (min-width: 700px) { h1 { max-width: none; } h1 .nw { white-space: nowrap; } }
+    h1 .blue, h2 .blue { color: var(--blue); }
+    .lead { margin: 24px auto 0; max-width: 33em; font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); }
+
+    .cta { margin: 34px auto 0; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; padding: 10px 28px; border-radius: 999px; font: 600 17px/1.2 var(--font); letter-spacing: -0.01em; text-decoration: none; cursor: pointer; border: 0; transition: transform 0.2s var(--ease), background 0.2s, box-shadow 0.2s; }
+    .btn svg { width: 20px; height: 20px; flex: none; }
+    .btn small { display: block; font-size: 12px; font-weight: 400; opacity: 0.8; margin-top: 2px; letter-spacing: 0; }
+    .btn-blue { background: var(--blue); color: #fff; text-align: left; box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--blue) 70%, transparent); }
+    .btn-blue:hover { transform: translateY(-1px); }
+    .btn-fill { background: var(--cell); color: var(--ink); box-shadow: 0 0 0 1px var(--sep) inset; }
+    .btn-fill:hover { background: color-mix(in srgb, var(--cell) 90%, var(--ink)); }
+    .meta { margin-top: 14px; font-size: 13px; color: var(--ink-3); }
+    .meta a { color: var(--ink-2); }
+    .away { margin: 34px auto 0; max-width: 460px; text-align: left; background: var(--cell); border-radius: 28px; padding: 22px 22px 18px; box-shadow: var(--shadow); }
+    .away h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+    .away p { margin: 6px 0 16px; color: var(--ink-2); font-size: 15px; }
+    .away .cta { margin: 0; flex-direction: column; }
+    .away .btn { width: 100%; min-height: 50px; font-size: 16px; }
+    .away .btn-fill { background: var(--fill); box-shadow: none; }
+    .toast { min-height: 20px; margin-top: 10px; text-align: center; font-size: 14px; color: var(--green); }
+    [hidden] { display: none !important; }
+
+    .facts { margin: 30px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 14px; color: var(--ink-2); }
+    .facts span { display: inline-flex; align-items: center; gap: 7px; }
+    .facts svg { width: 16px; height: 16px; color: var(--green); }
+
+    .shot { margin: clamp(44px, 7vh, 72px) auto 0; max-width: 1080px; border-radius: 28px; overflow: hidden; box-shadow: var(--shadow); background: var(--cell); }
+    .shot img { width: 100%; height: auto; }
+    .caption { margin-top: 14px; font-size: 14px; color: var(--ink-3); text-align: center; }
+
+    /* ---------- sections ---------- */
+    section { padding: clamp(96px, 14vh, 150px) 0 0; }
+    .kicker { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); }
+    h2 { font-weight: 600; font-size: clamp(34px, 5vw, 64px); line-height: 1.02; letter-spacing: -0.035em; }
+    .head { max-width: 760px; }
+    .head h2 { margin-top: 14px; }
+    .head p { margin-top: 18px; font-size: clamp(17px, 1.5vw, 19px); color: var(--ink-2); max-width: 36em; }
+    .center { text-align: center; margin-left: auto; margin-right: auto; }
+    .center p { margin-left: auto; margin-right: auto; }
+    h3 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+    code { font: 0.92em/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--fill); padding: 1px 6px; border-radius: 6px; letter-spacing: 0; white-space: nowrap; }
+
+    /* ---------- the stage: the app window, played by the scrollbar ---------- */
+    .tour { padding-top: clamp(80px, 12vh, 130px); }
+    .tour-intro { text-align: center; }
+    .stage { position: relative; margin-top: 20px; }
+    .js .stage { height: 640svh; }
+    .pin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; width: var(--wrap); margin: 0 auto; padding: 40px 0; }
+    .js .pin { position: sticky; top: 0; height: 100svh; padding: 76px 0 24px; }
+
+    .win { width: min(440px, 100%); justify-self: end; background: var(--bg); border-radius: 28px; box-shadow: var(--shadow); overflow: hidden; }
+    @media (prefers-color-scheme: light) { .win { outline: 1px solid rgba(0, 0, 0, 0.04); } }
+    .titlebar { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .titlebar svg.mk { width: 22px; height: 22px; }
+    .titlebar .ctl { margin-left: auto; display: flex; gap: 22px; color: var(--ink-2); }
+    .titlebar .ctl svg { width: 12px; height: 12px; }
+    .device { position: relative; aspect-ratio: 2 / 1; margin: 4px 22px 0; }
+    .device canvas, .device img { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .device img { object-fit: contain; }
+    .dname { margin-top: 8px; text-align: center; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+    .status { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; color: var(--ink-2); margin-top: 4px; }
+    .status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+    .rings { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
+    .ring { display: grid; justify-items: center; width: 70px; transition: opacity 0.4s var(--ease); }
+    .ring svg { width: 58px; height: 58px; transform: rotate(-90deg); }
+    .ring circle { fill: none; stroke-width: 5.5; }
+    .ring .tr { stroke: var(--track); }
+    .ring .fg { stroke: var(--green); stroke-linecap: round; stroke-dasharray: 0 999; }
+    .ring b { margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.2; }
+    .ring span { font-size: 13px; color: var(--ink-3); }
+    .ring.off { opacity: 0; }
+    .rings.one .ring:not(.solo) { display: none; }
+    .rings:not(.one) .ring.solo { display: none; }
+
+    .slot { position: relative; height: 112px; margin: 18px 16px 16px; }
+    .slot > * { position: absolute; inset: auto 0 0 0; transition: opacity 0.45s var(--ease), transform 0.45s var(--ease); }
+    .slot > .hide { opacity: 0; transform: translateY(8px); pointer-events: none; }
+    .slot .lbl { font-size: 13px; font-weight: 600; color: var(--ink-3); padding: 0 8px 7px; }
+    .seg { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--cell); border-radius: 16px; padding: 5px; }
+    .seg i { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 4); border-radius: 11px; background: var(--blue-soft); will-change: transform; }
+    .seg span { position: relative; display: grid; justify-items: center; gap: 5px; padding: 9px 2px 8px; font-size: 11.5px; font-weight: 600; line-height: 1.15; text-align: center; color: var(--ink-2); transition: color 0.25s; }
+    .seg span.on { color: var(--blue); }
+    .seg svg { width: 20px; height: 20px; }
+    .cellrow { display: flex; align-items: center; gap: 12px; background: var(--cell); border-radius: 16px; padding: 14px 16px; }
+    .cellrow svg { width: 22px; height: 22px; color: var(--blue); flex: none; }
+    .cellrow b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+    .cellrow small { display: block; font-size: 13px; color: var(--ink-3); }
+    .cellrow .tag { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); padding: 4px 9px; border-radius: 999px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; background: var(--cell); border-radius: 16px; padding: 12px; }
+    .chips span { font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--fill); }
+
+    .beats { position: relative; max-width: 480px; }
+    .js .beats { height: 330px; }
+    .beat + .beat { margin-top: 48px; }
+    .js .beat { position: absolute; inset: 0 0 auto 0; margin: 0; opacity: 0; will-change: opacity, transform; }
+    .js .beat.first { opacity: 1; }
+    .beat h2 { margin-top: 12px; font-size: clamp(32px, 4vw, 54px); }
+    .beat p { margin-top: 16px; font-size: clamp(16px, 1.4vw, 18px); color: var(--ink-2); }
+    .progress { display: none; }
+    .js .progress { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+    .progress .bar { width: 120px; height: 3px; border-radius: 3px; background: var(--track); overflow: hidden; }
+    .progress .bar i { display: block; height: 100%; width: 100%; background: var(--blue); transform-origin: left; transform: scaleX(0); }
+
+    @media (max-width: 860px) {
+      .pin { grid-template-columns: 1fr; gap: 16px; align-content: start; }
+      .js .pin { padding: 68px 0 12px; }
+      .win { justify-self: center; width: min(380px, 100%); border-radius: 24px; }
+      .titlebar { height: 38px; font-size: 13px; }
+      .device { margin-top: 0; }
+      .dname { font-size: 20px; margin-top: 2px; }
+      .status { font-size: 13px; }
+      .rings { margin-top: 10px; gap: 14px; }
+      .ring svg { width: 46px; height: 46px; }
+      .ring b { font-size: 14px; margin-top: 4px; }
+      .ring span { font-size: 12px; }
+      .slot { height: 98px; margin: 10px 12px 12px; }
+      .seg span { font-size: 10.5px; }
+      .seg svg { width: 17px; height: 17px; }
+      .story { width: min(380px, 100%); justify-self: center; }
+      .beats { max-width: none; }
+      .js .beats { height: 210px; }
+      .js .progress { margin-bottom: 10px; }
+      .beat h2 { font-size: clamp(25px, 6.6vw, 32px); margin-top: 6px; }
+      .beat p { font-size: 15px; margin-top: 8px; line-height: 1.5; }
+      .beat .kicker { display: none; }
+    }
+    @media (max-width: 860px) and (max-height: 700px) {
+      .titlebar { display: none; }
+      .slot { display: none; }
+    }
+
+    /* ---------- no test mode ---------- */
+    .safe { display: grid; grid-template-columns: auto 1fr; gap: clamp(28px, 5vw, 72px); align-items: center; background: var(--cell); border-radius: 28px; padding: clamp(32px, 5vw, 64px); box-shadow: var(--shadow); }
+    .shield { width: clamp(88px, 12vw, 150px); height: auto; color: var(--blue); }
+    .safe h2 { font-size: clamp(32px, 4.4vw, 56px); }
+    .safe p { margin-top: 16px; font-size: clamp(16px, 1.5vw, 19px); color: var(--ink-2); max-width: 38em; }
+    .safe ul { margin-top: 22px; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+    .safe li { font-size: 14px; font-weight: 600; padding: 7px 14px; border-radius: 999px; background: var(--fill); }
+    @media (max-width: 700px) { .safe { grid-template-columns: 1fr; } }
+
+    /* ---------- features ---------- */
+    .rows { margin-top: clamp(48px, 7vh, 80px); display: grid; gap: clamp(72px, 11vh, 120px); }
+    .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+    .row:nth-child(even) .frame { order: 2; }
+    .frame { position: relative; justify-self: center; width: min(400px, 100%); border-radius: 28px; overflow: hidden; box-shadow: var(--shadow); background: var(--bg); }
+    .frame.crop { aspect-ratio: 4 / 5; }
+    .frame.crop img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    .frame.crop::after { content: ""; position: absolute; inset: auto 0 0 0; height: 22%; background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; }
+    .copy h3 { font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -0.035em; line-height: 1.05; margin-top: 12px; }
+    .copy > p { margin-top: 16px; font-size: clamp(16px, 1.4vw, 18px); color: var(--ink-2); }
+    .list { margin-top: 20px; list-style: none; display: grid; gap: 10px; }
+    .list li { position: relative; padding-left: 26px; color: var(--ink-2); font-size: 16px; }
+    .list li::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 9px; height: 9px; border-radius: 50%; border: 2.5px solid var(--blue); }
+    .list b { color: var(--ink); font-weight: 600; }
+    .copy > p.aside { margin-top: 20px; font-size: 14px; color: var(--ink-3); }
+    .keys { margin-top: 22px; display: grid; gap: 10px; }
+    .key { display: flex; align-items: center; gap: 14px; font-size: 15px; color: var(--ink-2); }
+    .key kbd { display: inline-flex; gap: 4px; }
+    .key kbd kbd { min-width: 34px; height: 32px; padding: 0 9px; display: inline-grid; place-items: center; font: 600 13px/1 var(--font); color: var(--ink); background: var(--cell); border-radius: 8px; box-shadow: 0 0 0 1px var(--sep) inset, 0 2px 0 var(--sep); }
+    .note-img { width: min(420px, 100%); justify-self: center; }
+    .hk { display: grid; gap: 20px; justify-items: center; }
+    @media (max-width: 860px) {
+      .row { grid-template-columns: 1fr; }
+      .row:nth-child(even) .frame { order: 0; }
+      .frame { width: min(340px, 100%); }
+    }
+
+    .more { margin-top: clamp(80px, 12vh, 130px); display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+    .tile { background: var(--cell); border-radius: 28px; padding: 26px 26px 28px; }
+    .tile svg { width: 28px; height: 28px; color: var(--blue); }
+    .tile h3 { margin-top: 16px; font-size: 18px; }
+    .tile p { margin-top: 6px; font-size: 15px; color: var(--ink-2); }
+
+    /* ---------- wpods ---------- */
+    .diff { margin-top: 48px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+    .rust { margin-top: clamp(72px, 10vh, 110px); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); }
+    .rust h3 { font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -0.035em; line-height: 1.05; margin-top: 12px; }
+    .rust .side p { margin-top: 16px; color: var(--ink-2); font-size: 17px; }
+    .points { list-style: none; display: grid; gap: 0; background: var(--cell); border-radius: 28px; padding: 6px 24px; }
+    .points li { padding: 18px 0; border-bottom: 1px solid var(--sep); color: var(--ink-2); font-size: 15.5px; }
+    .points li:last-child { border-bottom: 0; }
+    .points b { display: block; color: var(--ink); font-size: 16.5px; font-weight: 600; margin-bottom: 3px; letter-spacing: -0.015em; }
+    @media (max-width: 860px) { .rust { grid-template-columns: 1fr; } }
+
+    .measured { margin-top: clamp(72px, 10vh, 110px); }
+    .bench { margin-top: 34px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+    .card { background: var(--cell); border-radius: 28px; padding: 26px 28px 28px; }
+    .card .k { font-size: 12.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+    .card .big { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; }
+    .card .big strong { font-size: clamp(56px, 6vw, 80px); font-weight: 600; letter-spacing: -0.05em; line-height: 1; color: var(--blue); }
+    .card .big span { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
+    .bars { margin-top: 22px; display: grid; gap: 10px; }
+    .bar-row { display: grid; grid-template-columns: 78px 1fr 64px; align-items: center; gap: 12px; font-size: 14px; }
+    .bar-row b { font-weight: 600; }
+    .bar-row span { color: var(--ink-3); }
+    .bar-row em { font-style: normal; text-align: right; font-weight: 600; }
+    .bar-row span + .track + em { color: var(--ink-3); font-weight: 400; }
+    .track { height: 8px; border-radius: 8px; background: var(--track); overflow: hidden; }
+    .track i { display: block; height: 100%; border-radius: 8px; background: var(--blue); transform-origin: left; transform: scaleX(var(--v)); transition: transform 1.2s var(--ease) 0.15s; }
+    .track.them i { background: var(--ink-3); opacity: 0.6; }
+    .js .card:not(.in) .track i { transform: scaleX(0); }
+    .method { margin-top: 18px; font-size: 13.5px; color: var(--ink-3); max-width: 60em; }
+    .friendly { margin-top: 42px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; background: var(--blue-soft); border-radius: 28px; padding: 24px 28px; }
+    .friendly p { flex: 1 1 360px; font-size: 16px; color: var(--ink-2); }
+    .friendly p b { color: var(--ink); }
+
+    /* ---------- supported ---------- */
+    .models { margin-top: 40px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+    .model { background: var(--cell); border-radius: 28px; padding: 24px 26px; }
+    .model h3 { font-size: 17px; }
+    .model ul { margin-top: 10px; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+    .model li { font-size: 13.5px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--fill); }
+    .model p { margin-top: 12px; font-size: 14.5px; color: var(--ink-2); }
+
+    /* ---------- install ---------- */
+    .install { margin-top: 44px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: start; }
+    .steps { list-style: none; counter-reset: s; background: var(--cell); border-radius: 28px; padding: 8px 28px; }
+    .steps li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; gap: 6px; padding: 20px 0; border-bottom: 1px solid var(--sep); color: var(--ink-2); font-size: 15.5px; }
+    .steps li:last-child { border-bottom: 0; }
+    .steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 14px; color: #fff; background: var(--blue); }
+    .steps b { color: var(--ink); font-weight: 600; }
+    .steps ul { margin-top: 6px; padding-left: 18px; }
+    .stack { display: grid; gap: 14px; }
+    .box { background: var(--cell); border-radius: 28px; padding: 24px 26px; }
+    .box h3 { font-size: 17px; }
+    .box ul { margin-top: 10px; padding-left: 18px; display: grid; gap: 7px; color: var(--ink-2); font-size: 14.5px; }
+    .box p { margin-top: 10px; color: var(--ink-2); font-size: 14.5px; }
+    .box b { color: var(--ink); font-weight: 600; }
+    @media (max-width: 860px) { .install { grid-template-columns: 1fr; } }
+
+    /* ---------- closing ---------- */
+    .final { text-align: center; padding-bottom: clamp(80px, 12vh, 120px); }
+    .final .mark-big { width: 96px; height: 96px; margin: 0 auto 26px; }
+    .final h2 { font-size: clamp(40px, 6vw, 80px); letter-spacing: -0.045em; }
+    .final > p { margin: 18px auto 0; max-width: 34em; color: var(--ink-2); font-size: 18px; }
+    .final > p.credit { margin: 46px auto 0; max-width: 640px; font-size: 15px; color: var(--ink-2); }
+    .credit a { color: var(--blue); text-decoration: none; }
+    .credit a:hover { text-decoration: underline; }
+
+    footer { border-top: 1px solid var(--sep); padding: 30px 0 calc(40px + env(safe-area-inset-bottom)); font-size: 13.5px; color: var(--ink-3); }
+    footer .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+    footer .top .brand { font-size: 15px; color: var(--ink); margin-right: 6px; }
+    footer .top .brand svg { width: 22px; height: 22px; }
+    footer a { color: var(--ink-2); text-decoration: none; }
+    footer a:hover { color: var(--ink); text-decoration: underline; }
+    footer .legal { margin-top: 18px; display: grid; gap: 6px; max-width: 74em; }
+
+    /* ---------- reveals (visible without JS) ---------- */
+    .js .rv { opacity: 0; transform: translateY(24px); transition: opacity 0.8s var(--ease), transform 0.8s var(--ease); }
+    .js .rv.in { opacity: 1; transform: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .js .rv { opacity: 1; transform: none; transition: none; }
+      .track i, .slot > *, .ring, .btn, .pill { transition: none; }
+      .js .card:not(.in) .track i { transform: scaleX(var(--v)); }
+    }
+    @media (hover: none) { .btn-blue:hover { transform: none; } }
+  </style>
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="wp-g" x1="40" y1="40" x2="216" y2="216" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5BD0FF" /><stop offset="0.5" stop-color="#1E88FF" /><stop offset="1" stop-color="#0A57E0" /></linearGradient>
+      <symbol id="mark" viewBox="16 34 224 184"><path fill="url(#wp-g)" d="M220.17 38.52C213.72 38.47 207.74 42.45 205.28 48.42C203.16 53.57 202.16 59.42 200.72 64.80C197.53 76.72 194.33 88.65 191.14 100.57C189.59 106.33 188.34 112.31 186.07 117.84C185.41 119.43 184.15 122.94 181.92 122.73C178.53 122.40 176.36 110.43 176.12 107.57C175.00 94.31 185.76 80.86 171.63 66.79C162.58 57.79 147.73 57.15 137.95 65.35C134.81 67.98 129.65 77.17 127.75 76.88C125.70 76.57 122.14 69.52 120.51 67.71C115.31 61.98 107.56 58.94 99.85 59.60C87.50 60.67 77.59 71.03 77.04 83.41C76.73 90.55 79.50 97.14 79.92 104.17C80.20 109.03 78.97 114.31 77.21 118.83C76.66 120.26 75.59 123.09 73.57 122.71C71.73 122.35 70.73 119.72 70.09 118.22C68.00 113.33 66.86 108.02 65.49 102.90C62.21 90.66 58.93 78.41 55.64 66.17C54.10 60.40 52.78 52.12 50.05 46.98C45.98 39.34 36.21 36.33 28.54 40.34C17.40 46.18 19.80 56.02 22.42 65.80C23.63 70.31 24.83 74.82 26.04 79.33C34.42 110.59 42.79 141.85 51.17 173.10C52.46 177.93 53.85 182.75 54.90 187.64C55.94 192.49 56.32 197.63 58.04 202.31C58.95 204.81 60.45 207.09 62.41 208.91C71.96 217.82 87.91 212.64 90.64 199.95C91.87 194.20 90.23 181.35 90.66 173.99C91.43 160.70 94.69 147.58 97.22 134.54C98.29 128.98 99.31 117.64 102.50 113.31C105.92 108.69 112.41 107.86 116.87 104.56C120.96 101.53 126.32 92.25 127.82 92.09C129.44 91.92 130.51 94.00 131.22 95.12C133.58 98.88 135.91 102.30 139.60 104.90C143.89 107.92 149.87 108.76 153.25 112.99C156.68 117.28 157.79 129.42 158.90 135.11C161.36 147.83 164.52 160.62 165.32 173.58C165.79 181.37 164.39 191.66 164.99 197.57C166.26 209.96 179.89 217.72 190.89 210.97C199.02 205.98 199.24 196.44 201.01 188.04C202.05 183.15 203.43 178.33 204.72 173.50C213.96 139.02 223.20 104.54 232.44 70.06C235.02 60.43 239.54 49.96 230.28 42.23C227.46 39.88 223.85 38.55 220.17 38.52Z" /></symbol>
+      <symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" /></symbol>
+      <symbol id="dl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14" /></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5" /></symbol>
+    </defs>
+  </svg>
+
+  <header class="nav" data-nav>
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="wair-pods home"><svg aria-hidden="true"><use href="#mark" /></svg>wair-pods</a>
+      <nav aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#wpods">wair-pods and wpods</a>
+        <a href="#airpods">Supported AirPods</a>
+        <a href="#install">Install</a>
+      </nav>
+      <a class="pill pill-fill" href="https://github.com/Yurcek/wair-pods"><svg aria-hidden="true"><use href="#gh" /></svg><span>GitHub</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ======================= hero ======================= -->
+    <div class="hero wrap">
+      <span class="eyebrow">Free · Open source · Windows 10 and 11</span>
+      <h1>Your AirPods,<br /> <span class="nw"><span class="blue">at home</span> on Windows.</span></h1>
+      <p class="lead">A free, open-source app that brings your AirPods' features to Windows 10 and 11. Battery, noise control, stereo sound with the mic on, mic modes and a popup when your AirPods are near.</p>
+
+      <div data-cta>
+        <div data-when="windows">
+          <div class="cta">
+            <a class="btn btn-blue" href="https://github.com/Yurcek/wair-pods/releases/latest">
+              <svg aria-hidden="true"><use href="#dl" /></svg>
+              <span>Download for Windows<small>Free · Windows 10/11 x64</small></span>
+            </a>
+            <a class="btn btn-fill" href="https://github.com/Yurcek/wair-pods"><svg aria-hidden="true"><use href="#gh" /></svg>Source on GitHub</a>
+          </div>
+          <p class="meta"><span data-version>Latest release</span> · GPL-3.0 · <a href="#install">Before you install</a></p>
+        </div>
+        <div class="away" data-when="elsewhere" hidden>
+          <h2>wair-pods runs on your Windows PC</h2>
+          <p>You're not on Windows right now. Send yourself the link and download it when you're at your PC.</p>
+          <div class="cta">
+            <button class="btn btn-blue" type="button" data-share><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14" /></svg>Send the link to my PC</button>
+            <button class="btn btn-fill" type="button" data-copy>Copy link</button>
+          </div>
+          <div class="toast" role="status" aria-live="polite" data-toast></div>
+        </div>
+      </div>
+
+      <div class="facts">
+        <span><svg aria-hidden="true"><use href="#check" /></svg>No Test Mode</span>
+        <span><svg aria-hidden="true"><use href="#check" /></svg>Secure Boot stays on</span>
+        <span><svg aria-hidden="true"><use href="#check" /></svg>No .NET or WebView2</span>
+        <span><svg aria-hidden="true"><use href="#check" /></svg>45 languages</span>
+      </div>
+
+      <figure class="rv">
+        <div class="shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="screenshots/popup-desktop-dark.png" />
+            <img src="screenshots/popup-desktop-light.png" width="1920" height="1080" alt="The wair-pods nearby popup in the corner of a Windows 11 desktop: AirPods Pro 3, connected to another device, with left, right and case battery and a Connect button" fetchpriority="high" />
+          </picture>
+        </div>
+        <figcaption class="caption">The nearby popup on a Windows 11 desktop. One click takes your AirPods over from your phone.</figcaption>
+      </figure>
+    </div>
+
+    <!-- ======================= the stage ======================= -->
+    <section class="tour" id="features" aria-label="A tour of the home screen">
+      <div class="wrap tour-intro head center rv">
+        <span class="kicker">The home screen</span>
+        <h2>Everything at a glance.</h2>
+      </div>
+
+      <div class="stage" data-stage>
+        <div class="pin">
+          <div class="win" aria-hidden="true">
+            <div class="titlebar">
+              <svg class="mk"><use href="#mark" /></svg>wair-pods
+              <span class="ctl">
+                <svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2" /></svg>
+                <svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+                <svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.2" /></svg>
+              </span>
+            </div>
+            <div class="device">
+              <img src="frames/pro3/00.webp" width="448" height="224" alt="" data-poster />
+              <canvas data-film></canvas>
+            </div>
+            <div class="dname" data-name>AirPods Pro 3</div>
+            <div class="status">Connected</div>
+            <div class="rings num" data-rings>
+              <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="0" style="stroke-dasharray:138.9 999" /></svg><b data-pct="0">85%</b><span>Left</span></div>
+              <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="1" style="stroke-dasharray:147.0 999" /></svg><b data-pct="1">90%</b><span>Right</span></div>
+              <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="2" style="stroke-dasharray:106.2 999" /></svg><b data-pct="2">65%</b><span>Case</span></div>
+              <div class="ring solo"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="3" style="stroke-dasharray:130.7 999" /></svg><b data-pct="3">80%</b><span>Battery</span></div>
+            </div>
+            <div class="slot">
+              <div data-slot="0">
+                <div class="lbl">Noise control</div>
+                <div class="seg" data-seg>
+                  <i data-seg-pill></i>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>Off</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.6 2.4" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></svg>Transparency</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 010 17z" fill="currentColor" /></svg>Adaptive</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" /></svg>Noise Cancellation</span>
+                </div>
+              </div>
+              <div data-slot="1" class="hide">
+                <div class="lbl">Microphone in Windows</div>
+                <div class="cellrow">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21" /></svg>
+                  <div><b>Headset (A2DP, AirPods 4)</b><small>Music and games stay stereo</small></div>
+                  <span class="tag">Stereo</span>
+                </div>
+              </div>
+              <div data-slot="2" class="hide">
+                <div class="lbl">Supported AirPods</div>
+                <div class="chips"><span>AirPods 1st–3rd gen</span><span>AirPods 4</span><span>4 (ANC)</span><span>AirPods 5</span><span>Pro</span><span>Pro 2</span><span>Pro 3</span><span>Max</span><span>Max 2</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="story">
+            <div class="progress" aria-hidden="true"><span class="num" data-step>01 / 04</span><span class="bar"><i data-bar></i></span></div>
+            <div class="beats">
+              <article class="beat first" data-beat>
+                <span class="kicker">Battery</span>
+                <h2>Every charge, at a glance.</h2>
+                <p>Left, Right and Case battery with rings and charging state, and a message when the battery is low. Connect, disconnect and reconnect from the Home screen.</p>
+              </article>
+              <article class="beat" data-beat>
+                <span class="kicker">Noise control</span>
+                <h2>Switch modes without your phone.</h2>
+                <p>Off, Transparency, Adaptive and Noise Cancellation, on models that support them. Plus conversation awareness, Personalized Volume and ear detection that pauses audio when you take an AirPod out.</p>
+              </article>
+              <article class="beat" data-beat>
+                <span class="kicker">Microphone</span>
+                <h2>Stereo sound with the mic on.</h2>
+                <p>Your AirPods mic shows up in Windows as its own device. Music and game audio stay stereo instead of dropping to the low-quality hands-free mode. On AirPods 4, 4 (ANC), 5, Pro 2, Pro 3 and Max 2.</p>
+              </article>
+              <article class="beat" data-beat>
+                <span class="kicker">Every pair</span>
+                <h2>From the first AirPods to AirPods Max.</h2>
+                <p>Battery works on all of them, and features show only when your model supports them. AirPods Max show one battery value. Several pairs? Switch between them from the Home header.</p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= no test mode ======================= -->
+    <section class="wrap" aria-labelledby="safe-h">
+      <div class="safe rv">
+        <svg class="shield" viewBox="0 0 120 140" aria-hidden="true"><path d="M60 6l46 18v40c0 32-20 56-46 70C34 120 14 96 14 64V24z" fill="var(--blue-soft)" stroke="currentColor" stroke-width="6" stroke-linejoin="round" /><path d="M40 70l14 14 28-30" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <div>
+          <span class="kicker">Installs like any other app</span>
+          <h2 id="safe-h">No Test Mode. No Secure Boot changes.</h2>
+          <p>Most AirPods apps for Windows ask you to switch Windows into Test Mode to get all their features, which lowers your PC's security. wair-pods doesn't: you install it like any other app, and Secure Boot stays on.</p>
+          <ul>
+            <li>One installer</li>
+            <li>Microsoft-signed USB/IP drivers</li>
+            <li>Reversible when you uninstall</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= features ======================= -->
+    <section class="wrap" aria-labelledby="feat-h">
+      <div class="head rv">
+        <span class="kicker">Features</span>
+        <h2 id="feat-h">Made for calls, games and music.</h2>
+        <p>Features show only when your AirPods model supports them.</p>
+      </div>
+
+      <div class="rows">
+        <div class="row">
+          <div class="frame crop rv">
+            <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/mic-modes-dark.png" /><img src="screenshots/mic-modes-light.png" width="800" height="2700" alt="The Mic modes page: Standard, Voice Isolation and Wide Spectrum, each with a list of models and how heavy they are" loading="lazy" /></picture>
+          </div>
+          <div class="copy rv">
+            <span class="kicker">Microphone</span>
+            <h3>Mic modes you can tune.</h3>
+            <p>Standard, Voice Isolation and Wide Spectrum, each with a choice of noise-suppression models that run locally on your PC. Over a dozen models, plus Raw. Every model shows how heavy it is and how much delay it adds.</p>
+            <ul class="list">
+              <li><b>Voice enhancement:</b> Off, Apple-inspired, Clear voice auto level or Clear voice full-range level.</li>
+              <li><b>Microphone side:</b> Automatic, Always Left or Always Right.</li>
+              <li><b>HD voice for older AirPods</b> (experimental): their mic in the best voice codec your AirPods and Bluetooth adapter manage.</li>
+            </ul>
+            <p class="aside">Mic modes are wair-pods' own processing, not Apple's. wair-pods runs open noise-suppression models on your PC and uses Apple's mode names for them.</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="frame crop rv">
+            <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/controls-dark.png" /><img src="screenshots/controls-light.png" width="800" height="1812" alt="The Controls page: double-press speed, press-and-hold duration, the modes press and hold cycles through, and conversation awareness" loading="lazy" /></picture>
+          </div>
+          <div class="copy rv">
+            <span class="kicker">Controls</span>
+            <h3>Full AirPods controls.</h3>
+            <p>The settings you'd find on an iPhone, grouped the same way.</p>
+            <ul class="list">
+              <li><b>Press speed and hold duration:</b> Default, Slower or Slowest; Default, Shorter or Shortest.</li>
+              <li><b>Press and hold cycles through</b> at least 2 of Off, Transparency, Adaptive and Noise Cancellation.</li>
+              <li><b>Conversation awareness</b> with a "Lower media to" level from 10% to 90%.</li>
+              <li><b>Tone volume</b> for chimes like the connect sound.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="hk rv">
+            <picture class="note-img"><source media="(prefers-color-scheme: dark)" srcset="screenshots/notification-dark.png" /><img src="screenshots/notification-light.png" width="520" height="201" alt="A small wair-pods notification showing a hotkey change" loading="lazy" /></picture>
+          </div>
+          <div class="copy rv">
+            <span class="kicker">Hotkeys</span>
+            <h3>Hotkeys that work anywhere.</h3>
+            <p>Switch noise control and mic modes, connect or disconnect, or turn the mixer, low latency, Hearing Aid and more on and off, without leaving your game or call. A small notification shows each change.</p>
+            <div class="keys">
+              <div class="key"><kbd><kbd>Win</kbd><kbd>Alt</kbd><kbd>N</kbd></kbd>switches noise control</div>
+              <div class="key"><kbd><kbd>Win</kbd><kbd>Alt</kbd><kbd>V</kbd></kbd>switches mic modes</div>
+              <div class="key"><kbd><kbd>Win</kbd><kbd>Alt</kbd><kbd>L</kbd></kbd>turns low mic latency on and off</div>
+            </div>
+            <p class="aside">Ready to use, and you can change or remove them any time.</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="frame crop rv">
+            <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/mixer-dark.png" /><img src="screenshots/mixer-light.png" width="800" height="1721" alt="The Mixer page: input and output devices, each ticked device with its own volume" loading="lazy" /></picture>
+          </div>
+          <div class="copy rv">
+            <span class="kicker">Mixer</span>
+            <h3>Hear your mic, or a second device.</h3>
+            <p>Hear your AirPods mic, another microphone or any other output in your AirPods, on top of Windows audio, each at its own volume. Handy for checking how you sound, or for listening to a second device.</p>
+            <ul class="list">
+              <li>Tick a device to add it and set its own volume.</li>
+              <li>"Play ticked devices" turns them all off at once and keeps your picks for next time.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="frame crop rv">
+            <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/windows-settings-dark.png" /><img src="screenshots/windows-settings-light.png" width="800" height="2748" alt="The Windows settings page: Hands-Free mode, low audio latency, low mic latency and HD voice for each pair" loading="lazy" /></picture>
+          </div>
+          <div class="copy rv">
+            <span class="kicker">Windows settings</span>
+            <h3>Low latency for games and calls.</h3>
+            <p>Each keeps its side awake: game sounds don't arrive late, and your voice comes through the moment you start talking. Both may use more battery.</p>
+            <ul class="list">
+              <li><b>Low audio latency</b> keeps your AirPods' sound awake, so sounds play right away.</li>
+              <li><b>Low mic latency</b> keeps the AirPods mic awake, so it's live the moment an app opens it.</li>
+              <li><b>Disable Hands-Free mode</b> keeps audio stereo; the mic comes through wair-pods instead.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="more">
+        <div class="tile rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z" /></svg>
+          <h3>Hearing and health</h3>
+          <p>Hearing Aid and Media Assist on AirPods Pro 2 and Pro 3, using the hearing settings from your iPhone or iPad. Heart rate on AirPods Pro 3, which can stay on screen above games. Not a medical device.</p>
+        </div>
+        <div class="tile rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /><rect x="13" y="9" width="5" height="5" rx="1" /></svg>
+          <h3>Nearby popup and tray</h3>
+          <p>When your AirPods are near and connected to another device, a popup shows them with their battery. Several pairs nearby get a list. Closing the window keeps wair-pods in the tray.</p>
+        </div>
+        <div class="tile rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" /></svg>
+          <h3>45 languages</h3>
+          <p>Choose "Same as Windows" or pick one; it switches right away. Arabic, Hebrew and Urdu use a right-to-left layout.</p>
+        </div>
+        <div class="tile rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3v18" /><path d="M12 3a9 9 0 010 18z" fill="currentColor" /></svg>
+          <h3>Light, Dark or Auto</h3>
+          <p>Grouped settings in the style of the AirPods settings on iPhone. Auto follows Windows, and you can use your Windows accent color.</p>
+        </div>
+        <div class="tile rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+          <h3>Keeps itself up to date</h3>
+          <p>It downloads new versions in the background and installs them the next time it starts. Or click Update now. You can turn this off.</p>
+        </div>
+        <div class="tile rv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+          <h3>Ear detection</h3>
+          <p>See each AirPod's state: In ear, Out or In case. Audio pauses when you take an AirPod out (AirPods Max: when you take them off).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= wair-pods and wpods ======================= -->
+    <section class="wrap" id="wpods" aria-labelledby="wpods-h">
+      <div class="head rv">
+        <span class="kicker">wair-pods and wpods</span>
+        <h2 id="wpods-h">Grown from wpods, <span class="blue">rebuilt in Rust.</span></h2>
+        <p>wair-pods is a modified version of <a href="https://github.com/FPNDev/wpods">wpods</a> by fpndev, released under the GPL-3.0. The two share almost everything: the Bluetooth service, the AirPods features, the mic modes and the design. Fixes from wpods keep coming over. A few things are different in wair-pods:</p>
+      </div>
+
+      <div class="diff">
+        <div class="tile rv"><h3>A native app</h3><p>Written in Rust with the <a href="https://github.com/anomalyco/rune">Rune</a> interface toolkit.</p></div>
+        <div class="tile rv"><h3>Limited mode on other adapters</h3><p>On Bluetooth adapters that aren't connected over USB, you still get the battery and the case popup, connecting and disconnecting, the mixer and low audio latency.</p></div>
+        <div class="tile rv"><h3>Heart rate overlay</h3><p>On AirPods Pro 3, your pulse can stay on screen, above games and other apps.</p></div>
+        <div class="tile rv"><h3>3D animations</h3><p>Of each AirPods model, on the home page and in the popup.</p></div>
+      </div>
+
+      <div class="rust">
+        <div class="side rv">
+          <span class="kicker">What Rust and Rune bring</span>
+          <h3>The same parts, one language.</h3>
+          <p>wpods is a C# (.NET) app with a C++ helper, and its interface is a React web page shown in WebView2. wair-pods has the same parts, rebuilt in Rust.</p>
+        </div>
+        <ul class="points rv">
+          <li><b>No runtimes to install</b>There's no .NET and no WebView2. Setup copies wair-pods, its service and usbip-win2, and that's all it needs.</li>
+          <li><b>The interface is drawn by the app itself</b>Rune draws it on the GPU through wgpu (Direct3D 12) in the app's own process. No browser engine beside it.</li>
+          <li><b>One language from the Bluetooth packets to the pixels</b>The service, the AirPods protocol, the audio pipeline and the interface are all Rust, and the interface is rebuilt from one snapshot of the app's state.</li>
+          <li><b>No garbage collector in the audio path</b>The mic stream, the codecs' glue and the mixer run without GC pauses.</li>
+          <li><b>Threads checked by the compiler</b>The Bluetooth proxy, the AirPods session, the nearby scan and the audio each run on their own threads, and Rust refuses to build code that shares data between them unsafely.</li>
+          <li><b>Tested without hardware</b>Nearly 500 automated tests replay AirPods packets, Bluetooth traffic and connection sequences.</li>
+        </ul>
+      </div>
+
+      <div class="measured">
+        <div class="head rv">
+          <span class="kicker">Measured</span>
+          <h3 style="font-size:clamp(28px,3.4vw,44px);letter-spacing:-0.035em;line-height:1.05;margin-top:12px">Lighter and faster.</h3>
+        </div>
+        <div class="bench num">
+          <div class="card rv">
+            <div class="k">Window on screen</div>
+            <div class="big"><strong>56%</strong><span>faster to open</span></div>
+            <div class="bars">
+              <div class="bar-row"><b>wair-pods</b><div class="track"><i style="--v:0.434"></i></div><em>0.23 s</em></div>
+              <div class="bar-row"><span>wpods</span><div class="track them"><i style="--v:1"></i></div><em>0.53 s</em></div>
+            </div>
+          </div>
+          <div class="card rv">
+            <div class="k">With the window open</div>
+            <div class="big"><strong>29%</strong><span>less memory</span></div>
+            <div class="bars">
+              <div class="bar-row"><b>wair-pods</b><div class="track"><i style="--v:0.713"></i></div><em>82 MB</em></div>
+              <div class="bar-row"><span>wpods</span><div class="track them"><i style="--v:1"></i></div><em>115 MB</em></div>
+            </div>
+          </div>
+          <div class="card rv">
+            <div class="k">Running in the background</div>
+            <div class="big"><strong>39%</strong><span>less memory</span></div>
+            <div class="bars">
+              <div class="bar-row"><b>wair-pods</b><div class="track"><i style="--v:0.606"></i></div><em>20 MB</em></div>
+              <div class="bar-row"><span>wpods</span><div class="track them"><i style="--v:1"></i></div><em>33 MB</em></div>
+            </div>
+          </div>
+          <div class="card rv">
+            <div class="k">Bluetooth service</div>
+            <div class="big"><strong>83%</strong><span>less memory</span></div>
+            <div class="bars">
+              <div class="bar-row"><b>wair-pods</b><div class="track"><i style="--v:0.176"></i></div><em>3 MB</em></div>
+              <div class="bar-row"><span>wpods</span><div class="track them"><i style="--v:1"></i></div><em>17 MB</em></div>
+            </div>
+          </div>
+        </div>
+        <p class="method">Measured on 2026-12-15 on one Windows 11 PC (NVIDIA GPU), against wpods v0.4.5, with the AirPods paired but not connected. Each figure is the median of 5 launches, or of 3 minutes in the tray. Memory is what Task Manager shows, added up over every process of the app. The window's content is drawn 40% sooner (0.47 s instead of 0.77 s), and with the window open the app and its service run in one process instead of seven.</p>
+
+        <div class="friendly rv">
+          <p><b>If you like how wpods does things, it's a great app too.</b> Both are free and open source. Almost all of the Bluetooth, audio and interface work in wair-pods comes from wpods.</p>
+          <a class="pill pill-fill" href="https://github.com/FPNDev/wpods"><svg aria-hidden="true"><use href="#gh" /></svg>wpods on GitHub</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= supported ======================= -->
+    <section class="wrap" id="airpods" aria-labelledby="air-h">
+      <div class="head rv">
+        <span class="kicker">Supported AirPods</span>
+        <h2 id="air-h">Every pair gets its battery.</h2>
+        <p>Battery works on all of them. Other features depend on the model.</p>
+      </div>
+      <div class="models">
+        <div class="model rv">
+          <h3>Supported</h3>
+          <ul><li>AirPods (1st, 2nd and 3rd gen)</li><li>AirPods 4</li><li>AirPods 4 (ANC)</li><li>AirPods 5</li><li>AirPods Pro (1st gen)</li><li>Pro 2</li><li>Pro 3</li><li>AirPods Max (1st gen)</li><li>Max 2</li></ul>
+        </div>
+        <div class="model rv">
+          <h3>Stereo mic, mic modes and voice enhancement</h3>
+          <ul><li>AirPods 4</li><li>AirPods 4 (ANC)</li><li>AirPods 5</li><li>Pro 2</li><li>Pro 3</li><li>Max 2</li></ul>
+          <p>Older models send their mic through Windows' Hands-Free mode, or through wair-pods with HD voice (experimental). Sound turns mono while an app uses it.</p>
+        </div>
+        <div class="model rv">
+          <h3>Hearing Aid and Media Assist</h3>
+          <ul><li>Pro 2</li><li>Pro 3</li></ul>
+          <p>"Allow 'Off' in listening modes" works on these too. Heart rate is on AirPods Pro 3.</p>
+        </div>
+        <div class="model rv">
+          <h3>Noise cancellation with one AirPod</h3>
+          <ul><li>AirPods 4 (ANC)</li><li>AirPods 5</li><li>All AirPods Pro</li></ul>
+          <p>AirPods (1st and 2nd gen) also get the microphone side setting. AirPods Max use head detection.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= install ======================= -->
+    <section class="wrap" id="install" aria-labelledby="inst-h">
+      <div class="head rv">
+        <span class="kicker">Install</span>
+        <h2 id="inst-h">Five steps, one installer.</h2>
+        <p>Setup installs wair-pods, its background service and usbip-win2.</p>
+      </div>
+      <div class="install">
+        <ol class="steps rv">
+          <li><div><b>Download</b> <code>wair-pods-Setup.exe</code> from the <a href="https://github.com/Yurcek/wair-pods/releases/latest">latest release</a>.</div></li>
+          <li><div><b>Run it.</b> Read and accept the terms. They explain the Bluetooth adapter takeover.</div></li>
+          <li><div><b>Choose your options:</b><ul><li>Create a desktop shortcut (off by default).</li><li>Start wair-pods when I sign in (on by default).</li><li>Keep wair-pods up to date automatically (on by default).</li></ul></div></li>
+          <li><div>Setup installs everything. <b>Restart</b> if Setup asks you to.</div></li>
+          <li><div><b>Open wair-pods</b> and accept the terms on the welcome screen. Open your AirPods case near your PC (AirPods Max: take them out of the Smart Case) and click <b>Connect</b>.</div></li>
+        </ol>
+        <div class="stack">
+          <div class="box rv">
+            <h3>Requirements</h3>
+            <ul>
+              <li>Windows 10 (version 2004 or later) or Windows 11, x64.</li>
+              <li>Administrator rights to install.</li>
+              <li>A Bluetooth adapter connected over USB, built in or a dongle, for every feature. Other adapters run in limited mode.</li>
+            </ul>
+          </div>
+          <div class="box rv">
+            <h3>What Setup changes</h3>
+            <p><b>Your Bluetooth adapter:</b> the background service takes it over with WinUSB (built into Windows) and hands it back to Windows as a virtual adapter. Your Bluetooth devices keep working.</p>
+            <p><b>Reversible:</b> the adapter goes back to Windows' own driver when you uninstall, and on its own if the takeover fails 3 times in 10 minutes. You do this at your own risk; wair-pods comes with no warranty.</p>
+          </div>
+          <div class="box rv">
+            <h3>Your adapter helps everyone</h3>
+            <p>Every Bluetooth adapter is a little different. Tell us how wair-pods works with yours, even if everything just works: <a href="https://github.com/Yurcek/wair-pods/issues/new?template=adapter_report.yml">send an adapter report</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= closing ======================= -->
+    <section class="wrap final" aria-labelledby="final-h">
+      <svg class="mark-big rv" aria-hidden="true"><use href="#mark" /></svg>
+      <h2 id="final-h" class="rv">Free, for every pair.</h2>
+      <p class="rv">GPL-3.0, no trial, no subscription. Found a bug or have an idea? <a href="https://github.com/Yurcek/wair-pods/issues/new/choose">Open an issue</a>.</p>
+      <div data-cta class="rv"></div>
+      <p class="credit rv">wair-pods is built on <a href="https://github.com/FPNDev/wpods">wpods</a> by fpndev. If it's useful to you, consider supporting the original author on <a href="https://ko-fi.com/fpndev">Ko-fi</a>: donations there buy the test AirPods that make both apps better.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div class="top">
+        <a class="brand" href="./"><svg aria-hidden="true"><use href="#mark" /></svg>wair-pods</a>
+        <a href="https://github.com/Yurcek/wair-pods">GitHub</a>
+        <a href="https://github.com/Yurcek/wair-pods/releases/latest">Releases</a>
+        <a href="https://github.com/Yurcek/wair-pods/issues">Issues</a>
+        <a href="https://github.com/Yurcek/wair-pods/blob/main/LICENSE">GPL-3.0</a>
+        <a href="https://github.com/FPNDev/wpods">Based on wpods by fpndev</a>
+      </div>
+      <div class="legal">
+        <p>wair-pods is an independent project. It is not made, affiliated with, sponsored, endorsed or supported by Apple Inc. Apple product and feature names are used only to describe compatibility.</p>
+        <p>Apple, AirPods, AirPods Pro, AirPods Max, iPhone, iPad and Mac are trademarks of Apple Inc., registered in the U.S. and other countries. Windows is a trademark of Microsoft. wair-pods is provided as is, without warranty of any kind. Heart rate is not a medical device and is not for medical use.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var PAGE = "https://yurcek.github.io/wair-pods/";
+      var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      /* ---------------- download: the bottom call to action repeats the top one ---------------- */
+      var ctas = document.querySelectorAll("[data-cta]");
+      for (var c = 1; c < ctas.length; c++) ctas[c].innerHTML = ctas[0].innerHTML;
+
+      var ua = navigator.userAgent, uad = navigator.userAgentData;
+      var mobile = (uad && uad.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      var windows = !mobile && ((uad && uad.platform === "Windows") || /Windows NT/.test(ua));
+      document.querySelectorAll('[data-when="windows"]').forEach(function (el) { el.hidden = !windows; });
+      document.querySelectorAll('[data-when="elsewhere"]').forEach(function (el) { el.hidden = windows; });
+
+      function toast(msg) { document.querySelectorAll("[data-toast]").forEach(function (t) { t.textContent = msg; }); }
+      function copy() {
+        var done = function () { toast("Link copied. Open it on your PC."); };
+        if (navigator.clipboard) navigator.clipboard.writeText(PAGE).then(done, function () { toast(PAGE); });
+        else toast(PAGE);
+      }
+      document.querySelectorAll("[data-copy]").forEach(function (b) { b.addEventListener("click", copy); });
+      document.querySelectorAll("[data-share]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (navigator.share) navigator.share({ title: "wair-pods for Windows", text: "Download wair-pods on my PC:", url: PAGE }).catch(function () {});
+          else location.href = "mailto:?subject=" + encodeURIComponent("wair-pods for my PC") + "&body=" + encodeURIComponent("Download wair-pods: " + PAGE);
+        });
+      });
+      if (windows && window.fetch) {
+        fetch("https://api.github.com/repos/Yurcek/wair-pods/releases/latest")
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (rel) {
+            if (!rel || !rel.tag_name) return;
+            document.querySelectorAll("[data-version]").forEach(function (l) { l.textContent = "Version " + rel.tag_name.replace(/^v/, ""); });
+          })
+          .catch(function () {});
+      }
+
+      /* ---------------- nav hairline ---------------- */
+      var nav = document.querySelector("[data-nav]");
+
+      /* ---------------- reveals ---------------- */
+      var rv = document.querySelectorAll(".rv, .card");
+      if ("IntersectionObserver" in window && !reduce.matches) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+        }, { rootMargin: "0px 0px -8% 0px" });
+        rv.forEach(function (el) { io.observe(el); });
+      } else {
+        rv.forEach(function (el) { el.classList.add("in"); });
+      }
+
+      /* ---------------- the stage ---------------- */
+      var stage = document.querySelector("[data-stage]");
+      var canvas = document.querySelector("[data-film]");
+      var poster = document.querySelector("[data-poster]");
+      var ctx = canvas.getContext("2d");
+      var COUNT = 90; // frames per device: every 2nd of the app's 180
+
+      // Each device owns a window of the stage's progress and turns once inside it.
+      var DEVICES = [
+        { key: "pro3", name: "AirPods Pro 3", from: 0.0, to: 0.54, battery: [85, 90, 65] },
+        { key: "anc4", name: "AirPods 4 (ANC)", from: 0.54, to: 0.78, battery: [72, 74, 40] },
+        { key: "max", name: "AirPods Max", from: 0.78, to: 1.0, battery: [80] }
+      ];
+      var BEATS = [0, 0.27, 0.54, 0.78, 1.0];
+      DEVICES.forEach(function (d) { d.frames = new Array(COUNT); });
+
+      function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+      function smooth(a, b, v) { var t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+      function ease(t) { return 1 - Math.pow(1 - t, 3); }
+
+      function loadOne(src) {
+        return new Promise(function (res, rej) {
+          var img = new Image();
+          img.decoding = "async";
+          img.onload = function () { res(img); };
+          img.onerror = rej;
+          img.src = src;
+        });
+      }
+      // Coarse to fine, so a fast scroller always has a neighbour on screen.
+      function order() {
+        var seen = {}, out = [];
+        for (var s = 16; s >= 1; s /= 2) for (var i = 0; i < COUNT; i += s) if (!seen[i]) { seen[i] = 1; out.push(i); }
+        return out;
+      }
+      var queue = [];
+      DEVICES.forEach(function (d) { order().forEach(function (i) { queue.push([d, i]); }); });
+      var started = false;
+      function startLoading() {
+        if (started) return;
+        started = true;
+        for (var w = 0; w < 6; w++) (function work() {
+          var job = queue.shift();
+          if (!job) return;
+          var n = String(job[1]).padStart(2, "0");
+          loadOne("frames/" + job[0].key + "/" + n + ".webp")
+            .then(function (img) { job[0].frames[job[1]] = img; dirty = true; }, function () {})
+            .then(work);
+        })();
+      }
+
+      function nearest(frames, i) {
+        if (frames[i]) return frames[i];
+        for (var d = 1; d < COUNT; d++) {
+          var a = frames[(i - d + COUNT) % COUNT]; if (a) return a;
+          var b = frames[(i + d) % COUNT]; if (b) return b;
+        }
+        return null;
+      }
+
+      var cw = 0, ch = 0;
+      function size() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cw = Math.round(canvas.clientWidth * dpr);
+        ch = Math.round(canvas.clientHeight * dpr);
+        canvas.width = cw; canvas.height = ch;
+        dirty = true;
+      }
+
+      function drawDevice(d, t, alpha) {
+        if (alpha <= 0) return;
+        var img = nearest(d.frames, Math.round(t * COUNT) % COUNT);
+        if (!img) return;
+        // contain, centred: the frames are 448x224 (Max 166x224), so fit by height
+        var s = Math.min(cw / img.naturalWidth, ch / img.naturalHeight);
+        var w = img.naturalWidth * s, h = img.naturalHeight * s;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
+        poster.style.visibility = "hidden";
+      }
+
+      var nameEl = document.querySelector("[data-name]");
+      var ringsEl = document.querySelector("[data-rings]");
+      var rings = document.querySelectorAll("[data-ring]");
+      var pcts = document.querySelectorAll("[data-pct]");
+      var CIRC = 2 * Math.PI * 26;
+      var slots = document.querySelectorAll("[data-slot]");
+      var pill = document.querySelector("[data-seg-pill]");
+      var segs = document.querySelectorAll("[data-seg] span");
+      var beats = document.querySelectorAll("[data-beat]");
+      var stepEl = document.querySelector("[data-step]");
+      var barEl = document.querySelector("[data-bar]");
+
+      var target = 0, shown = -1, dirty = true, last = {};
+
+      function measure() {
+        var r = stage.getBoundingClientRect();
+        var run = stage.offsetHeight - window.innerHeight;
+        target = run > 0 ? clamp(-r.top / run, 0, 1) : 0;
+        if (r.top < window.innerHeight * 2.5) startLoading();
+        nav.classList.toggle("scrolled", window.scrollY > 8);
+      }
+
+      function setText(el, key, v) { if (last[key] !== v) { last[key] = v; el.textContent = v; } }
+
+      function render(p) {
+        // ---- the film: the device of this window, crossfading at the seams
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, cw, ch);
+        var X = 0.014, current = DEVICES[0];
+        DEVICES.forEach(function (d, k) {
+          var fadeIn = k === 0 ? 1 : smooth(d.from - X, d.from + X, p);
+          var fadeOut = k === DEVICES.length - 1 ? 1 : 1 - smooth(d.to - X, d.to + X, p);
+          var a = Math.min(fadeIn, fadeOut);
+          // hold the front view for a moment at each end, turn once in between
+          var t = smooth(d.from + 0.035, d.to - 0.035, p);
+          drawDevice(d, t, a);
+          if (p >= d.from) current = d;
+        });
+        ctx.globalAlpha = 1;
+
+        // ---- name and battery
+        setText(nameEl, "name", current.name);
+        var one = current.battery.length === 1;
+        ringsEl.classList.toggle("one", one);
+        var fill = current === DEVICES[0] ? ease(smooth(0.02, 0.2, p)) : 1;
+        if (one) {
+          rings[3].style.strokeDasharray = (CIRC * current.battery[0] / 100 * fill) + " 999";
+          setText(pcts[3], "p3", Math.round(current.battery[0] * fill) + "%");
+        } else {
+          for (var i = 0; i < 3; i++) {
+            rings[i].style.strokeDasharray = (CIRC * current.battery[i] / 100 * fill) + " 999";
+            setText(pcts[i], "p" + i, Math.round(current.battery[i] * fill) + "%");
+          }
+        }
+
+        // ---- noise control steps Off -> Transparency -> Adaptive -> Noise Cancellation in beat 2
+        var x = smooth(BEATS[1] + 0.02, BEATS[2] - 0.03, p) * 3;
+        var whole = Math.floor(x), frac = x - whole;
+        var pos = whole >= 3 ? 3 : whole + smooth(0.45, 1, frac);
+        pill.style.transform = "translateX(" + (pos * 100) + "%)";
+        var on = Math.round(pos);
+        if (last.seg !== on) { last.seg = on; segs.forEach(function (s, k) { s.classList.toggle("on", k === on); }); }
+
+        // ---- which panel sits under the rings
+        var slot = p < BEATS[2] ? 0 : p < BEATS[3] ? 1 : 2;
+        if (last.slot !== slot) { last.slot = slot; slots.forEach(function (s, k) { s.classList.toggle("hide", k !== slot); }); }
+
+        // ---- copy beats: each fades and rises inside its window
+        var active = 0;
+        beats.forEach(function (b, k) {
+          var a = BEATS[k], z = BEATS[k + 1];
+          // the old beat leaves before the new one arrives, so two never overlap
+          var inA = k === 0 ? 1 : smooth(a + 0.002, a + 0.035, p);
+          var outA = k === beats.length - 1 ? 1 : 1 - smooth(z - 0.035, z - 0.002, p);
+          var o = Math.min(inA, outA);
+          var y = (1 - inA) * 26 - (1 - outA) * 26;
+          b.style.opacity = o.toFixed(3);
+          b.style.transform = "translate3d(0," + y.toFixed(1) + "px,0)";
+          b.style.visibility = o < 0.01 ? "hidden" : "visible";
+          if (p >= a) active = k;
+        });
+        setText(stepEl, "step", "0" + (active + 1) + " / 04");
+        barEl.style.transform = "scaleX(" + p.toFixed(4) + ")";
+      }
+
+      function tick() {
+        var lerp = reduce.matches ? 1 : 0.12;
+        var next = shown < 0 ? target : shown + (target - shown) * lerp;
+        if (Math.abs(target - next) < 0.0004) next = target;
+        if (next !== shown || dirty) {
+          shown = next;
+          dirty = false;
+          render(shown);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener("scroll", measure, { passive: true });
+      window.addEventListener("resize", function () { size(); measure(); });
+      size();
+      measure();
+      // the first frame of each device first, so every seam has a picture
+      DEVICES.forEach(function (d) { loadOne("frames/" + d.key + "/00.webp").then(function (img) { d.frames[0] = img; dirty = true; }, function () {}); });
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
