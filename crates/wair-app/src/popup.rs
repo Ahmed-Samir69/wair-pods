@@ -500,23 +500,26 @@ fn status(view: View, p: &Pal) -> El {
 }
 
 /// The batteries as iOS lays them out: each ring under what it measures (the buds under the buds,
-/// on the art's left half, the case under the case), its level under it with a short mark.
+/// on the art's left half, the case under the case), its level under it. Marks only where the
+/// rings could be mixed up: the buds apart, each with its letter, and the case with its glyph.
 fn batteries(d: &Device, p: &Pal) -> El {
     if let Some(b) = d.headphone {
-        return row().key("batteries").child(battery(&t("battery.max"), Mark::Glyph(&ui::HEADPHONES), "popup.metaCase", b, p));
+        return row().key("batteries").child(battery(&t("battery.max"), Mark::None, "popup.metaCase", b, p));
     }
+    let together = matches!((d.left, d.right), (Some(l), Some(r)) if l.charging && r.charging);
     let buds: Vec<El> = match (d.left, d.right) {
         // Both buds charging in the case: one ring for the pair, at the lower level, as iOS has it.
-        (Some(l), Some(r)) if l.charging && r.charging => {
+        (Some(l), Some(r)) if together => {
             let pair = Bat { pct: l.pct.min(r.pct), charging: true };
-            vec![battery(&d.name, Mark::Glyph(&ui::PAIR), "popup.metaCase", pair, p)]
+            vec![battery(&d.name, Mark::None, "popup.metaCase", pair, p)]
         }
         _ => [("battery.left", "popup.metaLeft", d.left), ("battery.right", "popup.metaRight", d.right)]
             .into_iter()
             .filter_map(|(name, meta, b)| b.map(|b| battery(&t(name), Mark::Letter, meta, b, p)))
             .collect(),
     };
-    let case = d.case.map(|b| battery(&t("battery.case"), Mark::Glyph(&ui::CASE), "popup.metaCase", b, p));
+    let case_mark = if together { Mark::None } else { Mark::Glyph(&ui::CASE) };
+    let case = d.case.map(|b| battery(&t("battery.case"), case_mark, "popup.metaCase", b, p));
     let half = |key: &str| row().key(key.to_string()).w(ART_W / 2.0).gap(16.0).center();
     match case {
         Some(case) => row().key("batteries").w(ART_W)
@@ -526,8 +529,9 @@ fn batteries(d: &Device, p: &Pal) -> El {
     }
 }
 
-/// What marks a level: a short letter in a disc (from the language's "L 85%"), or a glyph.
+/// What marks a level: a short letter in a disc (from the language's "L 85%"), a glyph, or nothing.
 enum Mark {
+    None,
     Letter,
     Glyph(&'static rune::Icon),
 }
@@ -546,16 +550,17 @@ fn battery(name: &str, mark: Mark, meta: &'static str, b: Bat, p: &Pal) -> El {
     let level = wair_core::locale::fill(&rest, &[("pct", &b.pct.to_string())]);
     let ink = p.ink.alpha(0.9);
     let mark = match mark {
-        Mark::Glyph(glyph) => icon(glyph, 17.0).color(ink),
+        Mark::None => None,
+        Mark::Glyph(glyph) => Some(icon(glyph, 17.0).color(ink)),
         // One letter sits in a disc; a longer word (some languages have no short one) stays text.
-        Mark::Letter if word.chars().count() == 1 => el().size(17.0, 17.0).radius(8.5).center().fill(ink)
-            .child(label(&word, 10.5, 760.0, p.card_solid)),
-        Mark::Letter => label(&word, 13.0, 640.0, p.ink.alpha(0.6)),
+        Mark::Letter if word.chars().count() == 1 => Some(el().size(17.0, 17.0).radius(8.5).center().fill(ink)
+            .child(label(&word, 10.5, 760.0, p.card_solid))),
+        Mark::Letter => Some(label(&word, 13.0, 640.0, p.ink.alpha(0.6))),
     };
     col().key(format!("battery-{name}")).gap(8.0).items_center()
         .role("img").label(format!("{name} {}%{}", b.pct, if b.charging { ", charging" } else { "" }))
         .child(ui::battery_ring(b.pct, b.charging, p))
-        .child(row().gap(5.0).center_y().child(mark).child(label(&level, 16.0, 500.0, ink)))
+        .child(row().gap(5.0).center_y().children(mark).child(label(&level, 17.0, 480.0, ink)))
 }
 
 fn preview_note(p: &Pal) -> El {
