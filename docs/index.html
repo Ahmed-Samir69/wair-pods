@@ -29,8 +29,8 @@
       --cell: #ffffff;
       --fill: rgba(120, 120, 128, 0.12);
       --ink: #000000;
-      --ink-2: rgba(60, 60, 67, 0.72);
-      --ink-3: rgba(60, 60, 67, 0.5);
+      --ink-2: rgba(60, 60, 67, 0.8);
+      --ink-3: rgba(60, 60, 67, 0.72);
       --sep: rgba(60, 60, 67, 0.16);
       --blue: #007aff;
       --blue-soft: rgba(0, 122, 255, 0.1);
@@ -48,7 +48,7 @@
         --fill: rgba(118, 118, 128, 0.24);
         --ink: #ffffff;
         --ink-2: rgba(235, 235, 245, 0.7);
-        --ink-3: rgba(235, 235, 245, 0.46);
+        --ink-3: rgba(235, 235, 245, 0.56);
         --sep: rgba(84, 84, 88, 0.6);
         --blue: #0a84ff;
         --blue-soft: rgba(10, 132, 255, 0.16);
@@ -91,16 +91,15 @@
     @media (max-width: 760px) { .nav nav { display: none; } .nav .pill-fill { margin-left: auto; } }
     @media (max-width: 420px) { .nav .pill-fill span { display: none; } .nav .pill-fill { padding: 0 10px; } }
 
-    /* ---------- hero ---------- */
-    .hero { padding: clamp(44px, 7vh, 88px) 0 0; text-align: center; }
+    /* ---------- hero: the words on the left, the nearby popup arriving on the right ---------- */
+    .hero { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: clamp(36px, 5vw, 80px); align-items: center; min-height: max(640px, calc(100svh - 60px)); padding: clamp(28px, 5vh, 56px) 0 clamp(36px, 6vh, 64px); }
     .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); }
     .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
-    h1 { margin: 22px auto 0; font-weight: 600; font-size: clamp(44px, 7.4vw, 100px); line-height: 0.98; letter-spacing: -0.045em; max-width: 13ch; }
-    @media (min-width: 700px) { h1 { max-width: none; } h1 .nw { white-space: nowrap; } }
+    h1 { margin-top: 20px; font-weight: 600; font-size: clamp(46px, 5.3vw, 78px); line-height: 0.98; letter-spacing: -0.045em; }
     h1 .blue, h2 .blue { color: var(--blue); }
-    .lead { margin: 24px auto 0; max-width: 33em; font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); }
+    .lead { margin-top: 24px; max-width: 31em; font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); }
 
-    .cta { margin: 34px auto 0; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .cta { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; padding: 10px 28px; border-radius: 999px; font: 600 17px/1.2 var(--font); letter-spacing: -0.01em; text-decoration: none; cursor: pointer; border: 0; transition: transform 0.2s var(--ease), background 0.2s, box-shadow 0.2s; }
     .btn svg { width: 20px; height: 20px; flex: none; }
     .btn small { display: block; font-size: 12px; font-weight: 400; opacity: 0.8; margin-top: 2px; letter-spacing: 0; }
@@ -110,7 +109,7 @@
     .btn-fill:hover { background: color-mix(in srgb, var(--cell) 90%, var(--ink)); }
     .meta { margin-top: 14px; font-size: 13px; color: var(--ink-3); }
     .meta a { color: var(--ink-2); }
-    .away { margin: 34px auto 0; max-width: 460px; text-align: left; background: var(--cell); border-radius: 28px; padding: 22px 22px 18px; box-shadow: var(--shadow); }
+    .away { margin-top: 30px; max-width: 460px; text-align: left; background: var(--cell); border-radius: 28px; padding: 22px 22px 18px; box-shadow: var(--shadow); }
     .away h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
     .away p { margin: 6px 0 16px; color: var(--ink-2); font-size: 15px; }
     .away .cta { margin: 0; flex-direction: column; }
@@ -119,13 +118,106 @@
     .toast { min-height: 20px; margin-top: 10px; text-align: center; font-size: 14px; color: var(--green); }
     [hidden] { display: none !important; }
 
-    .facts { margin: 30px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 14px; color: var(--ink-2); }
+    .facts { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; color: var(--ink-2); }
     .facts span { display: inline-flex; align-items: center; gap: 7px; }
     .facts svg { width: 16px; height: 16px; color: var(--green); }
+    .final .cta { justify-content: center; }
+    .final .away { margin-left: auto; margin-right: auto; }
 
-    .shot { margin: clamp(44px, 7vh, 72px) auto 0; max-width: 1080px; border-radius: 28px; overflow: hidden; box-shadow: var(--shadow); background: var(--cell); }
-    .shot img { width: 100%; height: auto; }
-    .caption { margin-top: 14px; font-size: 14px; color: var(--ink-3); text-align: center; }
+    /* the scene: a corner of a Windows desktop, in the brand's blues */
+    .scene { position: relative; height: clamp(600px, 76svh, 700px); border-radius: 32px; overflow: hidden; isolation: isolate; box-shadow: var(--shadow); background: linear-gradient(165deg, #eaf4ff 0%, #c6defd 55%, #a9cbfb 100%); }
+    .wall { position: absolute; inset: 0; z-index: -1; }
+    .wall::before { content: ""; position: absolute; inset: -10%; background: radial-gradient(42% 38% at 74% 28%, rgba(91, 208, 255, 0.7), transparent 70%), radial-gradient(48% 42% at 22% 80%, rgba(30, 136, 255, 0.42), transparent 72%), radial-gradient(36% 30% at 16% 14%, rgba(255, 255, 255, 0.85), transparent 70%); }
+    @media (prefers-color-scheme: dark) {
+      .scene { background: linear-gradient(165deg, #061633 0%, #030b1d 60%, #01040c 100%); }
+      .wall::before { background: radial-gradient(42% 38% at 74% 28%, rgba(30, 136, 255, 0.5), transparent 70%), radial-gradient(48% 42% at 22% 80%, rgba(10, 87, 224, 0.5), transparent 72%), radial-gradient(30% 26% at 16% 14%, rgba(91, 208, 255, 0.16), transparent 70%); }
+    }
+    .taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 18px; color: var(--ink); background: color-mix(in srgb, var(--cell) 74%, transparent); backdrop-filter: saturate(160%) blur(24px); -webkit-backdrop-filter: saturate(160%) blur(24px); border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); font-size: 12.5px; }
+    .taskbar svg { width: 16px; height: 16px; flex: none; }
+    .taskbar .mk { width: 18px; height: 18px; }
+    .taskbar time { text-align: right; line-height: 1.25; }
+
+    .pop { position: absolute; right: 22px; bottom: 62px; width: min(340px, calc(100% - 28px)); padding: 22px 20px 16px; border-radius: 30px; background: var(--cell); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 30px 70px -24px rgba(8, 28, 70, 0.5); text-align: center; transform-origin: 80% 100%; }
+    @media (prefers-color-scheme: dark) { .pop { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 70px -20px rgba(0, 0, 0, 0.9); } }
+    .pop-x { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink-2); cursor: pointer; }
+    .pop-x::after { content: ""; position: absolute; inset: -7px; }
+    .pop-x svg { width: 11px; height: 11px; }
+    .pop-t { font-size: 22px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; padding: 0 30px; }
+    .pop-s { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 3px; font-size: 13px; color: var(--ink-2); }
+    .pop-s i { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .pop.connected .pop-s i { display: block; }
+    .pop-art { position: relative; aspect-ratio: 2 / 1; width: min(100%, 290px); margin: 10px auto 0; cursor: grab; touch-action: pan-y; }
+    .pop-art.held { cursor: grabbing; }
+    .pop-art img, .pop-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .pop-art img { object-fit: contain; }
+    .pop-bat { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; }
+    .pop-bat > div { display: flex; justify-content: center; gap: 12px; }
+    .pr { display: grid; justify-items: center; gap: 5px; }
+    .pr svg { width: 46px; height: 46px; transform: rotate(-90deg); }
+    .pr circle { fill: none; stroke-width: 5.5; }
+    .pr .tr { stroke: var(--track); }
+    .pr .fg { stroke: var(--green); stroke-linecap: round; }
+    .pr b { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 400; color: var(--ink-2); line-height: 1; }
+    .pr b u { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 62%, transparent); color: var(--cell); font-size: 9px; font-weight: 600; text-decoration: none; }
+    .pr b svg { width: 14px; height: 14px; transform: none; }
+    .pop-act { display: grid; gap: 8px; margin-top: 16px; }
+    .pbtn { min-height: 44px; border: 0; border-radius: 999px; font: 600 16px/1 var(--font); letter-spacing: -0.01em; cursor: pointer; transition: opacity 0.2s, background 0.2s; }
+    .pbtn-blue { background: var(--blue); color: #fff; }
+    .pbtn-blue:hover { opacity: 0.9; }
+    .pbtn-blue[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+    .pbtn-sub { background: var(--fill); color: var(--ink-2); }
+    .pbtn-sub:hover { background: var(--track); }
+    .pop-link { display: inline-block; margin-top: 10px; padding: 4px 8px; font-size: 14px; font-weight: 600; color: var(--blue); text-decoration: none; }
+    .pop-link:hover { text-decoration: underline; }
+    .pop-act, .pop-link { transition: opacity 0.35s var(--ease); }
+    .pop.connected .pop-act, .pop.connected .pop-link { display: none; }
+
+    .again { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; font: 600 15px/1 var(--font); color: var(--ink); background: color-mix(in srgb, var(--cell) 80%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 10px 30px -12px rgba(8, 28, 70, 0.4); cursor: pointer; white-space: nowrap; animation: fade 0.4s var(--ease) both; }
+    .again svg { width: 16px; height: 16px; color: var(--blue); }
+    .scene-cap { margin-top: 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
+
+    /* the entrance: the words rise, then the popup slides up from the taskbar as it does on Windows */
+    @keyframes rise { from { opacity: 0; transform: translateY(22px); } }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes arrive { from { opacity: 0; transform: translateY(calc(100% + 90px)) scale(0.96); } 55% { opacity: 1; } }
+    .js .up { animation: rise 0.7s var(--ease) calc(var(--i, 0) * 70ms) backwards; }
+    .js .scene { animation: fade 0.9s var(--ease) 0.15s backwards; }
+    .js .pop { animation: arrive 0.85s cubic-bezier(0.2, 1, 0.3, 1.04) 0.75s backwards; }
+    .js .pop.again-in { animation-delay: 0.05s; }
+    .pop.gone { opacity: 0; transform: translateY(calc(100% + 90px)) scale(0.96); transition: opacity 0.35s ease-in, transform 0.45s cubic-bezier(0.5, 0, 0.75, 0); pointer-events: none; }
+
+    /* narrower: one column; on a phone the popup comes right after the headline, so it arrives on the first screen */
+    @media (max-width: 979px) {
+      .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; text-align: center; padding-top: clamp(24px, 4vh, 56px); gap: 0; justify-items: center; }
+      .hero-copy { display: contents; }
+      .hero-copy > *, .scene-wrap { width: min(640px, 100%); }
+      .hero-copy .eyebrow { width: auto; }
+      .scene-wrap { width: min(520px, 100%); margin-top: 56px; }
+      @media (max-width: 640px) {
+        .scene-wrap { order: 1; margin-top: 28px; }
+        .hero-copy .lead, .hero-copy [data-cta], .hero-copy .facts { order: 2; }
+      }
+      .lead { margin-left: auto; margin-right: auto; }
+      .cta, .facts { justify-content: center; }
+      .away { margin-left: auto; margin-right: auto; }
+    }
+    @media (max-width: 520px) {
+      .hero-copy .cta { flex-direction: column; }
+      .hero-copy .btn { width: 100%; }
+      .scene { height: 520px; border-radius: 26px; }
+      .pop { right: 50%; transform-origin: 50% 100%; translate: 50% 0; bottom: 62px; width: min(296px, calc(100% - 40px)); padding: 18px 16px 12px; border-radius: 26px; }
+      .pop-t { font-size: 19px; }
+      .pop-s { font-size: 12px; }
+      .pop-art { width: 210px; margin-top: 6px; }
+      .pop-bat { margin-top: 6px; }
+      .pr svg { width: 38px; height: 38px; }
+      .pr b { font-size: 12.5px; }
+      .pop-act { margin-top: 12px; gap: 6px; }
+      .pbtn { min-height: 40px; font-size: 15px; }
+      .pop-link { margin-top: 6px; font-size: 13px; }
+      .pop-x { top: 12px; right: 12px; width: 28px; height: 28px; }
+      .taskbar .opt { display: none; }
+    }
 
     /* ---------- sections ---------- */
     section { padding: clamp(96px, 14vh, 150px) 0 0; }
@@ -352,6 +444,8 @@
       .js .rv { opacity: 1; transform: none; transition: none; }
       .track i, .slot > *, .ring, .btn, .pill { transition: none; }
       .js .card:not(.in) .track i { transform: scaleX(var(--v)); }
+      .js .up, .js .scene, .js .pop, .again { animation: none; }
+      .pop.gone { transition: none; }
     }
     @media (hover: none) { .btn-blue:hover { transform: none; } }
   </style>
@@ -386,47 +480,81 @@
   <main id="main">
     <!-- ======================= hero ======================= -->
     <div class="hero wrap">
-      <span class="eyebrow">Free · Open source · Windows 10 and 11</span>
-      <h1>Your AirPods,<br /> <span class="nw"><span class="blue">at home</span> on Windows.</span></h1>
-      <p class="lead">A free, open-source app that brings your AirPods' features to Windows 10 and 11. Battery, noise control, stereo sound with the mic on, mic modes and a popup when your AirPods are near.</p>
+      <div class="hero-copy">
+        <span class="eyebrow up">Free · Open source · Windows 10 and 11</span>
+        <h1 class="up" style="--i:1">Your AirPods,<br /> <span class="blue">at home</span> on Windows.</h1>
+        <p class="lead up" style="--i:2">A free, open-source app that brings your AirPods' features to Windows 10 and 11. Battery, noise control, stereo sound with the mic on, mic modes and a popup when your AirPods are near.</p>
 
-      <div data-cta>
-        <div data-when="windows">
-          <div class="cta">
-            <a class="btn btn-blue" href="https://github.com/Yurcek/wair-pods/releases/latest">
-              <svg aria-hidden="true"><use href="#dl" /></svg>
-              <span>Download for Windows<small>Free · Windows 10/11 x64</small></span>
-            </a>
-            <a class="btn btn-fill" href="https://github.com/Yurcek/wair-pods"><svg aria-hidden="true"><use href="#gh" /></svg>Source on GitHub</a>
+        <div class="up" style="--i:3" data-cta>
+          <div data-when="windows">
+            <div class="cta">
+              <a class="btn btn-blue" href="https://github.com/Yurcek/wair-pods/releases/latest">
+                <svg aria-hidden="true"><use href="#dl" /></svg>
+                <span>Download for Windows<small>Free · Windows 10/11 x64</small></span>
+              </a>
+              <a class="btn btn-fill" href="https://github.com/Yurcek/wair-pods"><svg aria-hidden="true"><use href="#gh" /></svg>Source on GitHub</a>
+            </div>
+            <p class="meta"><span data-version>Latest release</span> · GPL-3.0 · <a href="#install">Before you install</a></p>
           </div>
-          <p class="meta"><span data-version>Latest release</span> · GPL-3.0 · <a href="#install">Before you install</a></p>
+          <div class="away" data-when="elsewhere" hidden>
+            <h2>wair-pods runs on your Windows PC</h2>
+            <p>You're not on Windows right now. Send yourself the link and download it when you're at your PC.</p>
+            <div class="cta">
+              <button class="btn btn-blue" type="button" data-share><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14" /></svg>Send the link to my PC</button>
+              <button class="btn btn-fill" type="button" data-copy>Copy link</button>
+            </div>
+            <div class="toast" role="status" aria-live="polite" data-toast></div>
+          </div>
         </div>
-        <div class="away" data-when="elsewhere" hidden>
-          <h2>wair-pods runs on your Windows PC</h2>
-          <p>You're not on Windows right now. Send yourself the link and download it when you're at your PC.</p>
-          <div class="cta">
-            <button class="btn btn-blue" type="button" data-share><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v14" /></svg>Send the link to my PC</button>
-            <button class="btn btn-fill" type="button" data-copy>Copy link</button>
-          </div>
-          <div class="toast" role="status" aria-live="polite" data-toast></div>
+
+        <div class="facts up" style="--i:4">
+          <span><svg aria-hidden="true"><use href="#check" /></svg>No Test Mode</span>
+          <span><svg aria-hidden="true"><use href="#check" /></svg>Secure Boot stays on</span>
+          <span><svg aria-hidden="true"><use href="#check" /></svg>No .NET or WebView2</span>
+          <span><svg aria-hidden="true"><use href="#check" /></svg>45 languages</span>
         </div>
       </div>
 
-      <div class="facts">
-        <span><svg aria-hidden="true"><use href="#check" /></svg>No Test Mode</span>
-        <span><svg aria-hidden="true"><use href="#check" /></svg>Secure Boot stays on</span>
-        <span><svg aria-hidden="true"><use href="#check" /></svg>No .NET or WebView2</span>
-        <span><svg aria-hidden="true"><use href="#check" /></svg>45 languages</span>
-      </div>
+      <figure class="scene-wrap">
+        <div class="scene" data-scene>
+          <div class="wall" aria-hidden="true"></div>
 
-      <figure class="rv">
-        <div class="shot">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="screenshots/popup-desktop-dark.png" />
-            <img src="screenshots/popup-desktop-light.png" width="1920" height="1080" alt="The wair-pods nearby popup in the corner of a Windows 11 desktop: AirPods Pro 3, connected to another device, with left, right and case battery and a Connect button" fetchpriority="high" />
-          </picture>
+          <div class="pop" data-pop role="group" aria-label="Nearby popup demo">
+            <button class="pop-x" type="button" aria-label="Close" data-pop-close><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+            <div class="pop-t">AirPods Pro 3</div>
+            <div class="pop-s" aria-live="polite"><i></i><span data-pop-status>Connected to another device</span></div>
+            <div class="pop-art" data-pop-art aria-hidden="true">
+              <img src="frames/pro3/00.webp" width="448" height="224" alt="" data-pop-poster />
+              <canvas data-pop-film></canvas>
+            </div>
+            <div class="pop-bat num">
+              <div>
+                <div class="pr"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-pop-ring="85" style="stroke-dasharray:138.9 999" /></svg><b><u aria-hidden="true">L</u><span class="sr">Left </span><span data-pop-pct>85%</span></b></div>
+                <div class="pr"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-pop-ring="90" style="stroke-dasharray:147.0 999" /></svg><b><u aria-hidden="true">R</u><span class="sr">Right </span><span data-pop-pct>90%</span></b></div>
+              </div>
+              <div>
+                <div class="pr"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-pop-ring="65" style="stroke-dasharray:106.2 999" /></svg><b><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3.5" width="12.4" height="9" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M1.8 7.2h12.4" stroke="currentColor" stroke-width="1.2" /></svg><span class="sr">Case </span><span data-pop-pct>65%</span></b></div>
+              </div>
+            </div>
+            <div class="pop-act">
+              <button class="pbtn pbtn-blue" type="button" data-pop-connect>Connect</button>
+              <button class="pbtn pbtn-sub" type="button" data-pop-later>Not now</button>
+            </div>
+            <a class="pop-link" href="#features">Open wair-pods</a>
+          </div>
+
+          <button class="again" type="button" data-pop-again hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" /></svg>Show the popup again</button>
+
+          <div class="taskbar" aria-hidden="true">
+            <svg class="opt" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <svg class="mk" viewBox="16 34 224 184"><use href="#mark" /></svg>
+            <svg viewBox="0 0 16 16"><path d="M1.5 6a9.5 9.5 0 0 1 13 0M3.8 8.6a6.2 6.2 0 0 1 8.4 0M6 11.1a3 3 0 0 1 4 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /><circle cx="8" cy="13.4" r="1" fill="currentColor" /></svg>
+            <svg viewBox="0 0 16 16"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /><path d="M10.5 5.6a3.4 3.4 0 0 1 0 4.8M12.4 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
+            <svg class="opt" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="11" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3" /><rect x="3" y="6" width="6.5" height="4" rx="0.8" fill="currentColor" /><path d="M14 7v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+            <time>10:24</time>
+          </div>
         </div>
-        <figcaption class="caption">The nearby popup on a Windows 11 desktop. One click takes your AirPods over from your phone.</figcaption>
+        <figcaption class="scene-cap">The nearby popup, rebuilt for this page. Try Connect, or drag the AirPods.</figcaption>
       </figure>
     </div>
 
@@ -1050,7 +1178,132 @@
         barEl.style.transform = "scaleX(" + p.toFixed(4) + ")";
       }
 
-      function tick() {
+      /* ---------------- the hero: the nearby popup arrives, as it does on Windows ---------------- */
+      // It plays the app's own flow: Connect -> Connecting... -> Connected, then it leaves.
+      // Timings follow crates/wair-app/src/popup.rs (CONNECT_TAKES 2.2 s).
+      var pop = document.querySelector("[data-pop]");
+      var popArt = document.querySelector("[data-pop-art]");
+      var popCanvas = document.querySelector("[data-pop-film]");
+      var popPoster = document.querySelector("[data-pop-poster]");
+      var popCtx = popCanvas.getContext("2d");
+      var popRings = document.querySelectorAll("[data-pop-ring]");
+      var popPcts = document.querySelectorAll("[data-pop-pct]");
+      var popStatus = document.querySelector("[data-pop-status]");
+      var popConnect = document.querySelector("[data-pop-connect]");
+      var popLater = document.querySelector("[data-pop-later]");
+      var popAgain = document.querySelector("[data-pop-again]");
+      var popFrames = DEVICES[0].frames;
+      var hero = { start: performance.now() + 900, seen: true, drag: 0, idle: 0, lastNow: 0, filled: false, state: "offer", timers: [] };
+      var pw = 0, ph = 0;
+
+      function popSize() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        pw = Math.round(popCanvas.clientWidth * dpr);
+        ph = Math.round(popCanvas.clientHeight * dpr);
+        popCanvas.width = pw; popCanvas.height = ph;
+      }
+      function later(fn, ms) { hero.timers.push(setTimeout(fn, ms)); }
+      function clearTimers() { hero.timers.forEach(clearTimeout); hero.timers = []; }
+
+      function heroFrame(now) {
+        var dt = hero.lastNow ? Math.min(now - hero.lastNow, 64) : 0;
+        hero.lastNow = now;
+        var t = now - hero.start;
+        // one turn as it arrives, then a slow drift; reduced motion keeps the front view
+        var turn = 0;
+        if (!reduce.matches) {
+          turn = ease(clamp(t / 2600, 0, 1));
+          if (t > 2600 && !hero.held) hero.idle += dt / 22000;
+        }
+        var i = Math.round((((turn + hero.idle + hero.drag) % 1) + 1) % 1 * COUNT) % COUNT;
+        var img = nearest(popFrames, i);
+        if (img) {
+          popCtx.setTransform(1, 0, 0, 1, 0, 0);
+          popCtx.clearRect(0, 0, pw, ph);
+          var s = Math.min(pw / img.naturalWidth, ph / img.naturalHeight);
+          var w = img.naturalWidth * s, h = img.naturalHeight * s;
+          popCtx.drawImage(img, (pw - w) / 2, (ph - h) / 2, w, h);
+          popPoster.style.visibility = "hidden";
+        }
+        // the rings fill one after the other, and the numbers count with them
+        if (!hero.filled) {
+          var done = true;
+          popRings.forEach(function (r, k) {
+            var pct = +r.getAttribute("data-pop-ring");
+            var f = reduce.matches ? 1 : ease(clamp((t - 250 - k * 140) / 1100, 0, 1));
+            if (f < 1) done = false;
+            r.style.strokeDasharray = (CIRC * pct / 100 * f).toFixed(1) + " 999";
+            popPcts[k].textContent = Math.round(pct * f) + "%";
+          });
+          hero.filled = done;
+        }
+      }
+
+      function setState(s) {
+        hero.state = s;
+        pop.classList.toggle("connected", s === "connected");
+        popStatus.textContent = s === "connected" ? "Connected" : "Connected to another device";
+        popConnect.textContent = s === "connecting" ? "Connecting…" : "Connect";
+        popConnect.setAttribute("aria-disabled", s === "connecting" ? "true" : "false");
+        popLater.textContent = s === "connecting" ? "Cancel" : "Not now";
+      }
+      function leave() {
+        clearTimers();
+        pop.classList.add("gone");
+        later(function () { popAgain.hidden = false; }, 450);
+      }
+      function arrive() {
+        clearTimers();
+        popAgain.hidden = true;
+        setState("offer");
+        hero.start = performance.now() + 150;
+        hero.idle = 0; hero.drag = 0; hero.filled = false;
+        pop.classList.remove("gone");
+        pop.classList.add("again-in");
+        pop.style.animation = "none";
+        void pop.offsetWidth;
+        pop.style.animation = "";
+        popConnect.focus({ preventScroll: true });
+      }
+      popConnect.addEventListener("click", function () {
+        if (hero.state !== "offer") return;
+        setState("connecting");
+        later(function () {
+          setState("connected");
+          later(leave, 2600);
+        }, 2200);
+      });
+      popLater.addEventListener("click", function () {
+        if (hero.state === "connecting") { clearTimers(); setState("offer"); return; }
+        leave();
+      });
+      document.querySelector("[data-pop-close]").addEventListener("click", leave);
+      popAgain.addEventListener("click", arrive);
+
+      // drag the AirPods to turn them; a vertical swipe still scrolls the page
+      var dragX = null;
+      popArt.addEventListener("pointerdown", function (e) {
+        dragX = e.clientX; hero.held = true;
+        popArt.classList.add("held");
+        popArt.setPointerCapture(e.pointerId);
+      });
+      popArt.addEventListener("pointermove", function (e) {
+        if (dragX === null) return;
+        hero.drag -= (e.clientX - dragX) / 320;
+        dragX = e.clientX;
+      });
+      function release() { dragX = null; hero.held = false; popArt.classList.remove("held"); }
+      popArt.addEventListener("pointerup", release);
+      popArt.addEventListener("pointercancel", release);
+
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(function (entries) { hero.seen = entries[0].isIntersecting; hero.lastNow = 0; })
+          .observe(document.querySelector("[data-scene]"));
+      }
+      popSize();
+
+      function tick(now) {
+        if (hero.seen) heroFrame(now || performance.now());
         var lerp = reduce.matches ? 1 : 0.12;
         var next = shown < 0 ? target : shown + (target - shown) * lerp;
         if (Math.abs(target - next) < 0.0004) next = target;
@@ -1063,9 +1316,10 @@
       }
 
       window.addEventListener("scroll", measure, { passive: true });
-      window.addEventListener("resize", function () { size(); measure(); });
+      window.addEventListener("resize", function () { size(); popSize(); measure(); });
       size();
       measure();
+      startLoading();
       // the first frame of each device first, so every seam has a picture
       DEVICES.forEach(function (d) { loadOne("frames/" + d.key + "/00.webp").then(function (img) { d.frames[0] = img; dirty = true; }, function () {}); });
       requestAnimationFrame(tick);
