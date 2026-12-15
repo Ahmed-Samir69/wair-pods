@@ -53,8 +53,8 @@
 - **Hotkeys that work anywhere.** Switch noise control and mic modes, connect or disconnect, or turn the mixer, low latency, Hearing Aid and more on and off, without leaving your game or call.
 - **Mixer.** Hear your own mic or any other audio device in your AirPods, each at its own volume, on top of everything else.
 - **Low latency for sound and mic** for games and calls. Each keeps its side awake: game sounds don't arrive late, and your voice comes through the moment you start talking.
-- **One installer does it all.** It installs .NET and WebView2 if missing, plus wair-pods' background service and usbip-win2. Works with Secure Boot on.
-- **Looks at home on Windows.** Light, Dark or Auto theme and your Windows accent color. 45 languages.
+- **Small, native and quick.** Written in Rust, with no .NET or WebView2 to install. One installer sets up wair-pods, its background service and usbip-win2. Works with Secure Boot on.
+- **Clean, familiar design.** Grouped settings and controls in the style of the AirPods settings on iPhone, in Light, Dark or Auto theme. 45 languages.
 
 ## Features
 
@@ -230,7 +230,6 @@ Based on each project's README, website and source code as of 2026-10-26. If som
 
 - Windows 10 (version 2004 or later) or Windows 11, x64.
 - Administrator rights to install.
-- Internet during setup, if .NET 10 Desktop Runtime or Microsoft Edge WebView2 Runtime are missing. Setup downloads them and runs them only if they are signed by Microsoft.
 
 ### Tested adapters
 
@@ -263,7 +262,7 @@ Older versions of WPods needed Windows Test Mode and Secure Boot off. This versi
    - Create a desktop shortcut (off by default).
    - Start wair-pods when I sign in (on by default).
    - Keep wair-pods up to date automatically (on by default).
-4. Setup installs .NET and WebView2 if missing, then wair-pods, its background service and usbip-win2. Restart if Setup asks you to.
+4. Setup installs wair-pods, its background service and usbip-win2. Restart if Setup asks you to.
 5. **Open wair-pods** and accept the terms on the welcome screen. Open your AirPods case near your PC (AirPods Max: take them out of the Smart Case) and click **Connect**. Not paired yet? Use "Pair new AirPods" or "Open Bluetooth settings".
 
 If the install fails, run Setup again.
@@ -331,6 +330,14 @@ Press **Win+R**, type `winver` and press Enter. Copy the version and build, for 
 Open wair-pods' Windows settings page. The version is shown under **Updates**.
 
 </details>
+
+## Building from source
+
+wair-pods is a Rust workspace: `crates/wair-app` (the app, with the [Rune](https://github.com/anomalyco/rune) UI), `crates/wair-service` (the background service), `crates/wair-core`, `crates/wair-audio`, `crates/wair-win` and `crates/wair-ipc`.
+
+- Rust (stable, MSVC toolchain) and the Windows SDK (for the icon and version resources).
+- `cargo build` builds both programs; `cargo test` runs the tests. The native libraries the mic uses (FFmpeg, ONNX Runtime, the noise-suppression models) are built by `native\*.ps1` into `.build\native\bin`.
+- `.\build.ps1` builds everything and packs `dist\wair-pods-Setup.exe` with Inno Setup 6.
 
 ## License and legal
 
