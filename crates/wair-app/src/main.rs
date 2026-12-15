@@ -48,6 +48,8 @@ const APP_ID: &str = "org.wair-pods.app";
 const TOAST_FOR: Duration = Duration::from_secs(5);
 /// Height of the titlebar the window draws itself, in points.
 const TITLEBAR: f32 = 48.0;
+/// The content's side margins.
+const MARGIN: f32 = 16.0;
 
 static MARK: Icon = Icon {
     name: "wair-pods-mark",
@@ -235,8 +237,9 @@ const MODES: [(ListeningMode, &str); 4] = [
     (ListeningMode::NoiseCancellation, "nc.noiseCancellation"),
 ];
 
-fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
-    const W: f32 = 368.0;
+/// `width`: the content's, so the modes span it like the groups below.
+fn noise_control(s: &State, width: f32, p: &ui::Pal) -> Option<El> {
+    let w = width;
     let live = s.snap.live.as_ref()?;
     if !live.caps.has(Capabilities::LISTENING_MODE) {
         return None;
@@ -248,9 +251,9 @@ fn noise_control(s: &State, p: &ui::Pal) -> Option<El> {
             _ => true,
         })
         .collect();
-    let seg = (W - 8.0) / modes.len() as f32;
+    let seg = (w - 8.0) / modes.len() as f32;
     let at = modes.iter().position(|(m, _)| Some(*m) == live.listening_mode);
-    let mut track = surface(el().key("modes").size(W, 68.0), 12.0, p);
+    let mut track = surface(el().key("modes").size(w, 68.0), 12.0, p);
     if let Some(i) = at {
         // The one tinted control of the view: the mode in use.
         track = track.child(el().key("mode-knob").absolute(4.0 + seg * i as f32, 4.0).size(seg, 60.0).radius(9.0).continuous_corners()
@@ -337,7 +340,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let welcome = s.snap.prefs.first_run && page != Page::Legal;
     // The titlebar spans the whole width; the rest keeps the 18-point margins.
     // Starts under the floating bar and scrolls beneath it.
-    let mut content = col().key(format!("content-{page:?}")).w_full().gap(22.0).padding(16.0).pt(TITLEBAR + 4.0).pb(24.0);
+    let mut content = col().key(format!("content-{page:?}")).w_full().gap(22.0).padding(MARGIN).pt(TITLEBAR + 4.0).pb(24.0);
     match (page, shown(s), live) {
         _ if welcome => content = content.children(pages::first_run(&s.snap.prefs, &p)),
         (Page::Pair, ..) => content = content.children(pages::pair_guide(&p)),
@@ -351,7 +354,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             if let Some(live) = live {
                 let max = popup::art_of(d.model.art) == "max";
                 content = content
-                    .children(noise_control(s, &p))
+                    .children(noise_control(s, w - 2.0 * MARGIN, &p))
                     .children(pages::mic(live, &p))
                     .children(pages::features(live, max, &p));
             }
