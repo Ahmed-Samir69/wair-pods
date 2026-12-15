@@ -677,19 +677,19 @@ hardware needs.
 
 ### Done on `feat/rune-rewrite` (2026-12-15)
 
-Not pushed. Each needs the live check named.
+Not pushed. Each needs the live check named; "done" marks the ones checked on 2026-12-15 with AirPods Pro 2.
 
 | Item | Commit | Live check |
 | --- | --- | --- |
-| #11, #18, #44, #56: Hands-Free off only after 10 s and not during a call (upstream `c29eb77`) | `fix(conn): turn Hands-Free off only after the audio is set up` | fresh connect, stereo plays |
-| #61: lid-closed edge debounced (1 s, or at once with both buds in); PR #48 items 21-22 | `fix(nearby): debounce the lid-closed edge` | take buds out of an open case near the PC |
+| #11, #18, #44, #56: Hands-Free off only after 10 s and not during a call (upstream `c29eb77`) | `fix(conn): turn Hands-Free off only after the audio is set up` | done: connected with Hands-Free on, turned off 10 s later, link stayed up, stereo played |
+| #61: lid-closed edge debounced (1 s, or at once with both buds in); PR #48 items 21-22 | `fix(nearby): debounce the lid-closed edge` | done: buds out of an open case, one change, no flicker |
 | #53: heart-rate stream watched and requested again; PR #48 item 24 | `fix(session): keep the heart-rate stream going` | AirPods Pro 3 |
 | #34 (settings part): heart-rate switch remembered per pair | `feat(session): remember the heart-rate switch per pair` | AirPods Pro 3 |
 | #37: "closed right away" told apart from "no link" | `fix(connect): tell a link that closed at once from no link` | hard to reproduce |
 | #15: optional percentage in the tray icon | `feat(tray): optional battery percentage in the tray icon` | look at the tray |
 | #55: optional connect when the case opens | `feat(nearby): optional connect when the case opens` | AirPods and a phone |
-| #54: `state.json` and `--listening-mode` | `feat(app): state file and --listening-mode for other apps` | change the mode from a second launch |
-| #29: speaker endpoint format check, logged | `feat(audio): log a speaker endpoint whose stored format does not open` | a machine with the mismatch |
+| #54: `state.json` and `--listening-mode` | `feat(app): state file and --listening-mode for other apps` | done: `--listening-mode anc` from a second launch, `state.json` written |
+| #29: speaker endpoint format check, logged | `feat(audio): log a speaker endpoint whose stored format does not open` | logs `Ok` here (44.1 kHz, 48 kHz with Hands-Free on); the mismatch needs a machine that has it |
 | Heart rate row in Features (the C# app has it) | `feat(pages): heart rate switch and reading` | AirPods Pro 3 |
 | PR #49: heart-rate overlay, top right, click-through; `heartOverlay` with upstream's names. Not ported: the graph style, the unlocked mode (drag, resize, position) | `feat(app): heart-rate overlay` | AirPods Pro 3, over a game |
 
