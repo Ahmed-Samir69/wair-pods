@@ -23,7 +23,7 @@ Effort: S = under a day, M = a few days, L = a week or more or open-ended.
 | # | Title | Area | Phase | Status in Rust | Effort |
 | --- | --- | --- | --- | --- | --- |
 | 28 | feat: native Windows on Arm (Arm64) build and installer | build/installer | 4, 5, 6 | Not ported | M |
-| 46 | fix(service): finish the stream restart when the AirPods refuse it | service (AVDTP) | 5 | Not ported | M |
+| 46 | fix(service): finish the stream restart when the AirPods refuse it | service (AVDTP) | 5 | Ported: commit 1 only, with upstream `c372f0d` | M |
 | 48 | fix: address concurrency, resource lifetime, protocol, and UI state bugs | all | 3, 4, 5 | 3 fixes apply to ported code (Same bug) | S (ported part) / M |
 | 49 | Heart rate overlay | UI | 3 | Not handled | M-L |
 | 50 | feat(service): optionally keep Bluetooth off a Zigbee channel | service (HCI) | 5 | Not ported | S |
@@ -292,8 +292,9 @@ hardware needs.
   addresses that. A commenter proposes not sending STOP at all while a worn bud plays: keep the
   uplink for 60 s after the last capture, then STOP only when no bud is worn or the sink is
   suspended, with the restart only as a fallback.
-- Rust: Not ported (service and mic pipeline).
-- Work: phase 5: port `c372f0d` with #46 commit 1. Phase 4: the linger and playback gate in the
+- Rust: Service part ported: the restart from `c372f0d` with #46 commit 1 (`hci/avdtp.rs`). The
+  mic pipeline's linger is not.
+- Work: Phase 4: the linger and playback gate in the
   app's mic pipeline (it knows capture state; the sink state must come from the service, so the
   pipe protocol may need a "sink streaming" flag). This is also the fix for #34.
 - Hardware: yes; reproducible with a dictation app opening the mic every few seconds while music

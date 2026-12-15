@@ -152,7 +152,7 @@ pub(crate) struct Core {
     event: [u8; 257],
     event_have: usize,
     pub(crate) events_out: ByteQueue,
-    acl_head: [u8; 16],
+    acl_head: [u8; 20],
     acl_head_have: usize,
     acl_route: Route,
     acl_remaining: usize,
@@ -191,6 +191,7 @@ struct HeldCallAudio {
 pub(crate) enum Timer {
     CutDeclineShort { handle: u16, link_id: u64, decline_id: u64, delay_ms: u64 },
     OwnAvdtpTimeout { handle: u16, link_id: u64, avdtp_id: u64, signal: u8, sent: u32 },
+    OwnAvdtpRetry { handle: u16, link_id: u64, avdtp_id: u64, signal: u8, sent: u32 },
     RecheckGateway { address: u64 },
     VoiceTimeout { handle: u16, link_id: u64, voice_id: u64, generation: u32, why: &'static str },
 }
@@ -250,6 +251,8 @@ pub(crate) struct Link {
     pub(crate) avdtp_incoming: HashSet<u16>,
     /// The A2DP stream is held for our voice link; the rest of a dropped media PDU is dropped too.
     pub(crate) a2dp_held: bool,
+    /// The hold only restarts the stream after the AirPods' mic stopped: released once SUSPEND is done.
+    pub(crate) a2dp_restart: bool,
     pub(crate) dropping_pdu: bool,
     pub(crate) next_id: u8,
     pub(crate) ids: HashMap<u8, Request>,
@@ -289,6 +292,7 @@ impl Link {
             avdtp_requests: HashMap::new(),
             avdtp_incoming: HashSet::new(),
             a2dp_held: false,
+            a2dp_restart: false,
             dropping_pdu: false,
             next_id: 0xC0,
             ids: HashMap::new(),
@@ -408,7 +412,7 @@ impl HciProxy {
             event: [0; 257],
             event_have: 0,
             events_out: ByteQueue::default(),
-            acl_head: [0; 16],
+            acl_head: [0; 20],
             acl_head_have: 0,
             acl_route: Route::Undecided,
             acl_remaining: 0,
@@ -1171,6 +1175,7 @@ impl State {
                 }
             }
             Timer::OwnAvdtpTimeout { handle, link_id, avdtp_id, signal, sent } => self.own_avdtp_timeout(handle, link_id, avdtp_id, signal, sent),
+            Timer::OwnAvdtpRetry { handle, link_id, avdtp_id, signal, sent } => self.own_avdtp_retry(handle, link_id, avdtp_id, signal, sent),
             Timer::RecheckGateway { address } => self.check_gateway(address),
             Timer::VoiceTimeout { handle, link_id, voice_id, generation, why } => self.voice_timeout(handle, link_id, voice_id, generation, why),
         }
@@ -1208,8 +1213,8 @@ impl Core {
     }
 
     /// Bytes of the current packet needed to decide its route: the ACL header, and for a start
-    /// fragment also the L2CAP header and the signaling command header with its first two CIDs
-    /// (16 bytes), or the whole packet if shorter.
+    /// fragment also the L2CAP header and one whole Connection Response, the longest signaling
+    /// command noted (20 bytes), or the whole packet if shorter.
     fn acl_header_needed(&self) -> usize {
         if self.acl_head_have < 4 {
             return 4;
@@ -1381,9 +1386,7 @@ impl Core {
                 if self.signaling_is_ours(link, command) {
                     self.on_signaling(link, command);
                 } else {
-                    if command.len() >= 8 {
-                        self.note_inbound_rfcomm(link, command[0], command[1], &command[4..]);
-                    }
+                    self.note_inbound_signaling(link, command);
                     windows.extend_from_slice(command);
                 }
                 at = end;
@@ -1406,6 +1409,7 @@ impl Core {
                     link.mic_reported = mic;
                     if !mic {
                         link.mic_changed_at = self.now();
+                        self.restart_a2dp_after_mic(link);
                     }
                 }
             }
