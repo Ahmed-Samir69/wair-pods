@@ -242,6 +242,15 @@ wpods is a C# (.NET) app with a C++ helper, and its interface is a React web pag
 - **Threads checked by the compiler.** The Bluetooth proxy, the AirPods session, the nearby scan and the audio each run on their own threads. Rust refuses to build code that shares data between them unsafely.
 - **Tested without hardware.** Nearly 500 automated tests replay AirPods packets, Bluetooth traffic and connection sequences. Every page and popup can also be rendered to an image from the command line, which is how the screenshots here and the layouts in every language are checked.
 
+#### Measured
+
+- **The window opens 56% faster.** It's on screen in 0.23 s instead of 0.53 s, and its content is drawn 40% sooner (0.47 s instead of 0.77 s).
+- **29% less memory with the window open.** The app and its service take 82 MB, against 115 MB, in one process instead of seven.
+- **39% less memory in the background.** In the tray, the app and its service take 20 MB, against 33 MB.
+- **83% less memory for the Bluetooth service.** 3 MB instead of 17 MB.
+
+Measured on 2026-12-15 on one Windows 11 PC (NVIDIA GPU), against wpods v0.4.5, with the AirPods paired but not connected. Each figure is the median of 5 launches, or of 3 minutes in the tray. Memory is what Task Manager shows, added up over every process of the app.
+
 If you like how wpods does things, it's a great app too. Both are free and open source.
 
 Based on each project's README, website and source code as of 2026-10-26 (wpods: v0.4.5, 2026-11-30). If something is wrong, please [open an issue](https://github.com/Yurcek/wair-pods/issues).
