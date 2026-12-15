@@ -244,6 +244,8 @@ wpods is a C# (.NET) app with a C++ helper, and its interface is a React web pag
 
 #### Measured
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/benchmark-dark.png"><img src="docs/screenshots/benchmark-light.png" width="720" alt="wair-pods against wpods: the window opens 56% faster, 29% less memory with the window open, 39% less in the background, 83% less for the Bluetooth service"></picture></p>
+
 - **The window opens 56% faster.** It's on screen in 0.23 s instead of 0.53 s, and its content is drawn 40% sooner (0.47 s instead of 0.77 s).
 - **29% less memory with the window open.** The app and its service take 82 MB, against 115 MB, in one process instead of seven.
 - **39% less memory in the background.** In the tray, the app and its service take 20 MB, against 33 MB.
