@@ -53,6 +53,12 @@ pub(crate) const STOP_MICROPHONE: [u8; 12] = [0x04, 0x00, 0x04, 0x00, 0x58, 0x00
 /// so their mic packets (one per 30 ms) waited a varying part of that and often went two at once.
 const AIRPODS_POLL_LATENCY_US: u32 = 3750;
 
+/// MediaTek's opcode for Microsoft's HCI extension.
+const MSFT_OPCODE: u16 = 0xFD30;
+/// Microsoft extension features that watch LE adverts in the controller: RSSI and pattern monitors
+/// (bits 2 and 3) and continuous monitoring (bit 5).
+const MSFT_ADVERT_MONITORS: u64 = 0x2C;
+
 /// Milliseconds on a monotonic clock (C#'s `Environment.TickCount64`); never 0.
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> u64;
@@ -974,6 +980,7 @@ impl State {
     fn on_event(&mut self, e: Vec<u8>) -> Option<Vec<u8>> {
         self.core.log_event(&e);
         let e = self.on_voice_event(e)?;
+        let e = hide_advert_monitors(e);
         if e[0] == 0x0E || e[0] == 0x0F {
             self.core.shared.command_sent_at.store(0, Ordering::SeqCst);
         }
@@ -1728,11 +1735,35 @@ impl Core {
     }
 }
 
+/// Windows hands advert filtering to the controller when the Microsoft extension offers it: it then
+/// scans only for known devices and leaves the rest to the controller's monitors. The RZ608 offers
+/// monitors but refuses every one (status 7, memory full), so no advert reached Windows and the
+/// AirPods case never showed. With the feature hidden from Windows' Read_Supported_Features, Windows
+/// scans for every advert and filters them itself.
+fn hide_advert_monitors(mut e: Vec<u8>) -> Vec<u8> {
+    // Command_Complete: opcode, status 0, subcommand 0x00 (read features), 8 bytes of features.
+    if e.len() >= 15 && e[0] == 0x0E && u16_at(&e, 3) == MSFT_OPCODE && e[5] == 0 && e[6] == 0x00 {
+        let features = u64::from_le_bytes(e[7..15].try_into().unwrap());
+        if features & MSFT_ADVERT_MONITORS != 0 {
+            e[7..15].copy_from_slice(&(features & !MSFT_ADVERT_MONITORS).to_le_bytes());
+            log::info!(target: "hci", "Microsoft extension: advert monitors hidden from Windows (features 0x{features:X})");
+        }
+    }
+    e
+}
+
 /// Skips advertising reports and Number_Of_Completed_Packets. Failed commands and link events
 /// (connection, disconnection, encryption, hardware error, role change, call audio) always log;
 /// the rest via `first_of_kind`. Events and answers carrying a key or secret are logged by code only.
 fn log_event(repeats: &mut Repeats, now: u64, e: &[u8]) {
-    if e[0] == 0x13 || (e[0] == 0x3E && e.len() >= 3 && matches!(e[2], 0x02 | 0x0B | 0x0D)) {
+    if e[0] == 0x13 {
+        return;
+    }
+    if e[0] == 0x3E && e.len() >= 3 && matches!(e[2], 0x02 | 0x0B | 0x0D) {
+        // Counted only, in the per-minute summary: the case popup needs them to reach Windows.
+        if repeats.first_of_kind("LE advertising reports", now) {
+            log::info!(target: "hci", "LE advertising reports arrive from the radio");
+        }
         return;
     }
     // Return_Link_Keys, Link_Key_Notification, LE Generate_DHKey_Complete.
@@ -2776,6 +2807,19 @@ mod tests {
         assert!(rig.sent().is_empty());
         // Disconnection_Complete passes to Windows.
         assert!(rig.windows_events().concat().ends_with(&[0x05, 0x04, 0x00, 0x0B, 0x00, 0x13]));
+    }
+
+    #[test]
+    fn advert_monitors_are_hidden_from_windows() {
+        let rig = Rig::new();
+        rig.proxy.on_command(&[0x30, 0xFD, 0x01, 0x00]);
+        // Read_Supported_Features: all six features, event prefix EE FF.
+        rig.feed_event(0x0E, &[0x01, 0x30, 0xFD, 0x00, 0x00, 0x3F, 0, 0, 0, 0, 0, 0, 0, 0x02, 0xEE, 0xFF]);
+        let got = rig.windows_events().concat();
+        assert!(got.ends_with(&[0x30, 0xFD, 0x00, 0x00, 0x13, 0, 0, 0, 0, 0, 0, 0, 0x02, 0xEE, 0xFF]), "{got:02X?}");
+        // Other subcommands pass unchanged.
+        rig.feed_event(0x0E, &[0x01, 0x30, 0xFD, 0x07, 0x03, 0x00]);
+        assert!(rig.windows_events().concat().ends_with(&[0x30, 0xFD, 0x07, 0x03, 0x00]));
     }
 
     #[test]
