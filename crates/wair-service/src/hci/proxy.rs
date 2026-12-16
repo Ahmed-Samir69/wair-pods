@@ -53,6 +53,10 @@ pub(crate) const STOP_MICROPHONE: [u8; 12] = [0x04, 0x00, 0x04, 0x00, 0x58, 0x00
 /// so their mic packets (one per 30 ms) waited a varying part of that and often went two at once.
 const AIRPODS_POLL_LATENCY_US: u32 = 3750;
 
+/// The least share of time Windows' LE scans listen: 1/8. Windows asked 11 ms in 640 (1.7%), which
+/// missed the AirPods case's adverts, so the popup never showed.
+const LE_SCAN_SHARE: u16 = 8;
+
 /// MediaTek's opcode for Microsoft's HCI extension.
 const MSFT_OPCODE: u16 = 0xFD30;
 /// Microsoft extension features that watch LE adverts in the controller: RSSI and pattern monitors
@@ -506,8 +510,10 @@ impl HciProxy {
         self.shared.command_sent_at.store(0, Ordering::SeqCst);
     }
 
-    /// Windows' QoS_Setup for AirPods goes to the radio with a shorter latency.
+    /// Windows' QoS_Setup for AirPods goes to the radio with a shorter latency, and its LE scans
+    /// with a longer window.
     pub fn rewrite_command(&self, command: &mut [u8]) {
+        widen_le_scan(command);
         if command.len() < 3 + 20 || u16_at(command, 0) != 0x0807 {
             return;
         }
@@ -1735,6 +1741,33 @@ impl Core {
     }
 }
 
+/// LE_Set_Scan_Parameters and LE_Set_Extended_Scan_Parameters (one set per PHY) listen at least
+/// [`LE_SCAN_SHARE`] of each interval.
+fn widen_le_scan(command: &mut [u8]) {
+    if command.len() < 3 {
+        return;
+    }
+    // Scan times count 0.625 ms slots.
+    let ms = |slots: u16| u32::from(slots) * 5 / 8;
+    let sets: Vec<usize> = match u16_at(command, 0) {
+        0x200B => vec![4],
+        0x2041 if command.len() >= 6 => (0..command[5].count_ones() as usize).map(|i| 7 + i * 5).collect(),
+        _ => return,
+    };
+    for at in sets {
+        if command.len() < at + 4 {
+            return;
+        }
+        let interval = u16_at(command, at);
+        let window = u16_at(command, at + 2);
+        let least = interval / LE_SCAN_SHARE;
+        if window < least {
+            command[at + 2..at + 4].copy_from_slice(&least.to_le_bytes());
+            log::info!(target: "hci", "LE scan window {} -> {} ms (interval {} ms)", ms(window), ms(least), ms(interval));
+        }
+    }
+}
+
 /// Windows hands advert filtering to the controller when the Microsoft extension offers it: it then
 /// scans only for known devices and leaves the rest to the controller's monitors. The RZ608 offers
 /// monitors but refuses every one (status 7, memory full), so no advert reached Windows and the
@@ -1763,6 +1796,10 @@ fn log_event(repeats: &mut Repeats, now: u64, e: &[u8]) {
         // Counted only, in the per-minute summary: the case popup needs them to reach Windows.
         if repeats.first_of_kind("LE advertising reports", now) {
             log::info!(target: "hci", "LE advertising reports arrive from the radio");
+        }
+        // Manufacturer data of Apple (0x004C), type proximity pairing (0x07): an AirPods case.
+        if e.windows(4).any(|w| w == [0xFF, 0x4C, 0x00, 0x07]) && repeats.first_of_kind("LE adverts of AirPods cases", now) {
+            log::info!(target: "hci", "LE adverts of AirPods cases arrive from the radio");
         }
         return;
     }
@@ -2875,6 +2912,28 @@ mod tests {
         assert!(rig.proxy.must_defer(HANDLE));
         assert!(rig.proxy.reserve_out(&acl(HANDLE, 0b01, &rest[50..]), &|| false));
         assert!(!rig.proxy.must_defer(HANDLE));
+    }
+
+    #[test]
+    fn le_scans_listen_an_eighth_at_least() {
+        let rig = Rig::new();
+        // Extended, 1M PHY: passive, interval 0x0400, window 0x0012 -> 0x0080.
+        let mut ext = vec![0x41, 0x20, 8, 0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x12, 0x00];
+        rig.proxy.rewrite_command(&mut ext);
+        assert_eq!(ext, [0x41, 0x20, 8, 0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x80, 0x00]);
+        // Two PHYs (1M and Coded): both widened; a wide window stays.
+        let mut two = vec![0x41, 0x20, 13, 0x00, 0x00, 0x05, 0x00, 0x00, 0x04, 0x12, 0x00, 0x01, 0x60, 0x00, 0x30, 0x00];
+        rig.proxy.rewrite_command(&mut two);
+        assert_eq!(two[9..11], [0x80, 0x00]);
+        assert_eq!(two[14..16], [0x30, 0x00]);
+        // Legacy: type, interval 0x0800, window 0x0010 -> 0x0100.
+        let mut legacy = vec![0x0B, 0x20, 7, 0x00, 0x00, 0x08, 0x10, 0x00, 0x00, 0x00];
+        rig.proxy.rewrite_command(&mut legacy);
+        assert_eq!(legacy[6..8], [0x00, 0x01]);
+        // Truncated: left alone.
+        let mut short = vec![0x41, 0x20, 3, 0x00, 0x00, 0x01];
+        rig.proxy.rewrite_command(&mut short);
+        assert_eq!(short, [0x41, 0x20, 3, 0x00, 0x00, 0x01]);
     }
 
     #[test]
