@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # The product version: app, service and installer. Cargo.toml's [workspace.package] version must match it.
-$Version = '0.5.1'
+$Version = '0.5.2'
 
 $root = $PSScriptRoot
 $build = Join-Path $root '.build'
