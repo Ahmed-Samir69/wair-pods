@@ -17,6 +17,9 @@
 //!   wair-pods --demo --page hotkeys --size 400x1400 --snap hotkeys.png --at 1 --realtime
 
 #![forbid(unsafe_code)]
+// A windowed app: Windows opens no console for it. Started from a terminal, it writes its log
+// lines to that terminal's console (`wair_win::console::attach_parent`).
+#![windows_subsystem = "windows"]
 
 mod audio;
 mod backend;
@@ -857,6 +860,7 @@ fn start_backend(main: AppHandle<State>) {
 }
 
 fn main() {
+    wair_win::console::attach_parent();
     logging::init();
     // Title bar, taskbar and Alt+Tab icon of every window opened from here on.
     if let Err(e) = rune::set_app_icon(include_bytes!("../assets/app-icon-256.png").as_slice()) {

@@ -1392,7 +1392,11 @@ impl Core {
     pub fn restart_windows(&self) {
         let windows = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
         let shutdown = windows.join("System32").join("shutdown.exe");
-        if let Err(e) = std::process::Command::new(shutdown).args(["/r", "/t", "0"]).spawn() {
+        // A console program: without CREATE_NO_WINDOW it would flash a console window.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = std::process::Command::new(shutdown);
+        std::os::windows::process::CommandExt::creation_flags(cmd.args(["/r", "/t", "0"]), CREATE_NO_WINDOW);
+        if let Err(e) = cmd.spawn() {
             log::warn!("restart not started: {e}");
         }
     }

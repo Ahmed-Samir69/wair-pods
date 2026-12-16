@@ -4,6 +4,7 @@
 //! - [`aes`]: AES-128 blocks through CNG, for nearby pairs' proximity adverts.
 //! - [`audio`]: a pair's audio: default output, the driver's one-shot connect and disconnect.
 //! - [`ble`]: the passive BLE scan for nearby pairs' proximity adverts.
+//! - [`console`]: the console of the terminal the app was started from, for its log lines.
 //! - [`bluetooth`]: paired devices without paging, their Hands-Free service, device lists and install dates.
 //! - [`default_output`]: changes of Windows' default sound output.
 //! - [`dpapi`]: encrypting `keys.bin` for the current user, as the C# app does.
@@ -25,6 +26,7 @@ pub mod aes;
 pub mod audio;
 pub mod ble;
 pub mod bluetooth;
+pub mod console;
 mod com;
 pub mod default_output;
 pub mod dpapi;
