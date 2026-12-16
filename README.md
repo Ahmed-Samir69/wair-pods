@@ -1,4 +1,4 @@
-<!-- release: v0.5.0 -->
+<!-- release: v0.5.1 -->
 <p align="center"><img src="docs/logo.png" width="128" alt="wair-pods logo"></p>
 
 <h1 align="center">wair-pods</h1>
