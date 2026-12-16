@@ -247,16 +247,20 @@
     .dname { margin-top: 8px; text-align: center; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
     .status { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; color: var(--ink-2); margin-top: 4px; }
     .status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
-    .rings { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
-    .ring { display: grid; justify-items: center; width: 70px; transition: opacity 0.4s var(--ease); }
+    /* as the app has them: the buds' rings under the buds, the case's under the case */
+    .rings { display: grid; grid-template-columns: 1fr 1fr; margin: 18px 22px 0; }
+    .rings .half { display: flex; justify-content: center; gap: 14px; }
+    .rings.one { display: flex; justify-content: center; }
+    .ring { display: grid; justify-items: center; transition: opacity 0.4s var(--ease); }
     .ring svg { width: 58px; height: 58px; transform: rotate(-90deg); }
     .ring circle { fill: none; stroke-width: 5.5; }
     .ring .tr { stroke: var(--track); }
     .ring .fg { stroke: var(--green); stroke-linecap: round; stroke-dasharray: 0 999; }
-    .ring b { margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.2; }
-    .ring span { font-size: 13px; color: var(--ink-3); }
+    .ring b { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; font-size: 17px; font-weight: 400; line-height: 1; color: var(--ink-2); }
+    .ring b u { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 62%, transparent); color: var(--cell); font-size: 10px; font-weight: 600; text-decoration: none; }
+    .ring b svg { width: 16px; height: 16px; transform: none; }
     .ring.off { opacity: 0; }
-    .rings.one .ring:not(.solo) { display: none; }
+    .rings.one .half { display: none; }
     .rings:not(.one) .ring.solo { display: none; }
 
     .slot { position: relative; height: 112px; margin: 18px 16px 16px; }
@@ -296,10 +300,12 @@
       .device { margin-top: 0; }
       .dname { font-size: 20px; margin-top: 2px; }
       .status { font-size: 13px; }
-      .rings { margin-top: 10px; gap: 14px; }
+      .rings { margin-top: 10px; margin-bottom: 6px; }
+      .rings .half { gap: 10px; }
       .ring svg { width: 46px; height: 46px; }
-      .ring b { font-size: 14px; margin-top: 4px; }
-      .ring span { font-size: 12px; }
+      .ring b { font-size: 14px; margin-top: 5px; }
+      .ring b u { width: 15px; height: 15px; font-size: 9px; }
+      .ring b svg { width: 14px; height: 14px; }
       .slot { height: 98px; margin: 10px 12px 12px; }
       .seg span { font-size: 10.5px; }
       .seg svg { width: 17px; height: 17px; }
@@ -580,10 +586,14 @@
             <div class="dname" data-name>AirPods Pro 3</div>
             <div class="status">Connected</div>
             <div class="rings num" data-rings>
-              <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="0" style="stroke-dasharray:138.9 999" /></svg><b data-pct="0">85%</b><span>Left</span></div>
-              <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="1" style="stroke-dasharray:147.0 999" /></svg><b data-pct="1">90%</b><span>Right</span></div>
-              <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="2" style="stroke-dasharray:106.2 999" /></svg><b data-pct="2">65%</b><span>Case</span></div>
-              <div class="ring solo"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="3" style="stroke-dasharray:130.7 999" /></svg><b data-pct="3">80%</b><span>Battery</span></div>
+              <div class="half">
+                <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="0" style="stroke-dasharray:138.9 999" /></svg><b><u aria-hidden="true">L</u><span class="sr">Left </span><span data-pct="0">85%</span></b></div>
+                <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="1" style="stroke-dasharray:147.0 999" /></svg><b><u aria-hidden="true">R</u><span class="sr">Right </span><span data-pct="1">90%</span></b></div>
+              </div>
+              <div class="half">
+                <div class="ring"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="2" style="stroke-dasharray:106.2 999" /></svg><b><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3.5" width="12.4" height="9" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M1.8 7.2h12.4" stroke="currentColor" stroke-width="1.2" /></svg><span class="sr">Case </span><span data-pct="2">65%</span></b></div>
+              </div>
+              <div class="ring solo"><svg viewBox="0 0 60 60"><circle class="tr" cx="30" cy="30" r="26" /><circle class="fg" cx="30" cy="30" r="26" data-ring="3" style="stroke-dasharray:130.7 999" /></svg><b><span class="sr">Battery </span><span data-pct="3">80%</span></b></div>
             </div>
             <div class="slot">
               <div data-slot="0">
@@ -617,7 +627,7 @@
               <article class="beat first" data-beat>
                 <span class="kicker">Battery</span>
                 <h2>How much is left in each bud.</h2>
-                <p>Rings for Left, Right and Case show the charge and whether it's charging, and you get a warning when the battery runs low. Connecting, disconnecting and reconnecting happen on the same screen.</p>
+                <p>A ring under each bud and one under the case show the charge and whether it's charging, and you get a warning when the battery runs low. Connecting, disconnecting and reconnecting happen on the same screen.</p>
               </article>
               <article class="beat" data-beat>
                 <span class="kicker">Noise control</span>

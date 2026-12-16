@@ -4,7 +4,7 @@
 use std::f32::consts::{PI, TAU};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use rune::{BackdropBlur, Color, El, Icon, LineCap, LoopSpec, Shape, TextStyle, col, el, icon, oklch, row, text};
+use rune::{BackdropBlur, Color, El, Icon, LineCap, LoopSpec, Shape, TextStyle, el, icon, oklch, row, text};
 
 pub const INK: Color = Color { r: 0.07, g: 0.08, b: 0.1, a: 1.0 };
 
@@ -163,8 +163,6 @@ icon_svg!(TRAY, r#"<rect x="3" y="4.5" width="18" height="12" rx="2" fill="none"
 icon_svg!(POWER, r#"<path d="M12 3.5v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.2 6.6a7 7 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
 icon_svg!(BOLT, r#"<path d="M13.5 2L5 13.5h6L10 22l9-12h-6z" fill="currentColor"/>"#);
 icon_svg!(WARNING, r#"<path d="M12 3.8l9 15.7H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.8v4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.25" fill="currentColor"/>"#);
-icon_svg!(BUD_LEFT, r#"<circle cx="9.5" cy="7.5" r="5" fill="currentColor"/><rect x="10.6" y="8.5" width="3.8" height="13" rx="1.9" fill="currentColor"/>"#);
-icon_svg!(BUD_RIGHT, r#"<circle cx="14.5" cy="7.5" r="5" fill="currentColor"/><rect x="9.6" y="8.5" width="3.8" height="13" rx="1.9" fill="currentColor"/>"#);
 icon_svg!(CASE, r#"<rect x="3" y="5" width="18" height="15" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.6 10.5h16.8" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="15" r="1.1" fill="currentColor"/>"#);
 icon_svg!(HEADPHONES, r#"<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2.5" y="13" width="5.2" height="8" rx="2.2" fill="currentColor"/><rect x="16.3" y="13" width="5.2" height="8" rx="2.2" fill="currentColor"/>"#);
 icon_svg!(DOWNLOAD, r#"<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"#);
@@ -199,32 +197,8 @@ pub fn level_color(pct: u8, charging: bool) -> Color {
     if charging || pct >= 30 { green() } else if pct >= 10 { amber() } else { red() }
 }
 
-/// One battery: a ring filled to the level around the part's glyph, a bolt badge while charging,
-/// the percentage and the part's name.
-pub fn battery(name: &str, pct: u8, charging: bool, glyph: &'static Icon, p: &Pal) -> El {
-    const S: f32 = 52.0;
-    const W: f32 = 4.0;
-    let (c, r) = (S / 2.0, (S - W) / 2.0);
-    let mut ring = Shape::new().stroke_with(arc(c, r, 0.0, TAU), true, W, LineCap::Round, p.track);
-    if pct > 0 {
-        let end = -PI / 2.0 + TAU * f32::from(pct.min(100)) / 100.0;
-        ring = ring.stroke(arc(c, r, -PI / 2.0, end), W, level_color(pct, charging));
-    }
-    let mut dial = el().size(S, S).shape(ring).center().child(icon(glyph, 22.0).color(p.ink.alpha(0.82)));
-    if charging {
-        dial = dial.child(el().absolute(S - 17.0, S - 17.0).size(19.0, 19.0).radius(9.5).center()
-            .fill(green()).border(2.0, p.cell)
-            .child(icon(&BOLT, 11.0).color(Color::WHITE)));
-    }
-    col().key(format!("battery-{name}")).gap(6.0).items_center()
-        .role("img").label(format!("{name} {pct}%{}", if charging { ", charging" } else { "" }))
-        .child(dial)
-        .child(label(&format!("{pct}%"), 14.0, 640.0, p.ink.alpha(0.9)))
-        .child(label(name, 11.5, 520.0, p.ink.alpha(0.55)))
-}
-
-/// The popup's battery ring: the level alone, a green bolt inside while charging. What it measures
-/// goes under it (`popup::battery`).
+/// A battery ring, on the case card and the home card: the level alone, a green bolt inside while
+/// charging. What it measures goes under it (`popup::battery`).
 pub fn battery_ring(pct: u8, charging: bool, p: &Pal) -> El {
     const S: f32 = 54.0;
     const W: f32 = 5.5;

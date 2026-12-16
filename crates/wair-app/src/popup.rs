@@ -249,7 +249,7 @@ fn dismiss(s: &mut PopupState) {
     }
 }
 
-fn bat_of(b: Battery) -> Option<Bat> { b.percent.map(|pct| Bat { pct, charging: b.status == BatteryStatus::Charging }) }
+pub(crate) fn bat_of(b: Battery) -> Option<Bat> { b.percent.map(|pct| Bat { pct, charging: b.status == BatteryStatus::Charging }) }
 
 /// Shows the core's content, as `PopupContent.Select` picks it: the nearby offers first, else the
 /// case card of a connected pair. Runs on the core's snapshot thread.
@@ -502,7 +502,10 @@ fn status(view: View, p: &Pal) -> El {
 /// The batteries as iOS lays them out: each ring under what it measures (the buds under the buds,
 /// on the art's left half, the case under the case), its level under it. Marks only where the
 /// rings could be mixed up: the buds apart, each with its letter, and the case with its glyph.
-fn batteries(d: &Device, p: &Pal) -> El {
+fn batteries(d: &Device, p: &Pal) -> El { battery_row(d, ART_W, p) }
+
+/// `batteries` under art `width` wide: the home card lays its levels out the same way.
+pub(crate) fn battery_row(d: &Device, width: f32, p: &Pal) -> El {
     if let Some(b) = d.headphone {
         return row().key("batteries").child(battery(&t("battery.max"), Mark::None, "popup.metaCase", b, p));
     }
@@ -520,9 +523,9 @@ fn batteries(d: &Device, p: &Pal) -> El {
     };
     let case_mark = if together { Mark::None } else { Mark::Glyph(&ui::CASE) };
     let case = d.case.map(|b| battery(&t("battery.case"), case_mark, "popup.metaCase", b, p));
-    let half = |key: &str| row().key(key.to_string()).w(ART_W / 2.0).gap(16.0).center();
+    let half = |key: &str| row().key(key.to_string()).w(width / 2.0).gap(16.0).center();
     match case {
-        Some(case) => row().key("batteries").w(ART_W)
+        Some(case) => row().key("batteries").w(width)
             .child(half("buds").children(buds))
             .child(half("case").child(case)),
         None => row().key("batteries").gap(16.0).children(buds),

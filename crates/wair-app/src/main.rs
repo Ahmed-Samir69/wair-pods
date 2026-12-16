@@ -254,19 +254,24 @@ fn status_text(conn: Conn) -> (String, Color) {
     (t(key), dot)
 }
 
-fn batteries(s: &State, p: &ui::Pal) -> Option<El> {
+/// The levels as the case card shows them (`popup::battery_row`), under the art.
+fn batteries(s: &State, d: &Pair, p: &ui::Pal) -> Option<El> {
     let live = s.snap.live.as_ref()?;
-    let one = |name: &str, b: Battery, glyph: &'static Icon| {
-        b.percent.map(|pct| ui::battery(&t(name), pct, b.status == BatteryStatus::Charging, glyph, p))
+    let dev = popup::Device {
+        address: d.address,
+        name: d.name.clone(),
+        art: d.model.art,
+        left: popup::bat_of(live.left),
+        right: popup::bat_of(live.right),
+        case: popup::bat_of(live.case),
+        headphone: popup::bat_of(live.headphone),
     };
-    let parts = if live.headphone.percent.is_some() {
-        vec![one("battery.max", live.headphone, &ui::HEADPHONES)]
-    } else {
-        vec![one("battery.left", live.left, &ui::BUD_LEFT), one("battery.right", live.right, &ui::BUD_RIGHT), one("battery.case", live.case, &ui::CASE)]
-    };
-    let parts: Vec<El> = parts.into_iter().flatten().collect();
-    (!parts.is_empty()).then(|| row().key("batteries").gap(22.0).py(4.0).children(parts))
+    let any = [dev.left, dev.right, dev.case, dev.headphone].iter().any(Option::is_some);
+    any.then(|| popup::battery_row(&dev, HOME_ART_W, p).py(4.0))
 }
+
+/// The home card's art width (2:1, as on the case card); its batteries sit under its two halves.
+const HOME_ART_W: f32 = 328.0;
 
 fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
     let (status, dot) = status_text(d.conn);
@@ -286,13 +291,13 @@ fn device_card(s: &State, d: &Pair, p: &ui::Pal) -> El {
             .on_press(move |_: &mut State| command(|c| c.connect(address))),
     };
     let mut card = col().key("device").w_full().px(16.0).pb(4.0).gap(10.0).items_center()
-        .child(animation(s, d.model.art, 328.0, 164.0))
+        .child(animation(s, d.model.art, HOME_ART_W, HOME_ART_W / 2.0))
         .child(label(&d.name, 22.0, 700.0, ui::ink()))
         .child(row().gap(6.0).center_y()
             .child(el().size(8.0, 8.0).radius(4.0).fill(dot))
             .child(label(&status, 13.0, 500.0, p.label2)));
     if d.conn == Conn::Connected {
-        card = card.children(batteries(s, p));
+        card = card.children(batteries(s, d, p));
     }
     card.child(button)
 }
