@@ -96,7 +96,7 @@ Features show only when your AirPods model supports them. See [Supported AirPods
 ### Connection and battery
 
 - Connect, Disconnect and Reconnect from the Home screen. Connecting takes your AirPods over from another device, such as your phone.
-- Left, Right and Case battery with rings and charging state. AirPods Max show one battery value. You get a message when the battery is low.
+- A battery ring under each bud and one under the case, with charging state, laid out as on the case card. AirPods Max show one battery value. You get a message when the battery is low.
 - Several pairs of AirPods? Switch between them from the Home header.
 - "Pair new AirPods" guide in 3 steps: open the lid, hold the back button until the light flashes white, choose them in Windows "Add a device".
 
@@ -221,7 +221,14 @@ Supports AirPods (1st, 2nd and 3rd gen), AirPods 4 and 4 (ANC), AirPods 5, AirPo
 
 ## Credits and support
 
-wair-pods is a modified version of [WPods](https://github.com/FPNDev/wpods) by fpndev (rimjoeh), released under the GPL-3.0. Almost all of the Bluetooth, audio and interface work comes from WPods; wair-pods adds the AirPods case popup, its own 3D device animations and its own identity. Fixes from WPods are merged in regularly.
+wair-pods is a modified version of [WPods](https://github.com/FPNDev/wpods) by fpndev (rimjoeh), released under the GPL-3.0. It keeps WPods' features and its way of handling Bluetooth and audio, rewritten in Rust with a new native interface, and adds the AirPods case popup, its own 3D device animations and its own identity. Fixes from WPods are still ported regularly.
+
+Some fixes and features come from pull requests opened on WPods; each commit that ports one names it:
+
+- [@nyakojiru](https://github.com/nyakojiru) - finishing the audio stream restart when the AirPods refuse it ([FPNDev/wpods#46](https://github.com/FPNDev/wpods/pull/46), first commit)
+- [@Ahmed-Samir69](https://github.com/Ahmed-Samir69) - the heart-rate overlay ([FPNDev/wpods#49](https://github.com/FPNDev/wpods/pull/49))
+- [@Leo9481](https://github.com/Leo9481) - no heart-rate thread after the session closes ([FPNDev/wpods#48](https://github.com/FPNDev/wpods/pull/48), item 24)
+- [@inevolin](https://github.com/inevolin) - turning off usbip-win2's shutdown task that broke the adapter at startup ([FPNDev/wpods#6](https://github.com/FPNDev/wpods/pull/6))
 
 If wair-pods is useful to you, you can support both projects on Ko-fi: [fpndev](https://ko-fi.com/fpndev), the original author, whose donations buy the test AirPods that make both apps better ([receipts](https://github.com/FPNDev/wpods/discussions/5)), and [Yurcek](https://ko-fi.com/yurcek), who makes wair-pods.
 
