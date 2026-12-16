@@ -373,6 +373,11 @@ impl UsbIpServer {
                 "-b",
                 bus_id,
                 "--once",
+                // usbip-win2 0.9.8's mode for small, frequent transfers (WSK receive events, not its
+                // zero-copy reads). With zero-copy, a game keeping the CPU busy left gaps of up to
+                // 240 ms in Windows' music while this service held each packet 1 ms at most.
+                "--receive-mode",
+                "low-latency",
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
