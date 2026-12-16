@@ -16,10 +16,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
-
 use crate::hci::proxy::{AclSender, Clock, CommandSender, HciProxy, ProxyListener};
 use crate::hci::voice::VoiceLinkInfo;
+use crate::realtime::AudioThread;
 use crate::usbip::{self, CMD_SUBMIT, CMD_UNLINK, ECONNRESET, EPIPE, NO_ISO, u32_at};
 use crate::winusb::{self, Interface, IsoDone, IsoPipe, IsoResult, Urb, WinUsbDevice, hex};
 
@@ -461,6 +460,67 @@ pub(crate) struct RadioLink {
     /// CVSD: the OUT stream's lead of silence goes with its first write.
     voice_lead_due: AtomicBool,
     voice_parse: Mutex<VoiceParse>,
+    acl_timing: Mutex<AclTiming>,
+}
+
+/// How often the timing of Windows' ACL OUT packets is summed up, and what counts as late.
+const ACL_SUMMARY_MS: u64 = 30_000;
+/// Music comes every 10 to 30 ms while it plays.
+const ACL_GAP_MS: u64 = 100;
+const ACL_HELD_MS: u64 = 40;
+
+/// Timing of Windows' ACL OUT packets, music included: gaps between them (Windows sent nothing, or
+/// the reader did not run) and time spent here before the radio had them (buffers, the worker).
+#[derive(Default)]
+struct AclTiming {
+    since: u64,
+    last_arrival: u64,
+    packets: u32,
+    longest_gap: u64,
+    gaps: u32,
+    longest_held: u64,
+    held: u32,
+}
+
+impl AclTiming {
+    /// One packet that came at `arrived` and was written at `done`. Returns the line to log once a
+    /// window of [`ACL_SUMMARY_MS`] ends, if it had a stream (100 packets or more) that was late.
+    fn note(&mut self, arrived: u64, done: u64) -> Option<String> {
+        if self.since == 0 {
+            self.since = arrived;
+        }
+        if self.last_arrival != 0 {
+            let gap = arrived.saturating_sub(self.last_arrival);
+            self.longest_gap = self.longest_gap.max(gap);
+            if gap > ACL_GAP_MS {
+                self.gaps += 1;
+            }
+        }
+        self.last_arrival = arrived;
+        let held = done.saturating_sub(arrived);
+        self.longest_held = self.longest_held.max(held);
+        if held > ACL_HELD_MS {
+            self.held += 1;
+        }
+        self.packets += 1;
+        let elapsed = done.saturating_sub(self.since);
+        if elapsed < ACL_SUMMARY_MS {
+            return None;
+        }
+        let line = (self.packets >= 100 && self.gaps + self.held > 0).then(|| {
+            format!(
+                "Windows' ACL OUT in the last {} s: {} packets; gaps over {ACL_GAP_MS} ms {} (longest {} ms); held here over {ACL_HELD_MS} ms {} (longest {} ms)",
+                elapsed / 1000,
+                self.packets,
+                self.gaps,
+                self.longest_gap,
+                self.held,
+                self.longest_held
+            )
+        });
+        *self = AclTiming { since: done, last_arrival: self.last_arrival, ..AclTiming::default() };
+        line
+    }
 }
 
 impl RadioLink {
@@ -502,6 +562,7 @@ impl RadioLink {
             voice: Mutex::new(None),
             voice_lead_due: AtomicBool::new(false),
             voice_parse: Mutex::default(),
+            acl_timing: Mutex::default(),
         }))
     }
 
@@ -527,6 +588,8 @@ impl RadioLink {
 
     /// Serves Windows' requests on the caller's thread until the device is detached, lost or disposed.
     pub(crate) fn run(self: &Arc<Self>) {
+        // Every packet Windows sends, music included, is read here.
+        let _audio = AudioThread::enter();
         self.hci.set_sender(Some(self.clone()));
         self.hci.set_command_sender(Some(self.clone()));
         let listener: Arc<dyn ProxyListener> = self.clone();
@@ -589,7 +652,7 @@ impl RadioLink {
                 }
                 Urb { seq, pipe: 0, is_in: dir == 1, length, data: with_setup, held, ..Urb::default() }
             } else {
-                Urb { seq, pipe, is_in: dir == 1, length, data, ..Urb::default() }
+                Urb { seq, pipe, is_in: dir == 1, length, data, arrived_ms: self.clock.now_ms(), ..Urb::default() }
             };
             let urb = Arc::new(urb);
             lock(&self.live).insert(seq, urb.clone());
@@ -644,14 +707,11 @@ impl RadioLink {
         let q = Arc::new(UrbQueue::default());
         queues.insert(pipe, q.clone());
         let (done, finished) = mpsc::channel::<()>();
-        let above_normal = pipe == self.event_pipe || pipe == self.acl_in || pipe == self.acl_out;
+        let audio_path = pipe == self.event_pipe || pipe == self.acl_in || pipe == self.acl_out;
         let (link, worker_queue) = (self.weak.clone(), q.clone());
         let started = thread::Builder::new().name(format!("pipe {pipe:02X}")).spawn(move || {
             let _done = done;
-            if above_normal {
-                // SAFETY: changes the priority of the current thread.
-                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
-            }
+            let _audio = audio_path.then(AudioThread::enter);
             if let Some(link) = link.upgrade() {
                 link.work(pipe, &worker_queue);
             }
@@ -822,6 +882,12 @@ impl RadioLink {
                 } else {
                     let (error, got) = self.device.write(iface, pipe, &u.data);
                     c.got = got;
+                    if acl && error == 0 {
+                        let line = lock(&self.acl_timing).note(u.arrived_ms, self.clock.now_ms());
+                        if let Some(line) = line {
+                            log::info!(target: "acl", "{line}");
+                        }
+                    }
                     if error != 0 {
                         if acl {
                             self.hci.unreserve_out(&u.data);
@@ -1577,6 +1643,32 @@ mod tests {
         link: Arc<RadioLink>,
         host: TcpStream,
         running: Option<thread::JoinHandle<()>>,
+    }
+
+    #[test]
+    fn acl_timing_sums_up_streams_only() {
+        let mut t = AclTiming::default();
+        // 20 ms apart, written 1 ms later; one 150 ms gap and one packet held 60 ms.
+        let mut now = 1_000;
+        let mut line = None;
+        for i in 0..1600u64 {
+            now += if i == 500 { 150 } else { 20 };
+            let held = if i == 700 { 60 } else { 1 };
+            if let Some(l) = t.note(now, now + held) {
+                line = Some(l);
+                break;
+            }
+        }
+        let line = line.expect("a summary after 30 s");
+        assert!(line.contains("gaps over 100 ms 1 (longest 150 ms)"), "{line}");
+        assert!(line.contains("held here over 40 ms 1 (longest 60 ms)"), "{line}");
+        // A window with only a few packets logs nothing, nor one that was on time.
+        assert_eq!(t.note(now + 31_000, now + 31_001), None);
+        let mut now = now + 31_001;
+        for _ in 0..1600 {
+            now += 20;
+            assert_eq!(t.note(now, now + 1), None);
+        }
     }
 
     impl Rig {

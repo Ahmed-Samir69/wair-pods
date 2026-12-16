@@ -28,11 +28,10 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::IO::{CancelIoEx, OVERLAPPED};
-use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentThread, ResetEvent, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
-};
+use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent};
 use windows_sys::Win32::System::WindowsProgramming::QueryInterruptTimePrecise;
 
+use crate::realtime::AudioThread;
 use crate::registry::wide;
 use crate::usbip;
 
@@ -62,6 +61,8 @@ pub(crate) struct Urb {
     /// The service's own ACL OUT packets (one L2CAP PDU, already fragmented); no RET goes to Windows.
     pub(crate) internal: bool,
     pub(crate) fragments: Option<Vec<Vec<u8>>>,
+    /// Bulk and interrupt only: when it came from Windows, on the link's clock (ms).
+    pub(crate) arrived_ms: u64,
 }
 
 /// Result of one isochronous transfer: IN data as the controller placed it, per-packet offset,
@@ -823,8 +824,7 @@ impl IsoPipe {
         let completer = thread::Builder::new()
             .name(format!("iso {pipe:02X}"))
             .spawn(move || {
-                // SAFETY: raises the priority of the current thread.
-                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
+                let _audio = AudioThread::enter();
                 complete(&thread_shared, rx);
                 drop(finished_tx);
             })?;

@@ -10,6 +10,7 @@ mod mic_device;
 mod pipes;
 mod radio_driver;
 mod radio_link;
+mod realtime;
 mod registry;
 mod rfcomm;
 mod session_launcher;

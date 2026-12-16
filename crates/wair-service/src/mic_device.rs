@@ -14,9 +14,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wair_core::jitter::Jitter;
-use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 
 use crate::radio_driver;
+use crate::realtime::AudioThread;
 use crate::registry::Key;
 use crate::usbip::{self, CMD_SUBMIT, CMD_UNLINK, ECONNRESET, EPIPE, NO_ISO, u32_at};
 use crate::winusb::{self, IsoResult};
@@ -166,8 +166,7 @@ impl MicDevice {
             let pacer_pending = pending.clone();
             let pacer_writer = writer.clone();
             let pacer = thread::Builder::new().name("mic iso".into()).spawn_scoped(scope, move || {
-                // SAFETY: raises the priority of the current thread.
-                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
+                let _audio = AudioThread::enter();
                 for job in queued {
                     wait_until(job.due);
                     if !lock(&pacer_pending).remove(&job.seq) {
