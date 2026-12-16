@@ -18,7 +18,7 @@ use std::thread;
 use std::time::Duration;
 
 use wair_ipc::status::{FromService, ServiceState, ToService};
-pub use wair_ipc::status::{UpdateInfo, UpdateStatus};
+pub use wair_ipc::status::{Advert, UpdateInfo, UpdateStatus};
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::{PCWSTR, w};
@@ -64,6 +64,8 @@ impl From<ServiceState> for State {
 pub enum Change {
     State { state: State, detail: String },
     Update(UpdateInfo),
+    /// An AirPods proximity advert the service heard (Windows' own watcher may hear none).
+    Advert(Advert),
 }
 
 /// What is known before the service said anything (`UpdateInfo.Unknown`): auto-update on.
@@ -250,6 +252,7 @@ impl ServiceStatus {
                         Change::Update(info)
                     })
                 }
+                Ok(FromService::Advert(a)) => Some(Change::Advert(a)),
                 Err(e) => {
                     log::warn!("service: message {:02X?} ignored: {e:?}", message.first());
                     None

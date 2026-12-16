@@ -8,6 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Sender};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -156,12 +157,18 @@ impl NearbyHost for Host {
     fn attached(&self) -> Option<u64> { self.parts.manager()?.session().map(|s| s.address()) }
 }
 
+/// An AirPods proximity advert: address, kind (1 random), RSSI, Apple's data after the company ID.
+type OnAdvert = dyn Fn(u64, u8, i16, &[u8]) + Send + Sync;
+
 pub struct Runtime {
     pub manager: Arc<ConnectionManager>,
     pub nearby: Arc<Nearby>,
     /// Nearby pairs as their adverts show them in the clear, for pairs without keys.
     pub glance: Arc<Mutex<Glance>>,
     scanner: Arc<BleScanner>,
+    /// What an advert does, from Windows' watcher or from the service.
+    on_advert: Arc<OnAdvert>,
+    stopped: AtomicBool,
     output: Mutex<Option<DefaultOutputWatcher>>,
     parts: Arc<Parts>,
     chores: Mutex<Option<thread::JoinHandle<()>>>,
@@ -234,7 +241,7 @@ impl Runtime {
 
         let (p, g, l) = (parts.clone(), Arc::new(Mutex::new(Glance::default())), listener.clone());
         let glance = g.clone();
-        let scanner = Arc::new(BleScanner::start(move |address, kind, rssi, data| {
+        let on_advert: Arc<OnAdvert> = Arc::new(move |address, kind, rssi, data| {
             if let Some(n) = p.nearby() {
                 n.advert(address, kind, rssi, data);
             }
@@ -242,7 +249,9 @@ impl Runtime {
             if let Some(seen) = seen {
                 l(AppEvent::Glimpse(&seen));
             }
-        }));
+        });
+        let a = on_advert.clone();
+        let scanner = Arc::new(BleScanner::start(move |address, kind, rssi, data| a(address, kind, rssi, data)));
 
         let (tx, rx) = mpsc::channel();
         *lock(&parts.chores) = Some(tx);
@@ -274,7 +283,24 @@ impl Runtime {
             }
         });
 
-        Self { manager, nearby, glance, scanner, output: Mutex::new(Some(output)), parts, chores: Mutex::new(Some(chores)) }
+        Self {
+            manager,
+            nearby,
+            glance,
+            scanner,
+            on_advert,
+            stopped: AtomicBool::new(false),
+            output: Mutex::new(Some(output)),
+            parts,
+            chores: Mutex::new(Some(chores)),
+        }
+    }
+
+    /// An advert the service heard: handled as one from Windows' own watcher, which may hear none.
+    pub fn advert(&self, address: u64, kind: u8, rssi: i16, data: &[u8]) {
+        if !self.stopped.load(Ordering::SeqCst) {
+            (self.on_advert)(address, kind, rssi, data);
+        }
     }
 
     /// The pair is being connected by the user.
@@ -372,6 +398,7 @@ impl Runtime {
 
     /// Stops the scan, the nearby logic and the manager, in that order.
     pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
         lock(&self.output).take();
         self.scanner.stop();
         lock(&self.parts.chores).take();

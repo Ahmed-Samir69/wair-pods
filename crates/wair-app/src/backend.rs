@@ -1279,6 +1279,13 @@ impl Core {
     /// A change from the status client (`OnServiceState`, `OnUpdate`), on its thread.
     fn on_service(self: &Arc<Self>, change: Change) {
         match change {
+            // Many a second: what they change reaches the interface through the runtime's events.
+            Change::Advert(a) => {
+                if let Some(rt) = self.runtime() {
+                    rt.advert(a.address, a.kind, a.rssi, &a.data);
+                }
+                return;
+            }
             Change::State { state, detail } => {
                 let generation = {
                     let mut seen = lock(&self.seen);

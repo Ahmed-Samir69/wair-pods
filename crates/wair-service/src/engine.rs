@@ -40,6 +40,8 @@ const REALTEK_MANUFACTURER: u16 = 0x005D;
 const MAX_ADAPTER_RESETS: usize = 3;
 const ADAPTER_RESET_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 const STOPPING: &str = "service stopping";
+/// AirPods adverts waiting for the app; more are dropped (the radio never waits for the pipe).
+const ADVERT_QUEUE: usize = 64;
 
 // The engine's values under STATE_KEY.
 const GUARD_TRIPPED: &str = "GuardTripped";
@@ -867,6 +869,24 @@ impl Inner {
         }
         if let Err(e) = self.aap_pipe.run(&self.stop) {
             log::warn!(target: "pipe", "AAP pipe not served: {e}");
+        }
+        // Windows' own advert watcher may hear nothing (it aborts at once on some Windows builds)
+        // while every advert passes here: the app gets the AirPods' adverts from the service too.
+        if let Some(status) = self.status.get().cloned() {
+            let (adverts, queued) = mpsc::sync_channel::<Vec<u8>>(ADVERT_QUEUE);
+            self.hci.set_on_advert(Arc::new(move |address, kind, rssi, data| {
+                let _ = adverts.try_send(wair_ipc::status::encode_advert(address, kind, rssi, data));
+            }));
+            let stop = self.stop.clone();
+            Joinable::spawn("adverts", move || {
+                while !stop.is_cancelled() {
+                    match queued.recv_timeout(Duration::from_secs(1)) {
+                        Ok(m) => status.broadcast_message(&m),
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+            });
         }
         let me = self.clone();
         *lock(&self.supervisor) = Joinable::spawn("supervisor", move || supervise(&me));

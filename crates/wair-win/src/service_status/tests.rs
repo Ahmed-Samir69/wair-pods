@@ -84,6 +84,10 @@ fn announces_once_replays_hd_voice_and_reconnects() {
     assert_eq!(next(&rx), Change::Update(update.clone()));
     // The same update again is no change.
     server.send(&FromService::UpdateInfo(update.clone()));
+    // An advert the service heard passes on as it came.
+    let advert = Advert { address: 0x40DA_5C66_8CB3, kind: 1, rssi: -61, data: vec![0x07, 0x19, 0x01, 0x14, 0x20] };
+    server.send(&FromService::Advert(advert.clone()));
+    assert_eq!(next(&rx), Change::Advert(advert));
     client.retry();
     assert_eq!(server.recv(), ToService::Retry);
     assert_eq!(client.state(), (Some(State::Running), String::new()));

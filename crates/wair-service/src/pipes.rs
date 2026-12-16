@@ -559,7 +559,8 @@ impl<H: StatusHost> StatusPipeServer<H> {
 
     pub fn broadcast_update(&self) { self.broadcast_message(&self.update_message()); }
 
-    fn broadcast_message(&self, m: &[u8]) {
+    /// Sends one encoded message to every app connected.
+    pub fn broadcast_message(&self, m: &[u8]) {
         for c in lock(&self.clients).iter() {
             try_send(c, m);
         }

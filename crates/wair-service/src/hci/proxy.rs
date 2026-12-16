@@ -104,6 +104,9 @@ pub trait ProxyListener: Send + Sync {
     fn voice_link_changed(&self, _info: Option<VoiceLinkInfo>) {}
 }
 
+/// An AirPods proximity advert: address, kind (1 random), RSSI, Apple's data after the company ID.
+pub type OnAdvert = dyn Fn(u64, u8, i16, &[u8]) + Send + Sync;
+
 /// Windows' Bluetooth state as `BluetoothRegistry.cs` reads it.
 pub trait BluetoothRegistry: Send + Sync {
     /// Whether Windows' Hands-Free service is on for `device` on the radio `radio`; `None` unknown.
@@ -154,6 +157,8 @@ pub(crate) struct Core {
     pub(crate) registry: Arc<dyn BluetoothRegistry>,
     /// HD voice is on for the pair (set by the engine).
     pub(crate) hd_voice_on: Arc<dyn Fn(u64) -> bool + Send + Sync>,
+    /// Every AirPods proximity advert the radio reports (set by the engine). Under the proxy lock.
+    pub(crate) on_advert: Option<Arc<OnAdvert>>,
     pub(crate) acl_buffers: usize,
     pub(crate) acl_max_length: usize,
     pub(crate) le_shared: bool,
@@ -414,6 +419,7 @@ impl HciProxy {
             listeners: Vec::new(),
             registry: Arc::new(NoRegistry),
             hd_voice_on: Arc::new(|_| false),
+            on_advert: None,
             acl_buffers: 0,
             acl_max_length: 1021,
             le_shared: false,
@@ -478,6 +484,11 @@ impl HciProxy {
     /// Whether HD voice is on for a pair (C#'s `HdVoiceOn` property, set by the engine).
     pub fn set_hd_voice_on(&self, hd_voice_on: Arc<dyn Fn(u64) -> bool + Send + Sync>) {
         self.lock().core.hd_voice_on = hd_voice_on;
+    }
+
+    /// Hands every AirPods proximity advert to `on_advert`, under the proxy lock: it must return at once.
+    pub fn set_on_advert(&self, on_advert: Arc<OnAdvert>) {
+        self.lock().core.on_advert = Some(on_advert);
     }
 
     pub fn call_audio_active(&self) -> bool {
@@ -985,6 +996,9 @@ impl State {
 
     fn on_event(&mut self, e: Vec<u8>) -> Option<Vec<u8>> {
         self.core.log_event(&e);
+        if let Some(on_advert) = &self.core.on_advert {
+            for_each_proximity_advert(&e, |address, kind, rssi, data| on_advert(address, kind, rssi, data));
+        }
         let e = self.on_voice_event(e)?;
         let e = hide_advert_monitors(e);
         if e[0] == 0x0E || e[0] == 0x0F {
@@ -1783,6 +1797,56 @@ fn hide_advert_monitors(mut e: Vec<u8>) -> Vec<u8> {
         }
     }
     e
+}
+
+/// Calls `f` for each AirPods proximity advert in an LE Advertising Report or a complete LE Extended
+/// Advertising Report: Apple's manufacturer data (company 0x004C) of type 0x07, after the company ID.
+fn for_each_proximity_advert(e: &[u8], mut f: impl FnMut(u64, u8, i16, &[u8])) {
+    if e.len() < 4 || e[0] != 0x3E {
+        return;
+    }
+    // Event type, address type, address before the data length; extended reports add PHYs, SID,
+    // TX power, RSSI, periodic interval and the direct address, and carry the RSSI before the data.
+    let (head, extended) = match e[2] {
+        0x02 => (9, false),
+        0x0D => (24, true),
+        _ => return,
+    };
+    let mut at = 4;
+    for _ in 0..e[3] {
+        let Some(&length) = e.get(at + head - 1) else { return };
+        let start = at + head;
+        let end = start + usize::from(length);
+        let next = if extended { end } else { end + 1 };
+        if next > e.len() {
+            return;
+        }
+        let address_type = e[at + if extended { 2 } else { 1 }];
+        let address_at = at + if extended { 3 } else { 2 };
+        let rssi = e[if extended { at + 13 } else { end }] as i8;
+        // Extended: bits 5-6 of the event type say whether more data follows (0 = complete).
+        let complete = !extended || (e[at] >> 5) & 3 == 0;
+        if complete && address_type != 0xFF {
+            let mut address = [0u8; 8];
+            address[..6].copy_from_slice(&e[address_at..address_at + 6]);
+            let address = u64::from_le_bytes(address);
+            let mut ad = &e[start..end];
+            while let [len, rest @ ..] = ad {
+                let len = usize::from(*len);
+                if len == 0 || len > rest.len() {
+                    break;
+                }
+                let (field, tail) = rest.split_at(len);
+                if let [0xFF, 0x4C, 0x00, data @ ..] = field
+                    && data.first() == Some(&0x07)
+                {
+                    f(address, address_type & 1, i16::from(rssi), data);
+                }
+                ad = tail;
+            }
+        }
+        at = next;
+    }
 }
 
 /// Skips advertising reports and Number_Of_Completed_Packets. Failed commands and link events
@@ -2857,6 +2921,41 @@ mod tests {
         // Other subcommands pass unchanged.
         rig.feed_event(0x0E, &[0x01, 0x30, 0xFD, 0x07, 0x03, 0x00]);
         assert!(rig.windows_events().concat().ends_with(&[0x30, 0xFD, 0x07, 0x03, 0x00]));
+    }
+
+    #[test]
+    fn proximity_adverts_reach_the_engine_and_windows() {
+        let rig = Rig::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let s = seen.clone();
+        rig.proxy.set_on_advert(Arc::new(move |address, kind, rssi, data: &[u8]| s.lock().unwrap().push((address, kind, rssi, data.to_vec()))));
+        let flags = [0x02, 0x01, 0x06];
+        let case = [0x0A, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x01, 0x14, 0x20, 0x55, 0xAA];
+        // Legacy report, two of them: an Apple advert of another type, then a case (random address).
+        let mut legacy = vec![0x02, 0x02];
+        legacy.extend([0x03, 0x00, 1, 2, 3, 4, 5, 6, 7]);
+        legacy.extend([0x06, 0xFF, 0x4C, 0x00, 0x10, 0x02, 0x0B, 0xC0]);
+        legacy.extend([0x00, 0x01, 0xB3, 0x8C, 0x66, 0x5C, 0xDA, 0x40, (flags.len() + case.len()) as u8]);
+        legacy.extend(flags);
+        legacy.extend(case);
+        legacy.push(0xC3);
+        rig.feed_event(0x3E, &legacy);
+        // Extended report, complete, public address, RSSI -70 (0xBA).
+        let mut extended = vec![0x0D, 0x01, 0x13, 0x00, 0x00, 1, 2, 3, 4, 5, 6, 0x01, 0x00, 0xFF, 0x7F, 0xBA, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        extended.push(case.len() as u8);
+        extended.extend(case);
+        rig.feed_event(0x3E, &extended);
+        // Incomplete extended data and a truncated report are skipped.
+        let mut incomplete = extended.clone();
+        incomplete[2] = 0x33;
+        rig.feed_event(0x3E, &incomplete);
+        let truncated = &legacy[..legacy.len() - 3];
+        rig.feed_event(0x3E, truncated);
+        let data = vec![0x07, 0x19, 0x01, 0x14, 0x20, 0x55, 0xAA];
+        assert_eq!(*seen.lock().unwrap(), [(0x40DA_5C66_8CB3, 1, -61, data.clone()), (0x0605_0403_0201, 0, -70, data)]);
+        // Windows still gets every report, unchanged.
+        let fed: Vec<u8> = [&legacy[..], &extended, &incomplete, truncated].iter().flat_map(|p| event(0x3E, p)).collect();
+        assert_eq!(rig.windows_events().concat(), fed);
     }
 
     #[test]

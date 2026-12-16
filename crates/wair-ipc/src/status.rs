@@ -10,6 +10,7 @@ pub const CHECK_UPDATE: u8 = 0x24;
 pub const UPDATE_NOW: u8 = 0x25;
 pub const APP_STARTED: u8 = 0x26;
 pub const SET_HD_VOICE: u8 = 0x27;
+pub const ADVERT: u8 = 0x28;
 
 /// Flags of [`FromService::UpdateInfo`].
 pub const UPDATE_FLAG_AUTO: u8 = 1;
@@ -78,11 +79,24 @@ pub struct UpdateInfo {
     pub error: String,
 }
 
+/// An AirPods proximity advert as the radio heard it, the way Windows' advertisement watcher would
+/// report it: Windows' own watcher may hear nothing while the service sees every advert pass.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Advert {
+    pub address: u64,
+    /// 1 for a random address, else 0.
+    pub kind: u8,
+    pub rssi: i16,
+    /// Apple's manufacturer data after the company ID: type 0x07 first.
+    pub data: Vec<u8>,
+}
+
 /// Service to app, after connect and on every change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FromService {
     State { state: ServiceState, detail: String },
     UpdateInfo(UpdateInfo),
+    Advert(Advert),
 }
 
 impl FromService {
@@ -109,6 +123,16 @@ impl FromService {
                     error: f.next().unwrap_or_default(),
                 }))
             }
+            ADVERT => {
+                // Address (8, little-endian), kind, RSSI (2, little-endian), data.
+                let b = split(m, 11)?.1;
+                Ok(Self::Advert(Advert {
+                    address: u64_at(b, 0),
+                    kind: b[8],
+                    rssi: i16::from_le_bytes([b[9], b[10]]),
+                    data: b[11..].to_vec(),
+                }))
+            }
             other => Err(DecodeError::UnknownKind(other)),
         }
     }
@@ -121,8 +145,20 @@ impl FromService {
                 let text = format!("{}\0{}\0{}\0{}", u.installed, u.available, u.notes_url, u.error);
                 [&[UPDATE_INFO, u.status as u8, flags], text.as_bytes()].concat()
             }
+            Self::Advert(a) => encode_advert(a.address, a.kind, a.rssi, &a.data),
         }
     }
+}
+
+/// [`FromService::Advert`] without copying the data first.
+pub fn encode_advert(address: u64, kind: u8, rssi: i16, data: &[u8]) -> Vec<u8> {
+    let mut m = Vec::with_capacity(12 + data.len());
+    m.push(ADVERT);
+    m.extend_from_slice(&address.to_le_bytes());
+    m.push(kind);
+    m.extend_from_slice(&rssi.to_le_bytes());
+    m.extend_from_slice(data);
+    m
 }
 
 /// App to service.
@@ -216,6 +252,15 @@ mod tests {
     fn update_info_with_fewer_fields_fills_empty_strings() {
         let FromService::UpdateInfo(u) = FromService::decode(b"\x22\x01\x03").unwrap() else { panic!() };
         assert_eq!((u.status, u.auto, u.checked, u.installed.as_str(), u.error.as_str()), (UpdateStatus::Checking, true, true, "", ""));
+    }
+
+    #[test]
+    fn advert_round_trip() {
+        let a = Advert { address: 0x40DA_5C66_8CB3, kind: 1, rssi: -61, data: vec![0x07, 0x19, 0x01, 0x14, 0x20] };
+        let bytes = FromService::Advert(a.clone()).encode();
+        assert_eq!(&bytes[..12], &[0x28, 0xB3, 0x8C, 0x66, 0x5C, 0xDA, 0x40, 0, 0, 1, 0xC3, 0xFF]);
+        assert_eq!(FromService::decode(&bytes), Ok(FromService::Advert(a)));
+        assert_eq!(FromService::decode(&bytes[..11]), Err(DecodeError::TooShort { kind: 0x28, len: 11 }));
     }
 
     #[test]
