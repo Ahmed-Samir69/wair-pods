@@ -12,6 +12,7 @@
 //!   `WPods.Service`), in message mode, refusing a pipe the service does not own.
 //! - [`link`]: the paired AirPods and their link state, from Windows' device notifications.
 //! - [`platform`]: Windows for the connection manager.
+//! - [`pointer`]: where the mouse pointer is, for dragging the heart-rate overlay.
 //! - [`power`]: the process' power throttling and performance cores while the virtual mic captures.
 //! - [`service_status`]: the service's state and updates over `WPods.Service`, and the app's commands.
 //! - [`sound`]: short sounds on the default output, for the hotkeys.
@@ -35,6 +36,7 @@ pub mod language;
 pub mod link;
 pub mod pipe;
 pub mod platform;
+pub mod pointer;
 pub mod power;
 pub mod runtime;
 pub mod service_status;

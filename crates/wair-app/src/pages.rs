@@ -15,7 +15,7 @@ use wair_core::session::Session;
 use wair_audio::mixer::MixerState;
 use wair_audio::models::catalog::{self, MicOption};
 use wair_audio::pipeline::MicStatus;
-use wair_core::settings::{Capabilities, MAX_DUCK_PERCENT, MIN_DUCK_PERCENT, MicMode, MicSide, StemModes};
+use wair_core::settings::{Capabilities, HeartOverlay, MAX_DUCK_PERCENT, MIN_DUCK_PERCENT, MicMode, MicSide, StemModes};
 
 mod hotkeys_page;
 mod service;
@@ -599,6 +599,8 @@ pub enum Slide {
     Duck(u64, i32),
     /// A mixer endpoint's volume.
     Mixer(String, i32),
+    /// The heart-rate overlay's size.
+    HeartScale(i32),
 }
 
 impl Slide {
@@ -614,6 +616,7 @@ impl Slide {
                     d.volume = *v;
                 }
             }
+            Slide::HeartScale(v) => snap.prefs.heart_overlay.scale = *v,
         }
     }
 }
@@ -1035,32 +1038,80 @@ pub fn mixer(m: &MixerView, p: &Pal) -> Vec<El> {
     out
 }
 
-/// The heart-rate overlay: on or off, then its look.
-fn heart_overlay_rows(h: &wair_core::settings::HeartOverlay) -> Vec<El> {
+/// The heart-rate overlay: on or off, then its look, size and place.
+fn heart_overlay_rows(h: &HeartOverlay) -> Vec<El> {
     let on = h.enabled;
     let mut rows = vec![switch_row("heart-overlay-on", &t("overlay.title"), Some(&t("overlay.desc")), on, move |s| {
-        s.snap.prefs.heart_overlay.enabled = !on;
-        command(move |c| c.set_heart_overlay(|h| h.enabled = !on));
+        set_heart(s, move |h| h.enabled = !on);
     })];
     if on {
         rows.push(choice_row("overlay-style", &t("overlay.style"), &t("overlay.styleDesc"), &names(&["overlay.styleHeart", "overlay.styleBpm"]),
             Some(usize::from(h.style == "bpm")), pick_overlay_style));
         rows.push(choice_row("overlay-color", &t("overlay.color"), &t("overlay.colorDesc"), &names(&["overlay.colorFixed", "overlay.colorZones"]),
             Some(usize::from(h.color_mode == "zones")), pick_overlay_color));
+        rows.push(overlay_size_row(h.scale));
+        rows.push(overlay_place_row(h));
+        let moving = !h.locked;
+        rows.push(switch_row("overlay-move", &t("overlay.move"), Some(&t("overlay.moveDesc")), moving, move |s| {
+            set_heart(s, move |h| h.locked = moving);
+        }));
     }
     rows
 }
 
+/// Changes the overlay's settings, and shows the change at once.
+fn set_heart(s: &mut State, f: impl Fn(&mut HeartOverlay)) {
+    f(&mut s.snap.prefs.heart_overlay);
+    crate::heart_overlay::follow(&s.snap);
+    command(move |c| c.set_heart_overlay(f));
+}
+
+/// The overlay's size; it follows the slider and is stored when let go.
+fn overlay_size_row(scale: i32) -> El {
+    let range = Range { min: HeartOverlay::MIN_SCALE, max: HeartOverlay::MAX_SCALE, step: 5 };
+    let title = t("overlay.size");
+    col().key("overlay-size-row").w_full().px(16.0).py(12.0).gap(10.0)
+        .child(texts(&title, None))
+        .child(row().w_full().gap(12.0).center_y()
+            .child(slider("overlay-size", &title, scale, range, move |s, v, done| {
+                let slide = Slide::HeartScale(v);
+                slide.patch(&mut s.snap);
+                s.slide = (!done).then_some(slide);
+                crate::heart_overlay::sizing((!done).then_some(v));
+                if done {
+                    set_heart(s, move |h| h.scale = v);
+                }
+            }))
+            .child(slider_value(scale)))
+}
+
+/// The overlay's corner, two over two as on the screen; none is picked once it was dragged.
+fn overlay_place_row(h: &HeartOverlay) -> El {
+    let at = HeartOverlay::CORNERS.iter().position(|c| *c == h.corner).filter(|_| h.x.is_none() || h.y.is_none());
+    let top = names(&["overlay.topLeft", "overlay.topRight"]);
+    let bottom = names(&["overlay.bottomLeft", "overlay.bottomRight"]);
+    col().key("overlay-place-row").w_full().px(16.0).py(12.0).gap(10.0)
+        .child(texts(&t("overlay.position"), Some(&t("overlay.positionDesc"))))
+        .child(col().w_full().gap(6.0)
+            .child(segmented("overlay-top", &top, at.filter(|i| *i < 2), pick_overlay_corner))
+            .child(segmented("overlay-bottom", &bottom, at.and_then(|i| i.checked_sub(2)), |s, i| pick_overlay_corner(s, i + 2))))
+}
+
+fn pick_overlay_corner(s: &mut State, i: usize) {
+    set_heart(s, move |h| {
+        h.corner = HeartOverlay::CORNERS[i].into();
+        (h.x, h.y) = (None, None);
+    });
+}
+
 fn pick_overlay_style(s: &mut State, i: usize) {
     let style = if i == 1 { "bpm" } else { "heartBpm" };
-    s.snap.prefs.heart_overlay.style = style.into();
-    command(move |c| c.set_heart_overlay(|h| h.style = style.into()));
+    set_heart(s, move |h| h.style = style.into());
 }
 
 fn pick_overlay_color(s: &mut State, i: usize) {
     let mode = if i == 1 { "zones" } else { "fixed" };
-    s.snap.prefs.heart_overlay.color_mode = mode.into();
-    command(move |c| c.set_heart_overlay(|h| h.color_mode = mode.into()));
+    set_heart(s, move |h| h.color_mode = mode.into());
 }
 
 const THEMES: [&str; 3] = ["light", "dark", "auto"];

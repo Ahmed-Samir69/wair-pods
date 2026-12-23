@@ -65,7 +65,14 @@ fn the_heart_overlay_round_trips_and_clamps() {
     let h = s.heart_overlay.clone().unwrap();
     assert!(h.enabled && h.locked && h.auto_start);
     assert_eq!((h.scale, h.opacity, h.style.as_str(), h.color.as_str(), h.x, h.y), (300, 20, "heartBpm", "#FF3B5C", Some(40), None));
+    assert_eq!(h.corner, "topRight", "files without a corner keep the top right");
     assert_eq!(parse(&s.to_json()).0.heart_overlay, Some(h));
+    let (s, _) = parse(r#"{"heartOverlay": {"locked": false, "x": -1200, "y": 30, "corner": "bottomLeft", "scale": 10}}"#);
+    let h = s.heart_overlay.clone().unwrap();
+    assert_eq!((h.locked, h.x, h.y, h.corner.as_str(), h.scale), (false, Some(-1200), Some(30), "bottomLeft", 50));
+    assert_eq!(parse(&s.to_json()).0.heart_overlay, Some(h));
+    let (s, _) = parse(r#"{"heartOverlay": {"corner": "middle"}}"#);
+    assert_eq!(s.heart_overlay.unwrap().corner, "topRight");
 }
 
 #[test]

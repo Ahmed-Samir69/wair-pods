@@ -570,6 +570,8 @@ fn demo_state() -> State {
     };
     let mut s = State { page, ..state_from(snap) };
     s.snap.prefs.first_run = args.iter().any(|a| a == "--first-run");
+    // The heart-rate overlay switched on: its settings, and the overlay itself once one changes.
+    s.snap.prefs.heart_overlay.enabled = args.iter().any(|a| a == "--heart");
     if args.iter().any(|a| a == "--two-pairs") {
         let max = wair_core::models::from_proximity_id(0x200A).unwrap_or(&wair_core::models::UNKNOWN);
         s.snap.pairs.push(Pair {
@@ -959,8 +961,8 @@ fn main() {
         OverlaySpec::new("wair-pods heart", heart_overlay::WINDOW, heart_overlay::view)
             .options(OverlayOptions {
                 display: DisplayTarget::Primary,
-                placement: Some(OverlayPlacement::Edge { edge: rune::ScreenEdge::Top, margin: 16.0, align: Align::End, inset: 16.0 }),
-                // Click-through over games: never clicks, keys or focus.
+                placement: Some(OverlayPlacement::Edge { edge: rune::ScreenEdge::Top, margin: heart_overlay::MARGIN, align: Align::End, inset: heart_overlay::MARGIN }),
+                // Click-through over games, except while it is being moved; never keys or focus.
                 input: OverlayInput::None,
                 keys: KeyPolicy::None,
                 prewarm: false,

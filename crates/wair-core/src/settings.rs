@@ -214,11 +214,13 @@ pub struct Shortcut {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeartOverlay {
     pub enabled: bool,
-    /// Clicks pass through. (Upstream's unlocked mode, drag and wheel-resize, isn't ported.)
+    /// Clicks pass through. Unlocked, the readout can be dragged.
     pub locked: bool,
-    /// Physical pixels of the virtual screen; `None` is the top right. (Kept; not used yet.)
+    /// Where it was dragged to, in physical pixels of the virtual screen; `None` is `corner`.
     pub x: Option<i32>,
     pub y: Option<i32>,
+    /// "topLeft", "topRight", "bottomLeft" or "bottomRight" of the primary screen (not in upstream).
+    pub corner: String,
     /// Percent, 50 to 300.
     pub scale: i32,
     /// Percent, 20 to 100.
@@ -240,6 +242,7 @@ pub struct HeartOverlay {
 }
 
 impl HeartOverlay {
+    pub const CORNERS: [&str; 4] = ["topLeft", "topRight", "bottomLeft", "bottomRight"];
     pub const MIN_SCALE: i32 = 50;
     pub const MAX_SCALE: i32 = 300;
     pub const MIN_OPACITY: i32 = 20;
@@ -252,6 +255,9 @@ impl HeartOverlay {
         self.opacity = self.opacity.clamp(Self::MIN_OPACITY, Self::MAX_OPACITY);
         if !matches!(self.style.as_str(), "heartBpm" | "bpm" | "graph") {
             self.style = d.style;
+        }
+        if !Self::CORNERS.contains(&self.corner.as_str()) {
+            self.corner = d.corner;
         }
         if !matches!(self.color_mode.as_str(), "fixed" | "zones") {
             self.color_mode = d.color_mode;
@@ -276,6 +282,7 @@ impl Default for HeartOverlay {
             locked: true,
             x: None,
             y: None,
+            corner: "topRight".into(),
             scale: 100,
             opacity: 100,
             style: "heartBpm".into(),
@@ -495,6 +502,7 @@ impl Reader {
             locked: self.bool(o, "locked", d.locked, at),
             x: self.int(o, "x", at).and_then(|n| i32::try_from(n).ok()),
             y: self.int(o, "y", at).and_then(|n| i32::try_from(n).ok()),
+            corner: self.string(o, "corner", &d.corner, at),
             scale: int(self, "scale", d.scale),
             opacity: int(self, "opacity", d.opacity),
             style: self.string(o, "style", &d.style, at),
@@ -879,6 +887,7 @@ fn heart_overlay_json(h: &HeartOverlay) -> Value {
         ("locked".into(), h.locked.into()),
         ("x".into(), opt(h.x)),
         ("y".into(), opt(h.y)),
+        ("corner".into(), h.corner.clone().into()),
         ("scale".into(), h.scale.into()),
         ("opacity".into(), h.opacity.into()),
         ("style".into(), h.style.clone().into()),
