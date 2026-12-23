@@ -692,7 +692,7 @@ Not pushed. Each needs the live check named; "done" marks the ones checked on 20
 | #54: `state.json` and `--listening-mode` | `feat(app): state file and --listening-mode for other apps` | done: `--listening-mode anc` from a second launch, `state.json` written |
 | #29: speaker endpoint format check, logged | `feat(audio): log a speaker endpoint whose stored format does not open` | logs `Ok` here (44.1 kHz, 48 kHz with Hands-Free on); the mismatch needs a machine that has it |
 | Heart rate row in Features (the C# app has it) | `feat(pages): heart rate switch and reading` | AirPods Pro 3 |
-| PR #49: heart-rate overlay, top right, click-through; `heartOverlay` with upstream's names. Not ported: the graph style, the unlocked mode (drag, resize, position) | `feat(app): heart-rate overlay` | AirPods Pro 3, over a game |
+| PR #49: heart-rate overlay, top right, click-through; `heartOverlay` with upstream's names. The unlocked mode (drag, position) and the size came later. Not ported: the graph style, resizing with the wheel | `feat(app): heart-rate overlay` | AirPods Pro 3, over a game |
 
 Left from the "now" list: #59 (needs the affected firmware).
 

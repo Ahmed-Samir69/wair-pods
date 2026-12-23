@@ -39,6 +39,7 @@
   - [Noise control](#noise-control)
   - [Controls](#controls)
   - [Hearing and health](#hearing-and-health)
+    - [Heart rate overlay](#heart-rate-overlay)
   - [Microphone](#microphone)
   - [Windows settings](#windows-settings)
   - [Mixer](#mixer)
@@ -128,6 +129,16 @@ Features show only when your AirPods model supports them. See [Supported AirPods
 - **Hearing Assistance** (AirPods Pro 2 and Pro 3): Hearing Aid, plus Media Assist for music, video and calls. Both use the hearing settings from your iPhone or iPad, so set those up there first. Hearing Aid works in Transparency. Media Assist for calls only works when the call uses Hands-Free mode.
 - **Heart rate** (AirPods Pro 3) shows your BPM from the AirPods sensors. Not a medical device.
 
+#### Heart rate overlay
+
+<p align="center"><img src="docs/screenshots/heart-rate.png" width="480" alt="The heart rate overlay showing 72 BPM"></p>
+
+On AirPods Pro 3, your pulse can stay on screen, above games and other apps. Clicks go through it. Turn it on in wair-pods' Windows settings page > Heart rate overlay.
+
+- **Style and color:** heart and BPM or BPM only, in a fixed color or one that follows your pulse.
+- **Size:** from 50% to 300%.
+- **Position:** pick a corner, or turn on "Move on screen" and drag it anywhere, on any monitor. Turn it off when you're done, so clicks go through it again.
+
 ### Microphone
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mic-modes-dark.png"><img src="docs/screenshots/mic-modes-light.png" width="360" alt="wair-pods mic modes settings"></picture></p>
@@ -163,6 +174,7 @@ For the app:
 
 - Mic modes: turn modes on or off and pick a model for each.
 - Mixer and Hotkeys (see below).
+- [Heart rate overlay](#heart-rate-overlay): style, color, size and position.
 - Start with Windows (opens in the tray when you sign in).
 - Theme: Light, Dark or Auto (Auto follows Windows).
 - Language.
@@ -268,7 +280,7 @@ wair-pods grew out of wpods, and the two share almost everything: the Bluetooth 
 
 - **A native app**, written in Rust with the [Rune](https://github.com/anomalyco/rune) interface toolkit (more below).
 - **Limited mode on other adapters.** Some Bluetooth adapters aren't connected over USB, so the AirPods features can't use them. On those, wair-pods still shows the battery and the case popup, connects and disconnects, and runs the mixer and low audio latency. The features that need a USB adapter are hidden.
-- **Heart rate overlay.** On AirPods Pro 3, your pulse can stay on screen, above games and other apps.
+- **Heart rate overlay.** On AirPods Pro 3, your pulse can stay on screen, above games and other apps, at the size and place you choose.
 - **3D animations** of each AirPods model on the home page and in the popup.
 
 #### What Rust and Rune bring
